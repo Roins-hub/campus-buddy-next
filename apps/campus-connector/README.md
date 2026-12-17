@@ -62,6 +62,14 @@ tests/
 | `CAMPUS_CONNECTOR_SECRET_BACKEND` | `keyring`（默认，OS 钥匙串）或 `memory`（仅测试/冒烟） |
 | `CAMPUS_CONNECTOR_BIND_WAIT_SECONDS` | `auth_bind` 等待用户在本机页面完成绑定的最大秒数（默认 85） |
 
+## 新学校接入工具（试点准备）
+
+- 模板：`templates/school-profile.template.yaml`（虚构 `new-univ` 占位，复制后按真实学校填写；不得包含密钥/账号/Cookie）
+- 校验：`uv run python scripts/validate_profile.py <profile.yaml> [--fixture tests/fixtures/<school-slug>]`
+  - 与运行时同一套 `load_profile` 规则：schemaVersion、kit 支持、`legal.readOnly=true`、白名单非空、入口/教务主机在白名单内
+  - 指定 `--fixture` 时额外校验 `routes.json` 可解析、响应文件存在、所有路由主机在白名单内
+- 接入流程与脱敏规范见 [docs/pilot/SCHOOL-ONBOARDING.md](../../docs/pilot/SCHOOL-ONBOARDING.md) 与 [docs/pilot/FIXTURE-GUIDE.md](../../docs/pilot/FIXTURE-GUIDE.md)
+
 ## 本地运行与验证（Windows PowerShell 7，在 `apps/campus-connector` 目录）
 
 ```powershell
