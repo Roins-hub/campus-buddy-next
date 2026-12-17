@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>统一身份认证（示例 fixture）</title></head>
+<body data-marker="cas-login">
+  <h1>统一身份认证</h1>
+  <form action="/authserver/login" method="post">
+    <input type="hidden" name="lt" value="LT-EXAMPLE-1">
+    <input type="hidden" name="execution" value="e1s1">
+    <label>学号 <input type="text" name="username" autocomplete="username"></label>
+    <label>密码 <input type="password" name="password" autocomplete="current-password"></label>
+    <label>图形验证码 <input type="text" name="captcha"></label>
+    <p>请输入右侧图形验证码</p>
+    <button type="submit">登录</button>
+  </form>
+</body>
+</html>

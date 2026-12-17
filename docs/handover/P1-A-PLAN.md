@@ -65,6 +65,8 @@
 
 ### M2 连接器：profile 加载 / 钥匙串 / CAS 与正方 v9 只读适配
 
+- ✅ **已完成（fixture 基线，未接真实学校）**：`apps/campus-connector` 实现 profile 校验、出站白名单（每跳重定向 + DNS/IP 公网校验）、1 rps 限速、OS 钥匙串/内存 Cookie、本机回环一次性绑定页（5 分钟令牌、CSP `default-src 'self'`、同源校验、验证码/MFA 挂起、密码错误一次即停）、CAS 登录、正方 v9 只读解析（课表/成绩/考试/校历），7 个 MCP 工具接入统一信封；`tests/fixtures/example-univ` 匿名化 HTML fixture 覆盖成功/未登录/密码错误/验证码/MFA/改版/超时/限流/重定向越界；41 项 pytest + MCP 冒烟（默认/`--fixture`）；日志/审计/响应断言不含密码、Cookie、完整学号。注：`LiveHttpTransport` 未对真实学校验证；真实 jwglxt v9 页面解析与 kit 扩展、绑定 URL 交桌面端（M3）、会话过期静默续期留后续。
+
 - `apps/campus-connector/src/campus_connector/` 新增模块：
   - `profile/`：按 `packages/contracts/school-profile/school-profile.schema.json` 加载并校验 profile（Pydantic）；manifest 校验（sha256；签名校验可在 P1-A 用示例 manifest 占位，真实发布前补齐 Ed25519）。
   - `egress/`：出站域名白名单 + DNS/IP 校验 + 重定向二次校验。

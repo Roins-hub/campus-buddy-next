@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）进行中 —— M0（通用接入契约，ADR-0007）与 M1（控制面最小实现：设备优先账号/邮箱可选、学校目录 `example-univ`、绑定证明、同意记录）已完成；`apps/campus-connector` 为 7 个契约工具的占位实现，`apps/agent-runtime` 与 `apps/desktop` 仍为骨架占位。下一步为 M2 连接器 fixture（CAS + 正方 v9）与 M3 桌面端，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。
+> **当前状态**：P1-A（账号与校园闭环）进行中 —— M0（通用接入契约，ADR-0007）、M1（控制面最小实现）与 M2（连接器：profile/fixture 下的 CAS + 正方 v9 只读工具、本机回环绑定页、钥匙串/内存 Cookie）已完成；`apps/agent-runtime` 与 `apps/desktop` 仍为骨架占位。下一步为 M3 桌面端，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。
 
 ## 架构定位
 
@@ -209,4 +209,4 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
 | 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | **P1-A M0 契约** 与 **M1 控制面最小实现** 已完成：`services/control-plane` 已实现设备优先账号（注册/挑战/令牌/刷新轮换/登出）、邮箱验证码绑定/登录、`/auth/me`、学校目录（`example-univ` seed、profile 摘要、适配器列表）、绑定证明 attest/列表/解绑、同意记录；含 28 项测试（OpenAPI 漂移、身份、邮箱、学校、绑定、同意、Alembic 迁移）。`campus-connector` 仍为 7 个契约工具占位；`agent-runtime` 仅 `/healthz` + `/v1/runtime`；`desktop` 为占位界面 |
+| 业务实现 | **P1-A M0 契约 + M1 控制面 + M2 连接器** 已完成：`services/control-plane` 已实现设备优先账号、邮箱验证码绑定/登录、学校目录（`example-univ` seed）、绑定证明与同意记录（28 项测试）；`apps/campus-connector` 已实现 profile 加载校验、出站白名单、1 rps 限速、本机回环一次性绑定页、钥匙串/内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试/校历），默认使用虚构 `example-univ` + 匿名化 fixture（不访问真实学校系统），41 项测试 + MCP 冒烟（默认/fixture）。`agent-runtime` 仅 `/healthz` + `/v1/runtime`；`desktop` 为占位界面 |
