@@ -39,6 +39,27 @@ class FakeControlPlane {
   bindings: FakeBinding[] = []
   consents: Array<Record<string, any>> = []
   exports = new Map<string, Record<string, any>>()
+  calendar: Record<string, any> | null = {
+    schoolId: '11111111-1111-4111-8111-111111111111',
+    calendarNote: '校历以学校官网公布为准；节假日仅用于课表推算。',
+    terms: [
+      {
+        name: '2026-2027 学年第一学期',
+        startDate: '2026-09-07',
+        endDate: '2027-01-15',
+        firstWeekMonday: '2026-09-07'
+      },
+      {
+        name: '2026-2027 学年第二学期',
+        startDate: '2027-03-01',
+        endDate: '2027-07-09',
+        firstWeekMonday: '2027-03-01'
+      }
+    ],
+    holidays: ['2026-10-01', '2026-10-02', '2026-10-03'],
+    updatedAt: '2026-12-17T00:00:00+00:00',
+    updatedBy: 'admin'
+  }
   registerCalls = 0
   lastEmailCode = '654321'
   private server: Server
@@ -239,6 +260,11 @@ class FakeControlPlane {
         capabilities: ['auth.cas', 'academic.calendar', 'academic.schedule'],
         signatureRequired: false
       })
+    }
+    if (method === 'GET' && path === '/v1/schools/example-univ/calendar') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!this.calendar) return this.problem(res, 404, 'NOT_FOUND', '校历未配置')
+      return this.send(res, 200, this.calendar)
     }
     if (method === 'GET' && path.startsWith('/v1/schools/') && path !== '/v1/schools/example-univ/profile') {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
@@ -446,6 +472,25 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     const selected = await client.selectSchool('example-univ')
     expect(selected).toMatchObject({ ok: true, profileVersion: '2026.12.1' })
     expect((await client.selectSchool('missing-univ')).ok).toBe(false)
+
+    // P1-E1：读取控制面校历配置（未配置/404 返回 undefined 供调用方回退连接器）
+    const calendar = await client.getSchoolCalendar('example-univ')
+    expect(calendar).toMatchObject({
+      schoolId: '11111111-1111-4111-8111-111111111111',
+      calendarNote: '校历以学校官网公布为准；节假日仅用于课表推算。',
+      holidays: ['2026-10-01', '2026-10-02', '2026-10-03'],
+      updatedBy: 'admin'
+    })
+    expect(calendar?.terms).toHaveLength(2)
+    expect(calendar?.terms[0]).toEqual({
+      name: '2026-2027 学年第一学期',
+      startDate: '2026-09-07',
+      endDate: '2027-01-15',
+      firstWeekMonday: '2026-09-07'
+    })
+    expect(await client.getSchoolCalendar('missing-univ')).toBeUndefined()
+    server.calendar = null
+    expect(await client.getSchoolCalendar('example-univ')).toBeUndefined()
 
     const attested = await client.attestBinding({
       schoolId: '11111111-1111-4111-8111-111111111111',

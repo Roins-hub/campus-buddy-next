@@ -76,5 +76,10 @@ class Settings(BaseSettings):
     # 账号注销后云端残留数据的硬删等待天数（到期由 python -m app.privacy_purge 清理）
     privacy_delete_grace_days: int = 30
 
+    # P1-E1 管理台内容配置（见 ADR-0011）
+    # 学校知识库上传：解码后文件大小上限（字节）与单文档切片数量上限
+    knowledge_upload_max_bytes: int = 2_000_000
+    knowledge_upload_max_chunks: int = 2_000
+
 
 settings = Settings()

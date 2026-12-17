@@ -14,6 +14,10 @@ const ACTOR_TYPE_LABELS: Record<string, string> = {
 const COMMON_ACTIONS = [
   'school.create',
   'school.update',
+  'school.calendar.update',
+  'school.moderation_policy.update',
+  'knowledge.doc.upload',
+  'knowledge.doc.delete',
   'moderation.approve',
   'moderation.reject',
   'moderation.takedown',

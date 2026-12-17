@@ -138,11 +138,11 @@ export function PostForm({ school, editing, onCancel, onSaved }: PostFormProps):
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-slate-100">
-            {isEdit ? '修改帖子并重新提交审核' : '发布搭子帖'}
+            {isEdit ? '修改帖子并重新提交' : '发布搭子帖'}
           </h3>
           <p className="mt-1 text-xs text-slate-400">
-            当前学校：{school.name}。所有新帖先审后发，审核通过前仅你本人可见；
-            联系方式不会出现在正文中，默认仅报名通过后向双方可见。
+            当前学校：{school.name}。默认先审后发，审核通过前仅你本人可见；若学校开启先发后审，
+            机审打码后会立即发布并进入人工复核。联系方式不会出现在正文中，默认仅报名通过后向双方可见。
           </p>
         </div>
         <button type="button" className={btnSecondary} onClick={onCancel}>
@@ -310,7 +310,7 @@ export function PostForm({ school, editing, onCancel, onSaved }: PostFormProps):
 
       <div className="mt-5 flex items-center gap-3">
         <button type="button" className={btnPrimary} disabled={busy} onClick={() => void submit()}>
-          {busy ? '正在提交…' : isEdit ? '保存并重新提交审核' : '提交发布'}
+          {busy ? '正在提交…' : isEdit ? '保存并提交' : '提交发布'}
         </button>
         <button type="button" className={btnSecondary} disabled={busy} onClick={onCancel}>
           取消

@@ -26,6 +26,7 @@ from app.domains.community.models import (
     PostApplication,
 )
 from app.domains.community.moderation import moderate_post, score_report
+from app.domains.community.policy import effective_review_mode, school_sensitive_words
 from app.domains.community.schemas import (
     AppealOut,
     ApplicationOut,
@@ -438,7 +439,9 @@ def write_audit(
 # ---------------------------------------------------------------------------
 # 机审落库（帖子）
 # ---------------------------------------------------------------------------
-def post_snapshot(session: Session, post: CommunityPost) -> dict[str, Any]:
+def post_snapshot(
+    session: Session, post: CommunityPost, *, review_mode: str = "pre"
+) -> dict[str, Any]:
     profile = get_profile(session, post.author_id)
     return {
         "type": post.type,
@@ -455,31 +458,44 @@ def post_snapshot(session: Session, post: CommunityPost) -> dict[str, Any]:
         "authorNickname": profile.nickname,
         "authorCollege": profile.college,
         "postStatus": post.status,
+        "reviewMode": review_mode,
     }
 
 
 def submit_post_for_moderation(session: Session, post: CommunityPost) -> ModerationItem:
-    """对帖子执行机审：打码落库、状态回到 pending_review，并创建/刷新待审队列项。"""
+    """对帖子执行机审并创建/刷新待审队列项。
+
+    审核模式由学校策略决定（P1-E1，见 ADR-0011）：
+    - pre（默认）：打码落库后进入 pending_review，人工通过后发布；
+    - post（先发后审）：打码后立即 published，但仍进入待复核队列（content.reviewMode="post"）。
+    """
+    review_mode = effective_review_mode(session, post.school_id)
+    extra_words = school_sensitive_words(session, post.school_id)
     result = moderate_post(
         title=post.title,
         body=post.body,
         tags=list(post.tags or []),
         contact=post.contact,
+        extra_words=extra_words,
     )
     post.title = result.title
     post.body = result.body
     post.tags = result.tags
     post.contact = result.contact
     now = utcnow()
-    post.status = "pending_review"
+    if review_mode == "post":
+        post.status = "published"
+        post.published_at = now
+    else:
+        post.status = "pending_review"
+        post.published_at = None
     post.rejection_reason = None
-    post.published_at = None
     post.closed_at = None
     post.updated_at = now
     session.add(post)
     session.flush()
 
-    content = post_snapshot(session, post)
+    content = post_snapshot(session, post, review_mode=review_mode)
     item = session.exec(
         select(ModerationItem).where(
             ModerationItem.target_type == "post",
@@ -608,36 +624,64 @@ def apply_moderation_decision(
             raise ProblemError("NOT_FOUND", "审核目标不存在")
         school_id = post.school_id
         link = f"/community/posts/{post.id}"
+        # 先发后审模式下帖子已发布但仍待复核（见 ADR-0011）
+        post_mode_pending = (item.content or {}).get("reviewMode") == "post"
         if decision == "approve":
-            if post.status != "pending_review":
+            if post.status == "pending_review":
+                post.status = "published"
+                post.published_at = now
+                post.rejection_reason = None
+                item.status = "approved"
+                notify(
+                    session,
+                    user_id=post.author_id,
+                    type_="post_approved",
+                    title="帖子审核通过",
+                    body=f"《{post.title}》已发布到搭子广场",
+                    link=link,
+                )
+            elif post.status == "published" and post_mode_pending:
+                # 已发布帖复核通过：保持发布状态，仅关闭队列项并通知
+                item.status = "approved"
+                notify(
+                    session,
+                    user_id=post.author_id,
+                    type_="post_approved",
+                    title="帖子复核通过",
+                    body=f"《{post.title}》已通过复核",
+                    link=link,
+                )
+            else:
                 raise ProblemError("CONFLICT", "帖子当前状态不可通过")
-            post.status = "published"
-            post.published_at = now
-            post.rejection_reason = None
-            item.status = "approved"
-            notify(
-                session,
-                user_id=post.author_id,
-                type_="post_approved",
-                title="帖子审核通过",
-                body=f"《{post.title}》已发布到搭子广场",
-                link=link,
-            )
             action = "moderation.approve"
         elif decision == "reject":
-            if post.status != "pending_review":
+            if post.status == "pending_review":
+                post.status = "rejected"
+                post.rejection_reason = reason.strip()[:300]
+                item.status = "rejected"
+                notify(
+                    session,
+                    user_id=post.author_id,
+                    type_="post_rejected",
+                    title="帖子未通过审核",
+                    body=f"《{post.title}》：{post.rejection_reason}",
+                    link=link,
+                )
+            elif post.status == "published" and post_mode_pending:
+                # 先发后审复核驳回：转为 rejected，作者可修改重提
+                post.status = "rejected"
+                post.rejection_reason = reason.strip()[:300]
+                item.status = "rejected"
+                notify(
+                    session,
+                    user_id=post.author_id,
+                    type_="post_rejected",
+                    title="帖子未通过复核",
+                    body=f"《{post.title}》：{post.rejection_reason}",
+                    link=link,
+                )
+            else:
                 raise ProblemError("CONFLICT", "帖子当前状态不可驳回")
-            post.status = "rejected"
-            post.rejection_reason = reason.strip()[:300]
-            item.status = "rejected"
-            notify(
-                session,
-                user_id=post.author_id,
-                type_="post_rejected",
-                title="帖子未通过审核",
-                body=f"《{post.title}》：{post.rejection_reason}",
-                link=link,
-            )
             action = "moderation.reject"
         elif decision == "takedown":
             post.status = "removed"

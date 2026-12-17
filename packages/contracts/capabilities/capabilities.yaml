@@ -36,7 +36,7 @@ capabilities:
 
   - id: CAP-SCHOOL
     name: 学校目录与策略
-    summary: 学校/校区目录、学校策略、profile 版本与适配器可用性。
+    summary: 学校/校区目录、学校策略、校历与学期、profile 版本与适配器可用性。
     stage: mvp
     owners: [fullstack, desktop]
     surfaces: [desktop, cloud, console]
@@ -48,13 +48,15 @@ capabilities:
         - GET /v1/schools
         - GET /v1/schools/{slug}
         - GET /v1/schools/{slug}/profile
+        - GET /v1/schools/{slug}/calendar
         - GET /v1/schools/{slug}/connectors
       ipc: [campus:school:list, campus:school:select]
-      events: [school.profile.updated]
+      events: [school.profile.updated, school.calendar.updated]
     acceptance:
       - 客户端可按名称、简称、城市、域名搜索并选择学校。
       - 学校停用后客户端进入只读/提示状态。
       - profile 升级可要求最低客户端版本。
+      - 学校校历包含学期起止、第 1 周周一与假期；管理台保存后客户端刷新或次日生效，未配置时回退连接器/本地校历。
 
   - id: CAP-CAMPUS-AUTH
     name: 校园统一认证与绑定
@@ -120,6 +122,7 @@ capabilities:
       - 返回片段包含文档标题、页码/锚点与来源链接。
       - 检索不到时明确返回空结果，不编造条款。
       - 学校隔离：A 校查询不返回 B 校文档。
+      - 管理台可按学校上传 txt/md/csv/pdf 规章文档（PDF 按页提取文本，扫描件无文本明确报错），上传后助手侧可检索并标注标题/来源/页码；可删除文档并立即不可检索。
 
   - id: CAP-ASSISTANT
     name: 对话式助手
@@ -218,7 +221,8 @@ capabilities:
       events: [moderation.auto_scored, moderation.decided, report.created]
     acceptance:
       - 标题/正文/标签/联系方式全部经过敏感词与正则规则；命中项以 matchedRules 可解释记录，正文中的手机号/学号/身份证自动打码。
-      - 所有新帖进入 pending_review 与人工审核队列（不自动发布）；命中规则或高风险项优先展示。
+      - 默认所有新帖进入 pending_review 与人工审核队列（不自动发布）；命中规则或高风险项优先展示。
+      - 学校可配置审核策略（10-A4）：先审后发（pre，默认）或先发后审（post，立即发布但仍进入人工复核队列，管理员可复核通过/驳回/下架/封禁），可追加学校敏感词并覆盖单用户 24 小时发布上限。
       - 管理员可通过、驳回（必填理由）、下架、封禁；驳回后作者可修改重提；下架/驳回可申诉并由管理台闭环。
       - 举报在每条帖子与作者资料入口发起，需选原因，同目标重复举报被拒绝；处理结果回执举报人与被处置作者。
       - 所有审核与举报处置写审计日志（操作人、时间、理由、动作），审计不含正文全文。
@@ -277,7 +281,7 @@ capabilities:
 
   - id: CAP-ADMIN
     name: 管理台
-    summary: 学校/profile、审核队列、举报处置、审计查询。
+    summary: 学校/profile、校历学期、知识库文档、审核策略、审核队列、举报处置、审计查询。
     stage: mvp
     owners: [fullstack]
     surfaces: [console, cloud]
@@ -289,6 +293,13 @@ capabilities:
         - GET /v1/admin/schools
         - POST /v1/admin/schools
         - PATCH /v1/admin/schools/{id}
+        - GET /v1/admin/schools/{id}/calendar
+        - PUT /v1/admin/schools/{id}/calendar
+        - GET /v1/admin/schools/{id}/knowledge/docs
+        - POST /v1/admin/schools/{id}/knowledge/docs
+        - DELETE /v1/admin/schools/{id}/knowledge/docs/{docId}
+        - GET /v1/admin/schools/{id}/moderation-policy
+        - PUT /v1/admin/schools/{id}/moderation-policy
         - GET /v1/admin/moderation/queue
         - POST /v1/admin/moderation/batch-decision
         - POST /v1/admin/moderation/{id}/decision
@@ -296,10 +307,13 @@ capabilities:
         - POST /v1/admin/appeals/{id}/decision
         - GET /v1/admin/audit-logs
         - GET /v1/admin/audit-logs/export
-      events: [admin.action.executed]
+      events: [admin.action.executed, school.calendar.updated, knowledge.doc.ingested, moderation.policy.updated]
     acceptance:
       - 管理员按角色最小权限访问；MVP 以控制面 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test）签发管理台 BFF，后续切片接入角色与双人复核。
       - 管理台可列表/搜索/新建/编辑学校（名称、简称、城市、域名、校区、状态、策略、能力列表与 profile 版本可见）并停用/启用，写操作写审计日志。
+      - 可维护学校校历与学期（起止、第 1 周周一、假期），保存后客户端刷新或次日生效（10-A2）。
+      - 可上传学校规章知识库（txt/md/csv/pdf，PDF 按页提取），上传后助手侧可按校检索并标注标题/来源/页码；可删除文档（10-A3）。
+      - 可配置学校审核策略（先审后发/先发后审、敏感词、单用户 24 小时发布上限），保存后新帖按策略处理（10-A4）。
       - 审核队列支持按学校、目标类型、帖子类型、状态、风险分、时间筛选，并支持批量处置。
       - 管理台可闭环处置举报与申诉，所有写操作写审计日志。
       - 审计日志可按操作人类型、操作人、动作、学校、时间检索并导出脱敏 CSV（不含正文全文、联系方式与凭据）。

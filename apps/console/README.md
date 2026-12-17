@@ -1,7 +1,8 @@
 # 校园搭子管理台（console）
 
-最小 Next.js 管理台（ADR-0005 / ADR-0009 / ADR-0010）：承载 P1-C 的 **审核队列、举报处置、申诉处置** 与
-P1-D 的 **学校管理、审计日志检索与 CSV 导出**，以及对应 BFF；不直连数据库、不保存正文、不承载学生端功能。
+最小 Next.js 管理台（ADR-0005 / ADR-0009 / ADR-0010 / ADR-0011）：承载 P1-C 的 **审核队列、举报处置、申诉处置**、
+P1-D 的 **学校管理、审计日志检索与 CSV 导出** 与 P1-E1 的 **校历、学校知识库上传管理、审核策略配置**（10-A2/A3/A4），
+以及对应 BFF；不直连数据库、不保存正文、不承载学生端功能。
 
 ## 功能
 
@@ -20,6 +21,15 @@ P1-D 的 **学校管理、审计日志检索与 CSV 导出**，以及对应 BFF�
 - 审计日志（P1-D，F-ADMIN-03）：按学校 ID、操作人类型（用户/管理员/系统）、操作人 ID、动作、时间范围筛选与分页；
   展示操作人、动作、对象、学校与详情摘要；「导出 CSV」按当前筛选下载脱敏 CSV（UTF-8 BOM、保留文件名，
   BFF 透传 `Content-Type` 与 `Content-Disposition`）。
+- 校历（P1-E1，10-A2）：选择学校后编辑校历备注（≤300 字）、学期列表（名称、开始/结束日期、第 1 周周一，可增删）与
+  假期日期（每行/逗号分隔，保存自动去重排序）；保存即整体替换并写审计，提示客户端刷新或次日生效；
+  展示最近更新人与时间。
+- 知识库（P1-E1，10-A3）：选择学校后查看文档列表（标题、来源、文件名、类型、切片数、创建时间，支持标题/文件名搜索与分页）；
+  选择 `.txt/.md/.csv/.pdf` 文件（浏览器 `FileReader`/ArrayBuffer 读取为 Base64）填写标题与可选来源链接/授权说明后上传入库，
+  立即可被助手检索；支持删除（二次确认，跨校/不存在 404），上传与删除写审计且不落正文。
+- 审核策略（P1-E1，10-A4）：选择学校后切换审核模式（先审后发/先发后审）、编辑学校自定义敏感词（每行/逗号分隔，
+  自动去重）、设置单用户 24 小时发布上限（留空=跟随全局，0=不限），展示当前生效上限与更新信息；
+  保存后立即生效并写审计（只记录模式/词数量/覆盖值）；审核队列快照中标识 `reviewMode` 便于复核先发后审帖子。
 
 ## 本地运行
 
@@ -59,10 +69,16 @@ npm run dev   # http://127.0.0.1:3100
   控制面返回 403，令牌缺失/错误返回 401；所有管理端写操作写审计日志。
 - BFF 仅代理白名单内的 Admin API 路径：`GET moderation/queue`、`GET appeals`、`POST moderation/batch-decision`、
   `POST moderation/{id}/decision`、`POST appeals/{id}/decision`、`GET/POST schools`、`PATCH schools/{uuid}`、
-  `GET audit-logs`、`GET audit-logs/export`（CSV 原样透传），不会成为任意管理端代理。
+  `GET audit-logs`、`GET audit-logs/export`（CSV 原样透传）、P1-E1 的 `GET/PUT schools/{uuid}/calendar`、
+  `GET/POST schools/{uuid}/knowledge/docs`、`DELETE schools/{uuid}/knowledge/docs/{uuid}`、
+  `GET/PUT schools/{uuid}/moderation-policy`，不会成为任意管理端代理；PUT/POST/PATCH 由 BFF 注入 `Idempotency-Key`，
+  DELETE 返回 204 空响应体。
 - 管理员令牌不写入前端状态、日志或 URL；浏览器端不保存正文；审计日志由控制面写入，不含正文全文与联系方式，
   CSV 导出同样不含正文/联系方式/凭据并做公式注入转义。
 - 学校管理不提供删除；停用学校仅影响租户接口（社区等返回 403），公开目录仍可展示其停用状态。
+- 校历/知识库/审核策略配置均需管理员令牌（经 BFF 服务端 Cookie 注入），普通用户令牌 401；知识库仅支持
+  `.txt/.md/.csv/.pdf`（PDF 由控制面纯标准库解析文本，扫描件无文本返回 422），同校同内容 sha256 去重；
+  学校敏感词仅管理端可见，不通过公开学校目录返回。
 
 ## 脚本与 CI
 

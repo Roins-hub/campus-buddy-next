@@ -61,6 +61,7 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("GET", "/v1/schools"),
         ("GET", "/v1/schools/{}"),
         ("GET", "/v1/schools/{}/profile"),
+        ("GET", "/v1/schools/{}/calendar"),
         ("GET", "/v1/schools/{}/connectors"),
         ("POST", "/v1/bindings/attest"),
         ("GET", "/v1/bindings"),
@@ -106,5 +107,13 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("POST", "/v1/admin/schools"),
         ("PATCH", "/v1/admin/schools/{}"),
         ("GET", "/v1/admin/audit-logs/export"),
+        # P1-E1 管理台内容配置（10-A2/A3/A4）
+        ("GET", "/v1/admin/schools/{}/calendar"),
+        ("PUT", "/v1/admin/schools/{}/calendar"),
+        ("GET", "/v1/admin/schools/{}/knowledge/docs"),
+        ("POST", "/v1/admin/schools/{}/knowledge/docs"),
+        ("DELETE", "/v1/admin/schools/{}/knowledge/docs/{}"),
+        ("GET", "/v1/admin/schools/{}/moderation-policy"),
+        ("PUT", "/v1/admin/schools/{}/moderation-policy"),
     }
     assert _app_v1_operations() == expected

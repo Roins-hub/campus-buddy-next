@@ -13,14 +13,53 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.core.db import create_db_and_tables, engine
 from app.core.security import utcnow
+from app.domains.admin.models import SchoolCalendar
 from app.domains.school.models import Campus, School, SchoolProfile
 
 EXAMPLE_SLUG = "example-univ"
+
+# 与桌面端 fixture 一致的示例校历（2026-2027 学年两学期 + 国庆假期）
+EXAMPLE_CALENDAR: dict[str, object] = {
+    "calendar_note": "校历以学校官网公布为准；节假日仅用于课表推算。",
+    "terms": [
+        {
+            "name": "2026-2027 学年第一学期",
+            "startDate": "2026-09-07",
+            "endDate": "2027-01-15",
+            "firstWeekMonday": "2026-09-07",
+        },
+        {
+            "name": "2026-2027 学年第二学期",
+            "startDate": "2027-03-01",
+            "endDate": "2027-07-09",
+            "firstWeekMonday": "2027-03-01",
+        },
+    ],
+    "holidays": ["2026-10-01", "2026-10-02", "2026-10-03"],
+}
+
+
+def seed_example_calendar(session: Session, school: School) -> bool:
+    if session.get(SchoolCalendar, school.id) is not None:
+        return False
+    session.add(
+        SchoolCalendar(
+            school_id=school.id,
+            calendar_note=str(EXAMPLE_CALENDAR["calendar_note"]),
+            terms=list(EXAMPLE_CALENDAR["terms"]),  # type: ignore[arg-type]
+            holidays=list(EXAMPLE_CALENDAR["holidays"]),  # type: ignore[arg-type]
+            updated_at=utcnow(),
+            updated_by="seed",
+        )
+    )
+    session.commit()
+    return True
 
 
 def seed_demo_school(session: Session) -> bool:
     existing = session.exec(select(School).where(School.slug == EXAMPLE_SLUG)).first()
     if existing is not None:
+        seed_example_calendar(session, existing)
         return False
     now = utcnow()
     school = School(
@@ -69,6 +108,16 @@ def seed_demo_school(session: Session) -> bool:
             download_url=None,
             published_at=now,
             created_at=now,
+        )
+    )
+    session.add(
+        SchoolCalendar(
+            school_id=school.id,
+            calendar_note=str(EXAMPLE_CALENDAR["calendar_note"]),
+            terms=list(EXAMPLE_CALENDAR["terms"]),  # type: ignore[arg-type]
+            holidays=list(EXAMPLE_CALENDAR["holidays"]),  # type: ignore[arg-type]
+            updated_at=now,
+            updated_by="seed",
         )
     )
     session.commit()

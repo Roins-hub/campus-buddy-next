@@ -13,9 +13,22 @@ import type {
   Problem
 } from '@/lib/types'
 import { AuditPanel } from '@/components/AuditPanel'
+import { CalendarPanel } from '@/components/CalendarPanel'
+import { KnowledgePanel } from '@/components/KnowledgePanel'
+import { PolicyPanel } from '@/components/PolicyPanel'
 import { SchoolsPanel } from '@/components/SchoolsPanel'
 
-type Tab = 'queue' | 'reports' | 'appeals' | 'schools' | 'audit'
+type Tab =
+  | 'queue'
+  | 'reports'
+  | 'appeals'
+  | 'schools'
+  | 'audit'
+  | 'calendar'
+  | 'knowledge'
+  | 'policy'
+
+const STANDALONE_TABS: Tab[] = ['schools', 'audit', 'calendar', 'knowledge', 'policy']
 
 const DECISION_LABELS: Record<ModerationDecisionKind, string> = {
   approve: '通过/受理',
@@ -344,6 +357,12 @@ export function ConsoleClient(): JSX.Element {
           <span className="badge">
             可联系范围：{String(content.contactPolicy ?? '-')}
           </span>
+          {content.reviewMode ? (
+            <span className="badge">
+              审核模式：
+              {content.reviewMode === 'post' ? '先发后审（已发布，待复核）' : '先审后发'}
+            </span>
+          ) : null}
         </div>
         <div>
           <strong>标题：</strong>
@@ -416,9 +435,30 @@ export function ConsoleClient(): JSX.Element {
           >
             审计日志
           </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'calendar' ? 'active' : ''}`}
+            onClick={() => setTab('calendar')}
+          >
+            校历
+          </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'knowledge' ? 'active' : ''}`}
+            onClick={() => setTab('knowledge')}
+          >
+            知识库
+          </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'policy' ? 'active' : ''}`}
+            onClick={() => setTab('policy')}
+          >
+            审核策略
+          </button>
         </nav>
 
-        {tab === 'schools' || tab === 'audit' ? null : (
+        {STANDALONE_TABS.includes(tab) ? null : (
           <>
             {notice ? <div className="notice">{notice}</div> : null}
             {error ? <div className="error">{error}</div> : null}
@@ -429,6 +469,12 @@ export function ConsoleClient(): JSX.Element {
           <SchoolsPanel />
         ) : tab === 'audit' ? (
           <AuditPanel />
+        ) : tab === 'calendar' ? (
+          <CalendarPanel />
+        ) : tab === 'knowledge' ? (
+          <KnowledgePanel />
+        ) : tab === 'policy' ? (
+          <PolicyPanel />
         ) : tab !== 'appeals' ? (
           <>
             <section className="panel">

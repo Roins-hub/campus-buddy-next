@@ -549,3 +549,43 @@ python scripts\validate_contracts.py
   `.env.example`、本手记）已更新。
 - **下一步**：知识库后台上传入库、管理端角色/双人复核与审计全文检索、学校成员校验策略、异步导出队列与定时清理任务；
   随后 P1-E 发布硬化（正式签名、自动更新、侧车打包）与真实学校/真实模型接入。
+
+## 15. P1-E1 管理台内容配置落地进展（2026-12-17 更新）
+
+- **范围与拍板**：按产品 `10-A2`（校历与学期维护）、`10-A3`（学校规章知识库上传）、`10-A4`（审核策略配置）补齐
+  管理台内容配置，并让校历与先发后审在桌面端生效；不扩大到 PDF OCR/扫描件、docx/xlsx、向量检索、文档在线编辑/版本回滚、
+  角色/双人复核与 P1-E 发布硬化，不新增第三方依赖。计划与验收对照见 `docs/handover/P1-E1-PLAN.md`，
+  架构决策见 `docs/adr/0011-admin-calendar-knowledge-moderation-policy.md`。
+- **契约（E0）**：OpenAPI 升至 0.5.0：新增公共 `GET /schools/{slug}/calendar`；管理端 `GET/PUT /admin/schools/{id}/calendar`、
+  `GET/POST /admin/schools/{id}/knowledge/docs`、`DELETE /admin/schools/{id}/knowledge/docs/{docId}`、
+  `GET/PUT /admin/schools/{id}/moderation-policy`；新增 `SchoolTerm/SchoolCalendar/SchoolCalendarUpdate`、
+  `KnowledgeDocSummary/KnowledgeDocList/KnowledgeDocUpload`、`SchoolModerationPolicy/SchoolModerationPolicyUpdate` schema；
+  `capabilities.yaml` CAP-SCHOOL/CAP-KNOWLEDGE/CAP-CONTENT/CAP-ADMIN 同步、ADR 索引更新；契约校验 21 checks、交叉引用 240 checks、
+  文档链接全绿。
+- **控制面（E1）**：新增 `school_calendar`（一校一条，学期 ≤30、假期 ≤200 去重排序、备注 ≤300；写审计
+  `school.calendar.update` 仅记数量/备注长度）、`school_moderation_policy`（reviewMode pre/post、敏感词 1～24 字 ≤200 去重、
+  postDailyLimit 覆盖 0～100 或 null；写审计 `school.moderation_policy.update` 不落词表全文）；
+  `knowledge_doc` 增加 `source_type/filename/content_type/uploaded_by`；迁移 `0005_admin_content_config`；
+  `knowledge/extract.py` 纯标准库解析 txt/md/csv 与 PDF（FlateDecode、内容流文本操作符、ToUnicode CMap bfchar/bfrange、按页提取），
+  上传 JSON Base64（解码 ≤2MB、切片 ≤2000、同校同 sha256 409、无文本/非法 422、不落正文审计）；
+  `community` 机审支持学校敏感词（权重 0.7）、先发后审新帖/重提打码后直接 `published` 并仍进待复核队列
+  （`content.reviewMode=post`；approve 关闭队列项并通知复核通过、reject 转 `rejected` 可重提）、发布上限优先学校覆盖并按校统计；
+  seed 为 `example-univ` 写入与桌面 fixture 一致的示例校历（2026-2027 两学期 + 国庆假期）；配置
+  `CAMPUS_CP_KNOWLEDGE_UPLOAD_MAX_BYTES/MAX_CHUNKS`；**80 pytest**（ruff 通过），新增
+  `test_admin_calendar.py` / `test_knowledge_admin.py` / `test_moderation_policy.py`。
+- **管理台（E2）**：新增「校历」「知识库」「审核策略」页签（学校选择器；学期/假期/备注编辑、文档列表/搜索/上传/删除、
+  审核模式/敏感词/发布上限与生效上限展示）；BFF `ForwardMethod` 支持 PUT/DELETE、白名单扩展校历/知识库文档/审核策略路径、
+  DELETE 返回 204；审核队列快照展示 `reviewMode`；`typecheck`/`build`/npm 许可门禁通过，并用真实控制面 + `next start`
+  实测 BFF 登录 Cookie、GET/PUT 校历、知识库上传/列表/删除、GET/PUT 审核策略。
+- **桌面端（E3）**：`shared/ipc-types.ts` 增加 `SchoolTerm/SchoolCalendarConfig`；`ControlPlaneClient.getSchoolCalendar(slug)`
+  （未配置/404/异常返回 undefined）；`main/calendar.ts` 纯函数按控制面校历计算今天卡片与课表周次覆盖；
+  `campus:academic:calendar` real 模式优先控制面校历（未配置回退连接器），`campus:academic:schedule` 绑定后按控制面校历传 `week`
+  并覆盖 `term/teachingWeek`（手工导入仍按导入学期起始周）；「今天」卡片增加「刷新校历」；发布表单与广场文案兼容先发后审并按返回状态提示；
+  **67 vitest**（含 `calendar.test.ts` 与 `getSchoolCalendar` 用例；typecheck/build 通过）。
+- **验收（E4）**：新增 `tests/integration-admin-config.test.ts`（独立新建学校避免干扰并发用例），覆盖 10-A2/A3/A4 可自动化部分：
+  校历保存/校验/公共读取/桌面 real 客户端读取并计算周次与修改后刷新生效、txt 与两页中文 PDF 上传后 `/knowledge/search`
+  命中并带页码/出处、删除后不可检索、重复 409、审计不含正文；先发后审新帖立即可见并进队列、学校敏感词命中、学校发布上限 1 生效、
+  复核通过/驳回、切回先审后发清除覆盖恢复默认、审计可查、权限 401；`npm run test:integration` 五组（三端闭环、助手闭环、
+  广场与审核、隐私与管理台、管理台内容配置）本地 5/5 通过；CI 9/9 全绿后合并 main。
+- **下一步**：管理端角色/双人复核、审计全文检索、异步导出队列与定时清理任务；随后 P1-E 发布硬化（正式签名、自动更新、
+  侧车打包）与真实学校/真实模型接入。
