@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     app_name: str = "Campus Buddy Control Plane"
     environment: str = "local"
 
-    # PostgreSQL（SQLAlchemy 使用 psycopg 3 驱动）
+    # PostgreSQL（SQLAlchemy 使用 psycopg 3 驱动）；本地无 PostgreSQL 时可用 sqlite:///./campus-dev.db
     database_url: str = "postgresql+psycopg://campus:campus@127.0.0.1:5432/campus_buddy"
 
     # Valkey 兼容 Redis 协议，使用 redis-py 连接
@@ -27,6 +27,27 @@ class Settings(BaseSettings):
     s3_access_key_id: str = "campus"
     s3_secret_access_key: str = "campus-secret"
     s3_force_path_style: bool = True
+
+    # 应用账号：JWT（access token 15 分钟）+ 轮换 refresh token（30 天）
+    # 生产环境必须通过 CAMPUS_CP_JWT_SECRET / CAMPUS_CP_EMAIL_HMAC_SECRET 覆盖
+    jwt_secret: str = "dev-only-jwt-secret-change-me-32bytes-minimum-0001"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_seconds: int = 900
+    refresh_token_ttl_days: int = 30
+    device_challenge_ttl_seconds: int = 300
+
+    # 邮箱验证码（设备优先 + 邮箱可选绑定/登录）
+    # email_mode=console 时验证码只输出到服务端日志（带掩码邮箱），不落库明文、不在响应中返回；
+    # 该模式仅允许 local/dev/test 环境，生产环境必须接入 SMTP（后续切片）。
+    email_mode: str = "console"
+    email_from: str = "no-reply@campus-buddy.local"
+    email_hmac_secret: str = "dev-only-email-hmac-secret-change-me-32bytes-minimum"
+    email_code_ttl_seconds: int = 600
+    email_code_cooldown_seconds: int = 60
+    email_code_max_attempts: int = 5
+
+    # 是否允许 `python -m app.seed` 写入虚构示例学校（example-univ）；不影响服务启动
+    seed_demo_school: bool = True
 
 
 settings = Settings()

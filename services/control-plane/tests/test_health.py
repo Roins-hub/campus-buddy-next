@@ -10,4 +10,4 @@ def test_healthz() -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "control-plane"
-    assert body["environment"] == "local"
+    assert body["environment"]

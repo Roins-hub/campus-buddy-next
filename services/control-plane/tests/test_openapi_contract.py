@@ -1,0 +1,71 @@
+"""契约漂移测试：应用实际暴露的 /v1 端点必须与 packages/contracts OpenAPI 文档一致。"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import yaml
+
+from app.main import app
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+CONTRACT_OPENAPI = REPO_ROOT / "packages" / "contracts" / "openapi" / "campus-buddy.v1.yaml"
+METHODS = {"get", "post", "put", "patch", "delete"}
+
+
+def _normalize(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "{}", path)
+
+
+def _operations(paths: dict) -> set[tuple[str, str]]:
+    result: set[tuple[str, str]] = set()
+    for path, item in paths.items():
+        for method, operation in item.items():
+            if method.lower() in METHODS and isinstance(operation, dict):
+                result.add((method.upper(), _normalize(path)))
+    return result
+
+
+def _app_v1_operations() -> set[tuple[str, str]]:
+    schema = app.openapi()
+    return {
+        (method, path)
+        for method, path in _operations(schema.get("paths", {}))
+        if path.startswith("/v1/")
+    }
+
+
+def test_implemented_v1_routes_are_documented_in_contract() -> None:
+    contract = yaml.safe_load(CONTRACT_OPENAPI.read_text(encoding="utf-8"))
+    contract_ops = {
+        (method, _normalize("/v1" + path if not path.startswith("/v1") else path))
+        for method, path in _operations(contract.get("paths", {}))
+    }
+    implemented = _app_v1_operations()
+    assert implemented, "未发现任何已实现的 /v1 路由"
+    undocumented = implemented - contract_ops
+    assert not undocumented, f"存在契约未定义的端点：{sorted(undocumented)}"
+
+
+def test_m1_endpoint_set_matches_plan() -> None:
+    expected = {
+        ("POST", "/v1/auth/device/register"),
+        ("POST", "/v1/auth/device/challenge"),
+        ("POST", "/v1/auth/device/token"),
+        ("POST", "/v1/auth/refresh"),
+        ("POST", "/v1/auth/logout"),
+        ("POST", "/v1/auth/email/code"),
+        ("POST", "/v1/auth/email/verify"),
+        ("GET", "/v1/auth/me"),
+        ("GET", "/v1/schools"),
+        ("GET", "/v1/schools/{}"),
+        ("GET", "/v1/schools/{}/profile"),
+        ("GET", "/v1/schools/{}/connectors"),
+        ("POST", "/v1/bindings/attest"),
+        ("GET", "/v1/bindings"),
+        ("DELETE", "/v1/bindings/{}"),
+        ("GET", "/v1/consents"),
+        ("POST", "/v1/consents"),
+    }
+    assert _app_v1_operations() == expected
