@@ -1,0 +1,300 @@
+schema_version: 1
+updated_at: "2026-12-17"
+namespace: campus
+security:
+  context_isolation: true
+  sandbox: true
+  node_integration: false
+  notes: |
+    preload 只暴露具名 API，不暴露通用 ipcRenderer。主进程用 zod 校验每个 payload，
+    并校验 event.senderFrame 为主窗口。禁止把凭据、Cookie、完整学号放进任何 payload。
+
+channels:
+  - name: campus:app:info
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [version, platform, arch, locale]
+      properties:
+        version: { type: string }
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        locale: { type: string }
+
+  - name: campus:auth:status
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [signedIn]
+      properties:
+        signedIn: { type: boolean }
+        userId: { type: string }
+        schoolId: { type: string }
+
+  - name: campus:auth:login
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [provider]
+      properties:
+        provider: { enum: [phone, email, wechat, qq] }
+        payload: { type: object }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        userId: { type: string }
+
+  - name: campus:auth:logout
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:school:list
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        query: { type: string, maxLength: 40 }
+    response:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [slug, name, shortName]
+            properties:
+              slug: { type: string }
+              name: { type: string }
+              shortName: { type: string }
+              status: { enum: [draft, pilot, active, suspended] }
+
+  - name: campus:school:select
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [schoolSlug]
+      properties:
+        schoolSlug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        profileVersion: { type: string }
+        capabilities: { type: array, items: { type: string } }
+
+  - name: campus:connector:status
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [bound, capabilities]
+      properties:
+        bound: { type: boolean }
+        maskedAccount: { type: string, maxLength: 32 }
+        capabilities: { type: array, items: { type: string } }
+        loginPending: { type: boolean }
+        lastCheckedAt: { type: string, format: date-time }
+
+  - name: campus:connector:bind
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        adapterId: { type: string }
+        switchAccount: { type: boolean, default: false }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        maskedAccount: { type: string, maxLength: 32 }
+
+  - name: campus:connector:logout
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:chat:send
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [conversationId, text]
+      properties:
+        conversationId: { type: string }
+        text: { type: string, minLength: 1, maxLength: 4000 }
+    response:
+      type: object
+      required: [runId]
+      properties:
+        runId: { type: string }
+
+  - name: campus:chat:cancel
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [runId]
+      properties:
+        runId: { type: string }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:chat:event
+    direction: main-to-renderer
+    kind: event
+    payload:
+      type: object
+      required: [runId, event]
+      properties:
+        runId: { type: string }
+        event:
+          enum: [run.started, message.delta, tool.call, tool.result, run.completed, run.failed]
+        data: { type: object }
+
+  - name: campus:community:list
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        q: { type: string, maxLength: 40 }
+        cursor: { type: string }
+    response:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { type: object } }
+        nextCursor: { type: string }
+
+  - name: campus:notify:list
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [items, unread]
+      properties:
+        items: { type: array, items: { type: object } }
+        unread: { type: integer, minimum: 0 }
+
+  - name: campus:privacy:export
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        filePath: { type: string }
+
+  - name: campus:privacy:delete
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: { type: boolean, const: true }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:settings:get
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key: { type: string, maxLength: 64 }
+    response:
+      type: object
+      properties:
+        value: {}
+
+  - name: campus:settings:set
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [key, value]
+      properties:
+        key: { type: string, maxLength: 64 }
+        value: {}
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:shell:openExternal
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+
+  - name: campus:update:check
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        channel: { enum: [stable, beta], default: stable }
+    response:
+      type: object
+      required: [available]
+      properties:
+        available: { type: boolean }
+        version: { type: string }

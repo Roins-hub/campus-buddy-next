@@ -1,0 +1,128 @@
+{
+  "name": "community_get_post",
+  "namespace": "app",
+  "transport": "https",
+  "capability": "CAP-SOCIAL",
+  "description": "获取本校一条已发布搭子帖的详情与申请状态。仅在用户询问具体帖子时调用；不返回对方联系方式。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "post"
+        ],
+        "properties": {
+          "post": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "type",
+              "title",
+              "body",
+              "status",
+              "createdAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "enum": [
+                  "study",
+                  "sport",
+                  "meal",
+                  "entertainment",
+                  "travel",
+                  "other"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "status": {
+                "enum": [
+                  "published"
+                ]
+              },
+              "applicationCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "myApplicationStatus": {
+                "enum": [
+                  "none",
+                  "pending",
+                  "accepted",
+                  "rejected"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L1",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "community.read"
+  ],
+  "timeoutMs": 10000,
+  "errorKinds": [
+    "NOT_FOUND",
+    "FORBIDDEN",
+    "UPSTREAM_DOWN"
+  ]
+}

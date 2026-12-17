@@ -1,0 +1,1309 @@
+openapi: 3.1.0
+info:
+  title: Campus Buddy Control Plane API
+  version: 0.1.0
+  description: |
+    校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
+    模型网关、搭子广场、内容审核、隐私与审计。
+
+    约定：
+    - 所有业务接口以 `/v1` 为前缀；本文件 servers 已包含 `/v1`。
+    - 错误统一为 `application/problem+json`。
+    - 写接口需 `Idempotency-Key`；列表统一 cursor 分页。
+    - 租户以 token 中的 school 为准；路径 slug 不一致返回 404。
+servers:
+  - url: https://api.campus-buddy.example/v1
+    description: 生产（示例域名）
+  - url: http://127.0.0.1:8000/v1
+    description: 本地开发
+tags:
+  - name: Auth
+    description: 设备与账号
+  - name: Schools
+    description: 学校目录与 profile
+  - name: Bindings
+    description: 校园绑定证明
+  - name: Consents
+    description: 同意记录
+  - name: Knowledge
+    description: 校内知识库
+  - name: AI
+    description: 模型网关
+  - name: Community
+    description: 搭子广场
+  - name: Notifications
+    description: 站内通知
+  - name: Privacy
+    description: 隐私中心
+  - name: Telemetry
+    description: 匿名遥测
+  - name: Admin
+    description: 管理台
+security:
+  - bearerAuth: []
+paths:
+  /auth/device/register:
+    post:
+      tags: [Auth]
+      operationId: registerDevice
+      summary: 注册设备公钥
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceRegisterRequest" }
+      responses:
+        "201":
+          description: 注册成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceRegisterResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/device/token:
+    post:
+      tags: [Auth]
+      operationId: createDeviceToken
+      summary: 设备私钥签挑战换取令牌
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceTokenRequest" }
+      responses:
+        "200":
+          description: 令牌对
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshToken
+      summary: 轮换刷新令牌
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: 新令牌对
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: 撤销当前设备会话
+      responses:
+        "204": { description: 已撤销 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /schools:
+    get:
+      tags: [Schools]
+      operationId: listSchools
+      summary: 搜索学校
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 学校列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/School" }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /schools/{slug}:
+    get:
+      tags: [Schools]
+      operationId: getSchool
+      summary: 学校详情
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+      responses:
+        "200":
+          description: 学校
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/School" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /schools/{slug}/profile:
+    get:
+      tags: [Schools]
+      operationId: getSchoolProfile
+      summary: 获取学校 profile 摘要与版本要求
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+      responses:
+        "200":
+          description: profile 摘要
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolProfileSummary" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /schools/{slug}/connectors:
+    get:
+      tags: [Schools]
+      operationId: listConnectorReleases
+      summary: 列出可用适配器版本
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+        - name: platform
+          in: query
+          required: true
+          schema: { enum: [win32, darwin, linux] }
+        - name: arch
+          in: query
+          required: true
+          schema: { enum: [x64, arm64] }
+        - name: channel
+          in: query
+          schema: { enum: [stable, beta, canary], default: stable }
+      responses:
+        "200":
+          description: 适配器版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConnectorRelease" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /bindings/attest:
+    post:
+      tags: [Bindings]
+      operationId: attestBinding
+      summary: 上传设备签名的校园绑定证明
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BindingAttestRequest" }
+      responses:
+        "201":
+          description: 绑定已记录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Binding" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /bindings:
+    get:
+      tags: [Bindings]
+      operationId: listBindings
+      summary: 列出当前用户的绑定
+      responses:
+        "200":
+          description: 绑定列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Binding" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /bindings/{id}:
+    delete:
+      tags: [Bindings]
+      operationId: deleteBinding
+      summary: 解绑
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: 已解绑 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /consents:
+    get:
+      tags: [Consents]
+      operationId: listConsents
+      summary: 查看同意记录
+      responses:
+        "200":
+          description: 同意记录
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Consent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Consents]
+      operationId: upsertConsent
+      summary: 授权或撤回某用途
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsentUpsert" }
+      responses:
+        "201":
+          description: 已记录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Consent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /knowledge/search:
+    post:
+      tags: [Knowledge]
+      operationId: searchKnowledge
+      summary: 校内知识库检索（带出处）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeSearchRequest" }
+      responses:
+        "200":
+          description: 检索结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeSearchResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /ai/models:
+    get:
+      tags: [AI]
+      operationId: listModels
+      summary: 当前学校可用模型
+      responses:
+        "200":
+          description: 模型列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Model" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /ai/chat:
+    post:
+      tags: [AI]
+      operationId: chat
+      summary: 对话补全（SSE 流式）
+      description: 默认 `text/event-stream`；事件类型见 ChatStreamEvent。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+      responses:
+        "200":
+          description: SSE 流
+          headers:
+            X-Trace-Id:
+              schema: { type: string }
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /community/posts:
+    get:
+      tags: [Community]
+      operationId: listCommunityPosts
+      summary: 搭子广场列表（仅同校、已发布）
+      parameters:
+        - name: type
+          in: query
+          schema: { enum: [study, sport, meal, entertainment, travel, other] }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 帖子列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPostList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Community]
+      operationId: createCommunityPost
+      summary: 发布搭子帖（进入先审后发）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommunityPostCreate" }
+      responses:
+        "201":
+          description: 已提交审核
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /community/posts/{id}:
+    get:
+      tags: [Community]
+      operationId: getCommunityPost
+      summary: 帖子详情（作者可见待审/驳回）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 帖子
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPost" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /community/posts/{id}/applications:
+    post:
+      tags: [Community]
+      operationId: applyToPost
+      summary: 申请加入搭子
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationCreate" }
+      responses:
+        "201":
+          description: 已申请
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /community/applications/{id}/decision:
+    post:
+      tags: [Community]
+      operationId: decideApplication
+      summary: 同意/拒绝申请（仅帖子作者）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationDecision" }
+      responses:
+        "200":
+          description: 已处理
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /community/reports:
+    post:
+      tags: [Community]
+      operationId: createReport
+      summary: 举报帖子/用户
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportCreate" }
+      responses:
+        "201":
+          description: 已受理
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: 站内通知
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 通知列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, unread]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Notification" }
+                  unread: { type: integer, minimum: 0 }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: 标记已读
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: 已读 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/moderation/queue:
+    get:
+      tags: [Admin]
+      operationId: listModerationQueue
+      summary: 审核队列
+      security:
+        - adminAuth: []
+      parameters:
+        - name: schoolId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { enum: [pending, approved, rejected, takedown], default: pending }
+        - name: minRisk
+          in: query
+          schema: { type: number, minimum: 0, maximum: 1 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 审核队列
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ModerationItem" }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/moderation/{id}/decision:
+    post:
+      tags: [Admin]
+      operationId: decideModeration
+      summary: 审核处置
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModerationDecision" }
+      responses:
+        "200":
+          description: 处置结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModerationItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /admin/schools:
+    get:
+      tags: [Admin]
+      operationId: adminListSchools
+      summary: 学校管理列表
+      security:
+        - adminAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema: { enum: [draft, pilot, active, suspended] }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 学校列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/School" }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Admin]
+      operationId: adminCreateSchool
+      summary: 新建学校
+      security:
+        - adminAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolCreate" }
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/School" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      operationId: listAuditLogs
+      summary: 审计日志
+      security:
+        - adminAuth: []
+      parameters:
+        - name: schoolId
+          in: query
+          schema: { type: string }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 审计列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditLog" }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /privacy/export:
+    post:
+      tags: [Privacy]
+      operationId: requestPrivacyExport
+      summary: 申请数据导出
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivacyExportResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /privacy/delete:
+    post:
+      tags: [Privacy]
+      operationId: requestPrivacyDelete
+      summary: 申请删除账号
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm: { type: boolean, const: true }
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivacyDeleteResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /telemetry/events:
+    post:
+      tags: [Telemetry]
+      operationId: ingestTelemetry
+      summary: 匿名遥测（用户可关闭）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 50
+                  items: { $ref: "#/components/schemas/TelemetryEvent" }
+      responses:
+        "202": { description: 已接收 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 用户 access token（15 分钟）
+    adminAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 管理员 token；需角色 school_admin 或 platform_admin
+
+  parameters:
+    SchoolSlug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, maxLength: 128 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128 }
+
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: 未认证或令牌过期
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: 无权限
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: 不存在或不属于当前租户
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: 状态冲突或重复提交
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    UnprocessableEntity:
+      description: 校验失败
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: 限流
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId]
+      properties:
+        code: { type: string, maxLength: 64 }
+        kind: { type: string, maxLength: 64 }
+        message: { type: string, maxLength: 500 }
+        retryable: { type: boolean }
+        traceId: { type: string, maxLength: 64 }
+        details:
+          type: object
+          additionalProperties: true
+
+    PageMeta:
+      type: object
+      additionalProperties: false
+      properties:
+        nextCursor: { type: string }
+        hasMore: { type: boolean }
+
+    Campus:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, maxLength: 32 }
+        name: { type: string, maxLength: 40 }
+        code: { type: string, maxLength: 16 }
+
+    SchoolPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        allowCloudOrchestration: { type: boolean, default: false }
+        allowTelemetry: { type: boolean, default: false }
+        allowOfflineCache: { type: boolean, default: false }
+        modelAllowlist:
+          type: array
+          items: { type: string }
+        contentRetentionDays: { type: integer, minimum: 0, maximum: 365 }
+
+    School:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, shortName, status, campuses, policy]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        name: { type: string, maxLength: 80 }
+        shortName: { type: string, maxLength: 24 }
+        status: { enum: [draft, pilot, active, suspended] }
+        campuses:
+          type: array
+          items: { $ref: "#/components/schemas/Campus" }
+        policy: { $ref: "#/components/schemas/SchoolPolicy" }
+
+    SchoolCreate:
+      type: object
+      additionalProperties: false
+      required: [slug, name, shortName]
+      properties:
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        name: { type: string, maxLength: 80 }
+        shortName: { type: string, maxLength: 24 }
+        campuses:
+          type: array
+          items: { $ref: "#/components/schemas/Campus" }
+        policy: { $ref: "#/components/schemas/SchoolPolicy" }
+
+    SchoolProfileSummary:
+      type: object
+      additionalProperties: false
+      required: [schoolId, profileVersion, minClient, capabilities, signatureRequired]
+      properties:
+        schoolId: { type: string }
+        profileVersion: { type: string }
+        minClient: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+        signatureRequired: { type: boolean }
+        downloadUrl: { type: string, format: uri }
+
+    ConnectorRelease:
+      type: object
+      additionalProperties: false
+      required: [id, version, platform, arch, url, sha256, sizeBytes, channel, minClient]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string }
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        url: { type: string, format: uri }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        sizeBytes: { type: integer, minimum: 1 }
+        channel: { enum: [stable, beta, canary] }
+        minClient: { type: string }
+        publishedAt: { type: string, format: date-time }
+
+    DeviceRegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [publicKey, platform, arch, appVersion]
+      properties:
+        publicKey: { type: string, minLength: 32, maxLength: 256 }
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        appVersion: { type: string, maxLength: 32 }
+        deviceName: { type: string, maxLength: 60 }
+
+    DeviceRegisterResponse:
+      type: object
+      additionalProperties: false
+      required: [deviceId, registrationToken, expiresAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        registrationToken: { type: string, minLength: 16 }
+        expiresAt: { type: string, format: date-time }
+
+    DeviceTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceId, challenge, signature]
+      properties:
+        deviceId: { type: string, format: uuid }
+        challenge: { type: string, minLength: 8 }
+        signature: { type: string, minLength: 16 }
+
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceId, refreshToken, signature]
+      properties:
+        deviceId: { type: string, format: uuid }
+        refreshToken: { type: string, minLength: 16 }
+        signature: { type: string, minLength: 16 }
+
+    TokenPair:
+      type: object
+      additionalProperties: false
+      required: [accessToken, refreshToken, expiresIn, tokenType]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, minimum: 60 }
+        tokenType: { const: Bearer }
+
+    BindingAttestRequest:
+      type: object
+      additionalProperties: false
+      required: [schoolId, adapterId, subjectRef, maskedSubject, verifiedAt, deviceSignature]
+      properties:
+        schoolId: { type: string }
+        adapterId: { type: string }
+        subjectRef: { type: string, minLength: 16, maxLength: 64 }
+        maskedSubject: { type: string, maxLength: 32 }
+        verifiedAt: { type: string, format: date-time }
+        deviceSignature: { type: string, minLength: 16 }
+
+    Binding:
+      type: object
+      additionalProperties: false
+      required: [id, schoolId, adapterId, subjectRef, maskedSubject, verifiedAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        schoolId: { type: string }
+        adapterId: { type: string }
+        subjectRef: { type: string }
+        maskedSubject: { type: string }
+        verifiedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        status: { enum: [active, expired, revoked] }
+
+    Consent:
+      type: object
+      additionalProperties: false
+      required: [id, purpose, policyVersion, granted]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { type: string, maxLength: 64 }
+        policyVersion: { type: string, maxLength: 32 }
+        granted: { type: boolean }
+        grantedAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time }
+
+    ConsentUpsert:
+      type: object
+      additionalProperties: false
+      required: [purpose, policyVersion, granted]
+      properties:
+        purpose: { type: string, maxLength: 64 }
+        policyVersion: { type: string, maxLength: 32 }
+        granted: { type: boolean }
+
+    KnowledgeSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [schoolId, query]
+      properties:
+        schoolId: { type: string }
+        query: { type: string, minLength: 1, maxLength: 500 }
+        topK: { type: integer, minimum: 1, maximum: 10, default: 5 }
+        filters:
+          type: object
+          additionalProperties:
+            type: string
+
+    KnowledgeChunk:
+      type: object
+      additionalProperties: false
+      required: [docId, docTitle, snippet, sourceUrl, score]
+      properties:
+        docId: { type: string }
+        docTitle: { type: string }
+        page: { type: integer, minimum: 1 }
+        snippet: { type: string, maxLength: 1000 }
+        sourceUrl: { type: string, format: uri }
+        score: { type: number, minimum: 0, maximum: 1 }
+
+    KnowledgeSearchResponse:
+      type: object
+      additionalProperties: false
+      required: [chunks, tookMs]
+      properties:
+        chunks:
+          type: array
+          items: { $ref: "#/components/schemas/KnowledgeChunk" }
+        tookMs: { type: integer, minimum: 0 }
+
+    Model:
+      type: object
+      additionalProperties: false
+      required: [id, provider, contextWindow, allowed]
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        contextWindow: { type: integer, minimum: 1024 }
+        modalities:
+          type: array
+          items: { enum: [text, image, audio, video] }
+        allowed: { type: boolean }
+
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role: { enum: [system, user, assistant, tool] }
+        content: { type: string, maxLength: 20000 }
+        toolCallId: { type: string }
+
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [model, messages]
+      properties:
+        model: { type: string }
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ChatMessage" }
+        schoolId: { type: string }
+        conversationId: { type: string, format: uuid }
+        tools:
+          type: array
+          items: { type: string }
+        stream: { type: boolean, default: true }
+
+    ChatStreamEvent:
+      type: object
+      additionalProperties: false
+      required: [event, data]
+      properties:
+        event:
+          enum: [run.started, message.delta, tool.call, tool.result, run.completed, run.failed]
+        data:
+          type: object
+          additionalProperties: true
+
+    CommunityPost:
+      type: object
+      additionalProperties: false
+      required: [id, schoolId, type, title, body, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        schoolId: { type: string }
+        author:
+          type: object
+          additionalProperties: false
+          required: [id, nickname]
+          properties:
+            id: { type: string }
+            nickname: { type: string }
+            avatarUrl: { type: string, format: uri }
+        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        title: { type: string, maxLength: 60 }
+        body: { type: string, maxLength: 1000 }
+        tags:
+          type: array
+          maxItems: 5
+          items: { type: string, maxLength: 16 }
+        status: { enum: [pending_review, published, rejected, removed, closed] }
+        applicationCount: { type: integer, minimum: 0 }
+        myApplicationStatus: { enum: [none, pending, accepted, rejected] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CommunityPostCreate:
+      type: object
+      additionalProperties: false
+      required: [type, title, body]
+      properties:
+        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        title: { type: string, minLength: 2, maxLength: 60 }
+        body: { type: string, minLength: 4, maxLength: 1000 }
+        tags:
+          type: array
+          maxItems: 5
+          items: { type: string, maxLength: 16 }
+        contactPolicy: { enum: [on_accept], default: on_accept }
+        expiresAt: { type: string, format: date-time }
+
+    CommunityPostList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CommunityPost" }
+        page: { $ref: "#/components/schemas/PageMeta" }
+
+    ApplicationCreate:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 200 }
+
+    Application:
+      type: object
+      additionalProperties: false
+      required: [id, postId, applicantId, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        postId: { type: string, format: uuid }
+        applicantId: { type: string }
+        message: { type: string, maxLength: 200 }
+        status: { enum: [pending, accepted, rejected, withdrawn] }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    ApplicationDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { enum: [accept, reject] }
+        note: { type: string, maxLength: 200 }
+
+    ReportCreate:
+      type: object
+      additionalProperties: false
+      required: [targetType, targetId, reason]
+      properties:
+        targetType: { enum: [post, user, application] }
+        targetId: { type: string, format: uuid }
+        reason: { enum: [spam, abuse, fraud, privacy, inappropriate, other] }
+        detail: { type: string, maxLength: 300 }
+
+    Report:
+      type: object
+      additionalProperties: false
+      required: [id, targetType, targetId, reason, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { enum: [post, user, application] }
+        targetId: { type: string, format: uuid }
+        reason: { enum: [spam, abuse, fraud, privacy, inappropriate, other] }
+        status: { enum: [open, accepted, rejected, closed] }
+        createdAt: { type: string, format: date-time }
+
+    Notification:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type:
+          enum:
+            - application_created
+            - application_decided
+            - post_approved
+            - post_rejected
+            - report_decided
+        title: { type: string, maxLength: 80 }
+        body: { type: string, maxLength: 300 }
+        read: { type: boolean }
+        link: { type: string, maxLength: 200 }
+        createdAt: { type: string, format: date-time }
+
+    ModerationItem:
+      type: object
+      additionalProperties: false
+      required: [id, targetType, targetId, schoolId, riskScore, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { enum: [post, application, report] }
+        targetId: { type: string, format: uuid }
+        schoolId: { type: string }
+        riskScore: { type: number, minimum: 0, maximum: 1 }
+        matchedRules:
+          type: array
+          items: { type: string }
+        status: { enum: [pending, approved, rejected, takedown] }
+        preview: { type: string, maxLength: 200 }
+        createdAt: { type: string, format: date-time }
+
+    ModerationDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision: { enum: [approve, reject, takedown, ban] }
+        reason: { type: string, maxLength: 200 }
+        note: { type: string, maxLength: 300 }
+
+    AuditLog:
+      type: object
+      additionalProperties: false
+      required: [id, actorType, actorId, action, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorType: { enum: [user, admin, system] }
+        actorId: { type: string }
+        action: { type: string, maxLength: 80 }
+        target: { type: string, maxLength: 120 }
+        detail:
+          type: object
+          additionalProperties: true
+        createdAt: { type: string, format: date-time }
+
+    PrivacyExportResponse:
+      type: object
+      additionalProperties: false
+      required: [requestId, status]
+      properties:
+        requestId: { type: string, format: uuid }
+        status: { enum: [queued, processing, ready, expired] }
+        downloadUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+
+    PrivacyDeleteResponse:
+      type: object
+      additionalProperties: false
+      required: [requestId, status, scheduledAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        status: { enum: [queued, processing, completed] }
+        scheduledAt: { type: string, format: date-time }
+
+    TelemetryEvent:
+      type: object
+      additionalProperties: false
+      required: [name, occurredAt]
+      properties:
+        name: { type: string, maxLength: 64 }
+        occurredAt: { type: string, format: date-time }
+        properties:
+          type: object
+          additionalProperties:
+            type: [string, number, boolean]

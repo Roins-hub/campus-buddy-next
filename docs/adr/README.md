@@ -1,20 +1,33 @@
 # 架构决策记录（ADR）
 
-本目录记录校园搭子的关键架构决策。每条决策一个文件，编号递增，文件名格式：
-
-```
-NNNN-短横线小写标题.md
-```
-
-## 约定
-
-- 状态：`提议 / 已接受 / 已废弃 / 已被替代`。
-- 已被替代的 ADR 不删除，在文首标注替代它的编号。
-- 修改既有决策时新增一份 ADR，而不是直接改写历史结论。
-
-## 索引
-
-| 编号 | 标题 | 状态 |
+| 编号 | 决策 | 状态 |
 | --- | --- | --- |
-| [0001](0001-three-tier-local-first-architecture.md) | 采用「桌面端 + 本地运行时 + 云端控制面」三层架构 | 已接受 |
-| [0002](0002-contract-first-with-openapi-and-mcp.md) | 以 OpenAPI 与 MCP schema 作为跨端契约 | 已接受 |
+| [0001](0001-desktop-electron-react.md) | 桌面端沿用 Electron + React，clean-room 重写 | 已接受 |
+| [0002](0002-local-execution-cloud-control-plane.md) | 本地执行 + 云端控制面 | 已接受 |
+| [0003](0003-credentials-never-leave-device.md) | 校园凭据永不上云 | 已接受 |
+| [0004](0004-adapter-kit-and-school-profile.md) | 适配器采用协议族 kit + 学校 profile | 已接受 |
+| [0005](0005-nextjs-console-only.md) | Next.js 仅做管理台与 BFF | 已接受 |
+| [0006](0006-no-mote-code.md) | 不复制原型 server/ 代码，创作工作台移出 MVP | 已接受（法务待签字） |
+
+## 何时新增 ADR
+
+- 引入/替换关键技术（框架、数据库、模型供应商、分发方式）。
+- 改变模块边界、数据边界、部署形态、许可策略。
+- 与既有 ADR 冲突，或需要推翻既有结论。
+
+## 模板
+
+```markdown
+# ADR-XXXX 标题
+
+- 状态：提议 / 已接受 / 已废弃 / 被替代
+- 日期：YYYY-MM-DD
+- 决策者：
+- 关联：
+
+## 背景
+## 选项
+## 结论
+## 影响
+## 验证
+```

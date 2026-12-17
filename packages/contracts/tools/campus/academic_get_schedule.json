@@ -1,0 +1,146 @@
+{
+  "name": "academic_get_schedule",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "academic.schedule",
+  "description": "查询本人某学期课表。未登录时返回 AUTH_REQUIRED，应先调用 auth_bind；不要在对话中索要密码。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "term": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100
+          },
+          "semester": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "day": {
+        "enum": [
+          "today",
+          "tomorrow",
+          "this_week",
+          "next_week"
+        ]
+      },
+      "weekday": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 7
+      },
+      "week": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "teachingWeek": {
+            "type": "integer"
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "weekday",
+                "periods",
+                "weeks"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "teacher": {
+                  "type": "string"
+                },
+                "weekday": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "periods": {
+                  "type": "string"
+                },
+                "weeks": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.academic.read"
+  ],
+  "timeoutMs": 20000,
+  "errorKinds": [
+    "AUTH_REQUIRED",
+    "AUTH_FAILED",
+    "CAPTCHA_REQUIRED",
+    "RATE_LIMITED",
+    "UPSTREAM_DOWN",
+    "SCHEMA_CHANGED",
+    "UNSUPPORTED_CAPABILITY"
+  ]
+}

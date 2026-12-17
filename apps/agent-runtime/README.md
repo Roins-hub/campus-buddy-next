@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- Python 3.11（`requires-python = ">=3.11,<3.13"`）
+- Python 3.12（`requires-python = ">=3.12,<3.13"`）
 - camel-ai（多智能体编排）
 - FastAPI + Uvicorn
 - uv（依赖与虚拟环境管理）
@@ -26,6 +26,8 @@ uv sync
 uv run python -m campus_buddy_agent_runtime
 # 或者使用脚本入口
 uv run campus-agent-runtime
+uv run pytest -q      # 冒烟测试（/healthz）
+uv run ruff check .   # lint
 ```
 
 默认监听 `127.0.0.1:8765`：

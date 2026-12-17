@@ -1,0 +1,112 @@
+# 示例学校 profile（虚构，仅用于契约校验与本地开发）
+# 生产环境的 profile 必须由控制面签名；本文件不包含任何密钥。
+schemaVersion: 1
+profileVersion: "2026.12.1"
+school:
+  id: example-univ
+  name: 示例大学
+  shortName: 示例大
+  campuses:
+    - id: main
+      name: 主校区
+      code: "01"
+  timezone: Asia/Shanghai
+  locale: zh-CN
+adapter:
+  kit: jwglxt_v9
+  apiVersion: "1.2"
+  minClient: "1.0.0"
+  capabilities:
+    - auth.cas
+    - auth.jw_password
+    - academic.calendar
+    - academic.schedule
+    - academic.grades
+    - academic.exams
+  notes: 统一身份认证入口为 CAS；教务为正方 v9，只读查询。
+auth:
+  methods: [cas, jw_password]
+  primary: cas
+  entryUrl: https://ids.example.edu.cn/authserver
+  mfa:
+    required: false
+    methods: [none]
+  captcha:
+    type: slider
+    interactive: true
+    notes: 滑块在本机登录页由用户完成，不做自动绕过。
+  session:
+    maxIdleMinutes: 30
+    maxLifetimeMinutes: 480
+  notes: 教务密码仅作为 CAS 不可用时的备用方式；密码错误一次即停止，避免锁号。
+systems:
+  academic:
+    baseUrl: https://jw.example.edu.cn
+    protocol: jwglxt_v9
+    capabilities:
+      - academic.schedule
+      - academic.grades
+      - academic.exams
+    paths:
+      schedule: /jwglxt/kbcx/xskbcx_cxXsKb.html
+      grades: /jwglxt/cjcx/cjcx_cxDgXscj.html
+      exams: /jwglxt/kwgl/kscx_cxXsksxxIndex.html
+    fieldMap:
+      courseName: kcmc
+      teacher: xm
+      weekday: xqj
+      periods: jcs
+      weeks: zcd
+      location: cdmc
+    termEncoding:
+      "1": "3"
+      "2": "12"
+      "3": "16"
+  portal:
+    baseUrl: https://portal.example.edu.cn
+    protocol: portal_html
+    capabilities: [portal.services]
+    paths:
+      services: /api/services/list
+calendar:
+  terms:
+    - name: 2026-2027 学年第一学期
+      startDate: "2026-09-07"
+      endDate: "2027-01-15"
+      teachingWeekStart: 1
+      examWeekStart: 18
+    - name: 2026-2027 学年第二学期
+      startDate: "2027-03-01"
+      endDate: "2027-07-09"
+      teachingWeekStart: 1
+      examWeekStart: 18
+  teachingWeekAnchor:
+    date: "2026-09-07"
+    week: 1
+  holidays:
+    - "2026-10-01"
+    - "2026-10-02"
+    - "2026-10-03"
+  notes: 校历以学校官网公布为准；节假日仅用于课表推算。
+egressAllowlist:
+  - ids.example.edu.cn
+  - jw.example.edu.cn
+  - portal.example.edu.cn
+rateLimit:
+  rps: 1
+  burst: 3
+  concurrency: 1
+  maxRetries: 1
+  backoffMs: 2000
+  loginFailureLimit: 1
+legal:
+  readOnly: true
+  authorizationRef: "DEMO-2026-001"
+  termsUrl: https://example.edu.cn/terms
+  dataProcessing:
+    region: CN
+    retentionDays: 0
+  contact: campus-it@example.edu.cn
+featureFlags:
+  offlineCache: false
+  allowCloudOrchestration: false

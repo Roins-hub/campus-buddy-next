@@ -3,7 +3,7 @@ name = "campus-buddy-campus-connector"
 version = "0.1.0"
 description = "校园搭子校园连接器：以 MCP（stdio）暴露门户 / 教务 / 学工工具（骨架占位）"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "mcp>=1.2.0,<2",
     "pydantic>=2.9.0",
@@ -21,6 +21,7 @@ packages = ["src/campus_connector"]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.22.0",
     "ruff>=0.8.0",
     "pytest>=8.3.0",
 ]

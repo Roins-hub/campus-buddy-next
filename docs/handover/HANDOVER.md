@@ -1,0 +1,483 @@
+# 校园搭子 · 项目交接文档
+
+| 项 | 内容 |
+| --- | --- |
+| 交接版本 | v1.0 |
+| 日期 | 2026-12-17 |
+| 接手对象 | 下一个负责落地的 AI / 工程师 |
+| 项目阶段 | 架构与契约完成，仓库骨架可运行，业务实现未开始 |
+| 本文位置 | 新项目仓库 `docs/handover/HANDOVER.md` |
+| 配套提示词 | 同目录 `HANDOVER-PROMPT.md` |
+
+> **路径说明（必读）**
+>
+> 本文出现的 `/workspace/campus-buddy-hzucf9m8/...`、`/workspace/campus-buddy-f7dw9rtc/...` 是产出时各 Agent 沙箱内的绝对路径。**下一个 AI 无法直接访问这些路径**，也不应该假设它们存在。
+>
+> 所有文件必须由用户从对话中下载/上传后转交。下文的「建议入仓路径」是**相对新项目仓库根目录**的路径，不是当前磁盘路径。
+>
+> 如果你（接手方）缺少本文列出的任何文件，先向用户列缺失清单，不要凭猜测补内容。
+
+---
+
+## 0. 30 秒摘要
+
+- **项目**：面向全国高校的校园生活桌面应用「校园搭子」，不是原型仓库的改造，而是**独立新项目**。
+- **首版主张**：助手做入口，搭子做差异。
+- **已完成**：产品范围文档、总体架构、能力目录与契约包、6 份 ADR、MVP 能力映射、可运行仓库骨架（commit `b326af9`）。
+- **未完成**：远程仓库未建、完整契约包未并入骨架、业务代码未开始。
+- **第一件事**：向用户收齐文件 → 解压骨架并核对 commit → 跑通三端 → 把完整契约并入骨架 → 建远程仓库。**不要直接开始写业务功能。**
+
+---
+
+## 1. 项目背景与目标
+
+### 1.1 是什么
+
+「校园搭子」是面向所有高校的校园生活桌面应用：
+
+- **AI 助手做入口**：学校选择 → 校园统一认证绑定 → 校历/课表/成绩/考试查询 → 校内制度检索（带引用）→ 对话式问答。
+- **搭子广场做差异**：同校发布搭子帖 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
+- **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
+
+### 1.2 不是什么（务必区分）
+
+原型仓库 **campus-buddy**（https://github.com/Roins-hub/campus-buddy）仅服务广东科学技术职业学院，是**参考项目**，不是要改的代码库：
+
+- `desktop/` 基于 Eigent（Apache-2.0）修改；
+- `server/` 基于 hughedward/openCreator（Mote）二次开发，**原项目未声明许可证**；
+- 原型里的校园域名、教务解析、登录流程都写死在广科院，不能直接复用。
+
+**新项目从零建仓，clean-room 重写。** 原型只用于阅读交互模式与踩坑记录，不作为代码来源。
+
+### 1.3 首版范围（已拍板）
+
+| 包含 | 不包含 |
+| --- | --- |
+| 账号/设备、学校目录、校园绑定 | 移动端原生 App |
+| 校历/课表/成绩/考试（只读） | 校园写操作（选课/评教/请假提交/缴费） |
+| 校内知识库检索（带引用） | 跨校社交、跨校数据聚合 |
+| 搭子广场：发布/浏览/申请/举报 | 实时 IM、群聊、语音 |
+| UGC 先审后发 + 敏感词机审 + 人工复审 | 图片/视频上传与审核 |
+| 管理台、隐私中心、站内通知 | 创作工作台（图片/视频） |
+| 2–3 所试点学校 | 多智能体协作（Workforce） |
+
+---
+
+## 2. 已拍板的关键决策
+
+以下决策**未经用户重新拍板不得推翻**。需要变更时，先写新 ADR，再改代码。
+
+| # | 决策 | 结论 | 主要理由 | 对交接的影响 |
+| --- | --- | --- | --- | --- |
+| 1 | 首版价值主张 | **助手做入口，搭子做差异**；两边都做最小切片 | 助手建立使用频次，搭子形成差异化 | 两条闭环都要在 P1 打通，不能只做助手 |
+| 2 | UGC 策略 | **先审后发 + 敏感词机审 + 人工复审 + 举报** | 合规与内容安全优先 | 帖子创建后默认 `pending_review`，审核通过才可见 |
+| 3 | 创作工作台 | **移出 MVP** | Mote 无许可证，风险不可控 | 不引入 `server/` 代码、素材、提示词 |
+| 4 | 桌面端 | **Electron + React，clean-room 重写** | WebView 一致性、SSO/验证码兼容、团队经验 | 不用原型 Electron 代码；从官方模板起 |
+| 5 | 执行形态 | **本地执行 + 云端控制面** | 凭据与高敏数据留在设备；目录/知识/模型集中运营 | 本地两个 Python 侧车；云端不直连校园系统 |
+| 6 | 校园凭据 | **永不上云** | 最小化泄露面，符合个人信息保护要求 | 云端只存随机 `subject_ref` + 掩码账号 |
+| 7 | Next.js | **只做管理台与 BFF** | 业务真相集中在 Python 控制面 | 管理台不直连数据库、不实现业务规则 |
+| 8 | 代码来源 | **不复制 Mote / Eigent 代码与素材** | 许可与商标风险 | 新仓库新 git 历史；SCA/SBOM 门禁 |
+
+### 2.1 架构落地后的关键约束
+
+- **本地两个侧车**：`agent-runtime`（编排）+ `campus-connector`（适配器/MCP），均只监听 `127.0.0.1`。
+- **云端控制面**：FastAPI + PostgreSQL + Valkey/Redis + 对象存储；负责账号、学校、绑定证明、知识库、模型网关、搭子广场、审核、审计。
+- **适配器分层**：协议族 kit（CAS/正方/强智/学工/门户）+ 学校 profile（声明式，不含密钥）+ 签名 manifest。
+- **只读校园**：不提交表单、不点删除/支付/选课；需要办理时给官方入口深链。
+- **数据分级**：L0 公开 / L1 一般 / L2 敏感 / L3 凭据；L3 永不离开设备，L2 默认不落云。
+
+---
+
+## 3. 已有产出物清单
+
+### 3.1 总表
+
+> 「原路径」是产出方沙箱路径，**接手方无法直接访问**；「建议入仓路径」是相对新项目仓库根目录的位置。
+
+| 产出物 | 原路径（需用户转交） | 内容与用途 | 建议入仓路径 | 当前状态 |
+| --- | --- | --- | --- | --- |
+| 产品范围文档 | `/workspace/campus-buddy-f7dw9rtc/docs/product/campus-buddy-product-scope-v1.md` | 663 行；11 个页面、10 项功能、60+ 条验收条件；MVP 与 P1 划分 | `docs/product/campus-buddy-product-scope-v1.md` | 已产出，在另一工作区，**必须转交** |
+| 总体架构 | `/workspace/campus-buddy-hzucf9m8/docs/architecture/ARCHITECTURE.md` | 技术选型、多校园、隐私边界、模块边界、契约草案、里程碑、许可 | `docs/architecture/ARCHITECTURE.md` | 已产出，未入骨架 |
+| 契约包 | `/workspace/campus-buddy-hzucf9m8/packages/contracts/` | 29 个文件：能力目录、profile schema、适配器 manifest/接口、OpenAPI、10 个工具描述符、错误码、IPC、校验脚本 | `packages/contracts/` | 已产出，**未合并进骨架** |
+| ADR | `/workspace/campus-buddy-hzucf9m8/docs/architecture/adr/` | 6 份决策 + 索引：Electron、本地+云、凭据不上云、适配器分层、Next.js 管理台、不复制 Mote | `docs/adr/`（骨架用此路径） | 已产出，未入骨架 |
+| MVP 能力映射 | `/workspace/campus-buddy-hzucf9m8/docs/product/mvp-capability-map.md` | 28 个功能 ID → CAP-*；P1-A–P1-E；三角色第一批任务与 DoD | `docs/product/mvp-capability-map.md` | 已产出，未入骨架 |
+| 仓库骨架 | 用户提供的 zip | `apps/desktop`、`apps/agent-runtime`、`apps/campus-connector`、`services/control-plane`、`packages/contracts`、`docs/adr`；git commit `b326af9` | 解压即仓库根 | 可运行；契约包为精简版 |
+| 交接文档 | 本文件 | 背景、决策、产出、骨架、状态、下一步、风险 | `docs/handover/HANDOVER.md` | 本次产出 |
+| 交接提示词 | 同目录 | 可直接复制给下一个 AI | `docs/handover/HANDOVER-PROMPT.md` | 本次产出 |
+
+### 3.2 产品范围文档（优先级最高）
+
+- **用途**：定义 11 个页面、10 项功能、60+ 条验收条件，以及 MVP 与 P1 的边界。
+- **使用方式**：先读它，再把功能逐条映射到 `packages/contracts/capabilities/capabilities.yaml` 的 `F-*` / `CAP-*`。
+- **注意**：架构与契约只定义平台能力，不替代产品文档决定具体交互与文案。产品文档与契约冲突时，先确认是「产品新增能力」还是「契约需要扩展」，不要默默改一端。
+- **当前缺口**：本沙箱无法读取该文件，接手方必须让用户上传。
+
+### 3.3 总体架构文档
+
+`ARCHITECTURE.md` 的核心内容：
+
+1. 技术选型：Electron + React；本地 Python agent + connector；云端 FastAPI 控制面；Next.js 仅管理台。
+2. 多校园：`school → campus → membership → user → device → binding`；RLS + 仓储层 + 本地分目录。
+3. 隐私：L0–L3 数据分级；凭据只在设备；云端零留存模型网关。
+4. 适配器：协议族 kit + 学校 profile + manifest；fixture 契约测试；出站白名单；错误分类。
+5. 契约：IPC 通道、本地 HTTP/SSE、MCP 工具、控制面 OpenAPI、数据模型。
+6. 里程碑：M0 架构/合规 → M1 单校闭环 → M2 多校园 → M3 上线。
+7. 许可：Eigent Apache-2.0 的复用边界；Mote 无许可证；Redis 7.4+ 许可风险与 Valkey 替代。
+
+### 3.4 packages/contracts（三端共用真相源）
+
+| 文件/目录 | 内容 | 用途 |
+| --- | --- | --- |
+| `capabilities/capabilities.yaml` | 15 个 CAP-*：identity、school、campus-auth、academic、knowledge、assistant、social、content、notify、privacy、admin、affairs、portal、creative、im | 能力目录与阶段（mvp/post-mvp/removed） |
+| `capabilities/capabilities.schema.json` | 能力目录 JSON Schema | CI 校验 + 代码生成 |
+| `capabilities/capabilities.ts` | 类型镜像（仅类型） | 桌面端/控制面类型安全 |
+| `school-profile/school-profile.schema.json` | 学校 profile：认证链、系统入口、字段映射、校历、限速、法务标记 | 适配器加载前校验 |
+| `school-profile/examples/example-univ.profile.yaml` | 虚构学校示例 | 本地开发与 fixture 基线 |
+| `adapter/adapter-manifest.schema.json` | 发布包：平台/架构、sha256、签名、能力、出站白名单 | 客户端校验后启用 |
+| `adapter/adapter-interface.ts` / `.py` | 适配器接口，仅类型声明 | 连接器实现对齐 |
+| `openapi/campus-buddy.v1.yaml` | 29 个路径、32 个操作 | 控制面实现与管理台 client |
+| `tools/tool-descriptor.schema.json` | 工具统一描述符 | campus/app 工具注册 |
+| `tools/campus/*.json` | 7 个校园工具：auth_get_status/bind/logout、academic_get_calendar/schedule/grades/exams | MCP 工具契约 |
+| `tools/app/*.json` | 3 个云端工具：knowledge_search、community_list_posts、community_get_post | 智能体调用控制面 |
+| `errors/error-codes.yaml` | 21 类统一错误 | 三端错误映射 |
+| `ipc/channels.yaml` | 20 个 IPC 通道 | preload 白名单与 zod 校验 |
+| `scripts/validate_contracts.py` | 校验 schema/示例/OpenAPI | CI 必跑 |
+
+**已验证**：20 项检查通过（4 份 JSON Schema 自检、能力目录、profile、manifest、10 个工具描述符、2 份 YAML 根对象、OpenAPI 3.1）。命令见 §4.3。
+
+### 3.5 首批 6 份 ADR
+
+路径（建议入仓）：`docs/adr/`
+
+1. `0001-desktop-electron-react.md`：Electron + React，clean-room。
+2. `0002-local-execution-cloud-control-plane.md`：本地执行 + 云端控制面。
+3. `0003-credentials-never-leave-device.md`：凭据不上云，随机 `subject_ref`。
+4. `0004-adapter-kit-and-school-profile.md`：协议族 kit + 学校 profile。
+5. `0005-nextjs-console-only.md`：Next.js 仅管理台/BFF。
+6. `0006-no-mote-code.md`：不复制原型 `server/`，创作工作台移出 MVP。
+
+### 3.6 MVP 能力映射与开工清单
+
+路径（建议入仓）：`docs/product/mvp-capability-map.md`
+
+- 28 个功能 ID（F-*）全部映射到 CAP-*，与能力目录双向核对无遗漏。
+- 阶段：P1-A 账号与校园闭环；P1-B 助手闭环；P1-C 搭子与审核；P1-D 管理台与隐私；P1-E 发布硬化。
+- 目录树按 `[P1][桌面]`、`[P1][智能体]`、`[P1][全栈]` 标注主责。
+- 每个角色有第一批任务与 DoD；联调顺序按「契约 → 控制面认证/学校 → 桌面壳 → 连接器 → agent → 知识库 → 搭子审核 → 管理台 → 发布」。
+
+### 3.7 原型参考（只读，不继承）
+
+当前原型仓库（仅参考）包含：`desktop/`（Electron + Python agent）、`server/`（Next.js + campus-mcp + video-mcp）、`.github/workflows/`（macOS 打包）。原型事实索引见 `ARCHITECTURE.md` 附录 B。
+
+**禁止**：拷贝原型代码、提示词、UI 素材、字体、截图；把原型域名/账号写进新项目；把原型 git 历史导入新仓库。
+
+---
+
+## 4. 仓库骨架情况
+
+### 4.1 目录
+
+用户提供的 zip 解压后应包含：
+
+```
+<repo-root>/
+├─ apps/
+│  ├─ desktop/              # Electron + React + Vite + Tailwind
+│  ├─ agent-runtime/        # Python 3.12 + FastAPI，智能体编排
+│  └─ campus-connector/     # Python 3.12 + MCP stdio，校园适配器
+├─ services/
+│  └─ control-plane/        # Python 3.12 + FastAPI 控制面
+├─ packages/
+│  └─ contracts/            # 精简契约包（待并入完整版）
+├─ docs/
+│  └─ adr/                  # 精简 ADR（待并入完整 6 份 + 索引）
+└─ ...
+```
+
+### 4.2 提交与验证证据
+
+骨架**已 git init 并提交**：
+
+- commit：`b326af9`（接手后先 `git log --oneline -1` 核对）。
+- 已做验证（由产出方执行）：
+  - 桌面端 `typecheck`、`build` 通过；
+  - `agent-runtime` 与 `control-plane` 两个 Python 服务 `/healthz` 返回正常；
+  - `campus-connector` MCP 冒烟通过；
+  - zip 解压后 `git fsck` 正常。
+- **注意**：这些结果来自产出方环境，接手后必须在自己的 Windows 环境复跑一次，不能只信记录。
+
+### 4.3 Windows 启动命令
+
+> 以下命令按骨架约定编写。**执行前先读各目录的 `README.md`、`package.json`、`pyproject.toml`**；若脚本名/入口不同，以仓库内文件为准。建议 PowerShell 7。
+
+#### 前置
+
+| 依赖 | 版本/说明 |
+| --- | --- |
+| Node.js | 22 LTS（桌面端构建；npm 10+） |
+| Python | 3.12（三端 Python 服务） |
+| uv | 最新稳定版，用于 Python 依赖 |
+| Docker Desktop | 控制面依赖 PostgreSQL/Redis 时使用 |
+| Git for Windows | 含 `git fsck`/`git log` |
+
+#### 桌面端
+
+```powershell
+cd apps\desktop
+npm install          # 若仓库含 pnpm-lock.yaml，改用 pnpm install
+npm run dev          # 启动 Vite + Electron；若脚本名为 dev:electron，以 package.json 为准
+npm run typecheck
+npm run build
+```
+
+#### agent-runtime
+
+```powershell
+cd apps\agent-runtime
+uv sync
+uv run uvicorn app.main:app --reload --port 8001
+# 另开一个窗口
+curl.exe http://127.0.0.1:8001/healthz
+```
+
+若入口是根目录 `main.py`，把 `app.main:app` 换成 `main:app`；以 `README.md`/`pyproject.toml` 为准。
+
+#### campus-connector
+
+MCP 走 stdio，不是 HTTP 服务，浏览器打不开。
+
+```powershell
+cd apps\campus-connector
+uv sync
+uv run python scripts\mcp_smoke.py     # 冒烟脚本；文件名以仓库为准
+# 需要手动挂 MCP 时：
+# uv run python -m app.mcp_server       # 保持终端打开，等待 JSON-RPC
+```
+
+#### control-plane
+
+```powershell
+cd services\control-plane
+uv sync
+docker compose -f deploy\docker-compose.yml up -d   # 若骨架提供 compose；否则手动起 PostgreSQL/Redis
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --port 8000
+# 另开一个窗口
+curl.exe http://127.0.0.1:8000/healthz
+```
+
+#### 契约校验
+
+```powershell
+cd packages\contracts
+python -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python scripts\validate_contracts.py
+```
+
+#### 约定端口
+
+| 服务 | 端口 |
+| --- | --- |
+| control-plane | 8000 |
+| agent-runtime | 8001 |
+| PostgreSQL | 5432 |
+| Redis/Valkey | 6379 |
+| Vite dev server | 5173 |
+| campus-connector | 无固定端口（stdio；绑定页使用临时回环端口） |
+
+### 4.4 骨架与设计文档的差异（必须处理）
+
+| 事项 | 架构/契约建议 | 骨架实际 | 处理建议 |
+| --- | --- | --- | --- |
+| Python 服务目录 | `services/agent-runtime`、`services/campus-connector` | `apps/agent-runtime`、`apps/campus-connector` | **以骨架为准**；更新架构文档与引用 |
+| ADR 目录 | `docs/architecture/adr/` | `docs/adr/` | 以骨架为准，把 6 份 ADR + 索引并入；**同时修正 ADR 内的相对链接**（见下） |
+| ADR 内相对链接 | 按 `docs/architecture/adr/` 编写：`../ARCHITECTURE.md`、`../../../packages/...` | 若落到 `docs/adr/`，需改为 `../architecture/ARCHITECTURE.md`、`../../packages/...` | 合并后跑一遍相对链接检查 |
+| 契约包 | 完整 29 文件 | 精简版 | 用完整版覆盖/合并，跑校验 |
+| 模块路径 | 文档中的 `services/*` | 骨架中的 `apps/*` | 统一后再写 import |
+
+> 这些差异不影响架构结论，但会影响 import 路径、Dockerfile、README 与 CI。**先统一，再开发。**
+
+---
+
+## 5. 当前状态
+
+| 项 | 状态 |
+| --- | --- |
+| 产品范围文档 | 已产出（663 行），在另一工作区，需用户转交 |
+| 架构文档 | 已产出，未入骨架 |
+| 契约包 | 已产出并校验通过，**未合并进骨架** |
+| ADR | 6 份 + 索引已产出，未入骨架 |
+| MVP 能力映射 | 已产出，未入骨架 |
+| 仓库骨架 | 已 git init + commit `b326af9`，三端可跑通 |
+| 远程仓库 | **尚未创建/关联** |
+| 业务实现 | **尚未开始** |
+
+**一句话**：现在是一个「设计和契约完成、骨架能跑、但还没写业务」的状态。接手后的第一优先级不是写功能，而是**收齐文件、统一目录、合并契约、建远程仓库**。
+
+---
+
+## 6. 下一步建议顺序
+
+> 顺序不要跳。每一步有明确退出条件，未满足不要进入下一步。
+
+### Step 0：建远程仓库
+
+- 在 GitHub/GitLab 新建**空仓库**（不要初始化 README），建议私有。
+- 本地骨架 `git remote add origin <url>`，推送 `main`。
+- 核对：远程 HEAD 指向 `b326af9` 之后的提交；保护 `main`；开启 PR 流程。
+- 产出：远程仓库地址、CI 入口、分支保护截图/说明。
+
+### Step 1：骨架与完整契约入仓
+
+- 把完整 `packages/contracts` 合并进骨架，覆盖精简版。
+- 把 6 份 ADR + 索引放入 `docs/adr/`；架构文档放入 `docs/architecture/`；产品文档与 MVP 映射放入 `docs/product/`。
+- 统一 `apps/*` 与 `services/*` 的路径引用（以骨架为准）。
+- 跑 `validate_contracts.py`；桌面端 typecheck/build；两个 Python 服务 `/healthz`；MCP 冒烟。
+- 加 CI：lint/type/test/SCA/SBOM/契约漂移检查。
+- 退出条件：`main` 上所有校验绿；远程仓库可克隆；README 写明 Windows 启动命令。
+
+### P1-A：账号与校园闭环
+
+- 目标：用户能登录、选学校、完成校园绑定、查到课表/成绩/考试/校历。
+- 入口：`F-IDENTITY-01/02`、`F-ONBOARD-01`、`F-CAMPUS-01/02`、`F-ACADEMIC-01..04`。
+- 交付：桌面端 onboarding/绑定/查询 UI；控制面 identity/school/binding；连接器 CAS + 正方 kit；本地钥匙串；错误分类。
+- 退出条件：10–20 名内部用户在试点学校完成真实查询；核心能力成功率 ≥95%；云端无 L3 数据；断网/未登录有明确降级。
+
+### P1-B：助手闭环
+
+- 目标：用户能用自然语言问课表/成绩/考试，制度问题有引用。
+- 入口：`F-KNOWLEDGE-01`、`F-ASSISTANT-01..03`。
+- 交付：agent run API/SSE；工具注册表；MCP client；云端知识检索；引用与边界提示；脱敏与注入防护。
+- 退出条件：首 token P95 <3 s；制度回答必须有引用；无依据时明确说明；L2 不落盘。
+
+### P1-C：搭子与审核
+
+- 目标：同校发布/浏览/申请/举报闭环，全部先审后发。
+- 入口：`F-SOCIAL-01..04`、`F-CONTENT-01..04`、`F-NOTIFY-01`。
+- 交付：帖子/申请/举报 API；敏感词机审 worker；人工队列；站内通知；桌面端广场 UI。
+- 退出条件：帖子 100% 先审后发；命中样本全部拦截/转人工；举报可闭环；所有处置写审计。
+
+### P1-D：管理台与隐私
+
+- 目标：运营可管学校/审核/举报/审计，用户可授权/导出/删除。
+- 入口：`F-PRIVACY-01..03`、`F-ADMIN-01..03`。
+- 交付：Next.js 管理台（只调控制面）；审核队列；审计查询；导出/删除工单。
+- 退出条件：管理台无 DB 连接；租户隔离测试通过；导出/删除在 staging 走通。
+
+### P1-E：发布硬化
+
+- 目标：可安全分发给真实用户。
+- 交付：Windows 代码签名、macOS 公证、Linux 包签名；stable/beta 灰度；自动更新与回滚；监控告警；隐私政策/用户协议；等保/ICP/算法备案按评估结论。
+- 退出条件：签名安装包可安装/升级/回滚；崩溃率 <0.5%；备份恢复与事故演练通过；上线检查单全绿。
+
+---
+
+## 7. 已知风险与待定项
+
+| # | 事项 | 影响 | 当前结论 | 需要谁确认 | 建议动作 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 搭子帖类型枚举 | 影响 API 字段、UI 筛选、审核规则 | 暂定 `study/sport/meal/entertainment/travel/other` | 产品 | 产品文档确认后同步 OpenAPI + 工具 schema |
+| 2 | 申请通过后联系方式如何交换 | 影响隐私边界、申请流程、通知文案 | 未定；契约预留 `contactPolicy` | 产品 + 法务 | 在 P1-C 前拍板，禁止正文展示手机号/微信号 |
+| 3 | 帖子有效期与审核 SLA | 影响状态机、自动关闭、运营人力 | 未定 | 产品 + 运营 | P1-C 前给出默认值与超时策略 |
+| 4 | 试点学校测试账号与书面许可 | 无法验证真实教务/登录；有合规风险 | 未落实 | BD + 法务 | Step 0/1 并行推进，至少 2 所 |
+| 5 | Mote 授权 | 创作工作台无法进 MVP | 已移出 MVP；授权可并行谈 | 法务 | 授权落地前不引入任何 `server/` 代码/素材 |
+| 6 | 骨架与文档目录差异 | import/CI/README 不一致 | 以骨架为准 | 接手方 | Step 1 统一 `apps/*` 与 `docs/adr` |
+| 7 | 完整契约未入骨架 | 三端口径漂移 | 待合并 | 接手方 | Step 1 合并并跑校验 |
+| 8 | 远程仓库/域名/签名证书/备案 | 无法分发与上线 | 未创建 | 用户 + 运维 | Step 0 建仓库；P1-E 前完成证书/备案 |
+| 9 | UGC 合规成本 | 实名、审核、举报、留存、可能需 ICP 许可证 | 已按最小合规格设计 | 法务 | P1-C 前做一次专项评估 |
+| 10 | 学校系统形态未知 | 适配器工作量不可控 | 需踏勘 | BD + 架构 | 试点学校先做技术踏勘与 fixture |
+| 11 | 许可/SCA | 依赖污染可能阻断商用 | 门禁已写入 ADR | 法务 + 接手方 | CI 加 SCA/SBOM；拒绝 GPL/AGPL/SSPL/RSALv2 |
+| 12 | 产品文档未转交 | 无法确认页面/功能/验收 | 文档已产出但不在本沙箱 | 用户 | 接手第一件事索取 |
+
+### 7.1 绝对不能做的事
+
+- 不复制 Mote / Eigent 的任何代码、提示词、UI 素材、字体、截图。
+- 不把校园密码、Cookie、验证码、完整学号写进云端、日志、崩溃报告、模型上下文。
+- 不在对话里向用户索要密码/验证码。
+- 不把原型仓库当新项目改；不导入原型 git 历史。
+- 不擅自把「实时 IM、图片上传、跨校社交、创作工作台」加回 MVP。
+- 不对校园系统做写操作（选课/评教/请假提交/缴费）。
+
+---
+
+## 8. 接手第一天检查清单
+
+- [ ] 向用户索取：仓库 zip、产品范围文档、架构文档、契约包、6 份 ADR、MVP 映射。
+- [ ] 解压 zip，`git log --oneline -1` 确认 `b326af9`；`git fsck` 正常。
+- [ ] 读 `HANDOVER.md`（本文）→ 产品范围文档 → `ARCHITECTURE.md` → `capabilities.yaml` → OpenAPI → ADR。
+- [ ] 跑桌面端 `npm install && npm run typecheck && npm run build`。
+- [ ] 跑 `agent-runtime`、`control-plane` 的 `/healthz`。
+- [ ] 跑 `campus-connector` MCP 冒烟。
+- [ ] 跑 `packages/contracts/scripts/validate_contracts.py`。
+- [ ] 输出「接手核对清单」：哪些文件缺失、哪些路径不一致、哪些命令跑不通。
+- [ ] 完成 Step 0 远程仓库 + Step 1 契约入仓，再开始 P1-A。
+- [ ] 未收齐产品文档前，不实现具体页面与文案；可以先做骨架与契约。
+
+---
+
+## 9. 关键约束（红线速查）
+
+1. **新项目独立**：原型仅参考，不改原型仓库。
+2. **Clean-room**：不复制 Mote/Eigent 代码与素材。
+3. **凭据不上云**：L3 只在设备；云端只有随机 `subject_ref` + 掩码。
+4. **只读校园**：不写校园系统；需要办理给官方入口。
+5. **多校可插拔**：新增学校加 profile/kit，不 fork 客户端。
+6. **UGC 先审后发**：机审 + 人审 + 举报 + 审计。
+7. **Next.js 只做管理台**：不直连 DB，不实现业务规则。
+8. **契约先行**：改接口先改 `packages/contracts`，再改实现。
+9. **重大变更写 ADR**：问题、选项、结论、影响、验证。
+10. **不扩大范围**：MVP 之外的功能需用户重新拍板。
+
+---
+
+## 10. 附录
+
+### A. 术语
+
+| 术语 | 含义 |
+| --- | --- |
+| CAP-* | 平台能力编号，产品功能与架构的映射单位 |
+| F-* | MVP 功能编号 |
+| profile | 某学校的声明式接入配置，不含密钥 |
+| kit | 某类校园系统的协议实现代码 |
+| `subject_ref` | 连接器随机生成的绑定标识，不是学号或其哈希 |
+| 侧车（sidecar） | 由 Electron 主进程监管的本地独立进程 |
+| RLS | PostgreSQL Row Level Security |
+| 零留存 | 模型网关不保存 prompt/response 正文 |
+
+### B. 路径映射
+
+| 场景 | 路径 | 说明 |
+| --- | --- | --- |
+| 原型参考仓库 | `/workspace/campus-buddy-hzucf9m8/` | **不是新项目**；只读参考 |
+| 产品文档来源 | `/workspace/campus-buddy-f7dw9rtc/docs/product/campus-buddy-product-scope-v1.md` | 另一工作区；需用户转交 |
+| 新项目骨架 | 用户提供的 zip | 解压即仓库根；commit `b326af9` |
+| 本文建议入仓位置 | `docs/handover/HANDOVER.md` | 相对新项目仓库根 |
+
+### C. 交接文件清单（给用户）
+
+请用户从对话中下载并转交以下内容：
+
+1. 新项目仓库 zip（含 `b326af9`）。
+2. `campus-buddy-product-scope-v1.md`（663 行）。
+3. `ARCHITECTURE.md`。
+4. `packages/contracts/` 完整目录。
+5. `docs/architecture/adr/` 6 份 ADR + 索引。
+6. `mvp-capability-map.md`。
+7. 本目录两份交接文档（`HANDOVER.md`、`HANDOVER-PROMPT.md`）。
+
+> 如果只能转交一个压缩包，建议把 2–7 一起打包，避免遗漏。
+
+---
+
+## 11. 接手进展（2026-12-17 更新）
+
+- **Step 0 完成**：远程仓库 `https://github.com/Roins-hub/campus-buddy-next`，基线 `b326af9` 已推送并可干净 clone；`main` 已开启分支保护（要求 PR、禁 force push/删除；`enforce_admins=true`）。原建议私有，因个人账号私有仓库无法启用分支保护，经用户确认改为 public。
+- **Step 1 完成**：完整契约包（29 文件）、6 份 ADR + 索引、ARCHITECTURE、产品范围文档、MVP 能力映射、交接文档已入仓；目录统一为 `apps/agent-runtime`、`apps/campus-connector`、`services/control-plane`、`docs/adr`；补 `.github/workflows/ci.yml`（契约校验/漂移检查、桌面端 typecheck/build、三个 Python 项目 lint/test、SCA 许可门禁、CycloneDX SBOM）。
+- **需要知道的最小契约修正**：并入时修正工具 `outputSchema`（`required` 仅保留 `ok`；`academic_get_calendar`、`auth_get_status` 补 `error` 属性）与 `tools/README.md` 返回信封示例，使其与错误码和信封约定一致，详见 `TAKEOVER-CHECKLIST.md` §6。
+- **核对清单**：`docs/handover/TAKEOVER-CHECKLIST.md`（收件、验仓、复跑验证、路径差异、契约与产品差异）；**P1-A 计划**：`docs/handover/P1-A-PLAN.md`。
+- **启动与验证命令**已更新到根 `README.md`（Windows PowerShell 7）。
+- **仍待处理**：§7 风险表全部有效；其中 P1-A 开工前需先补契约（手机号/邮箱登录端点、设备挑战端点、绑定签名原文、学校搜索字段、绑定页错误回传），见 `P1-A-PLAN.md` §3。

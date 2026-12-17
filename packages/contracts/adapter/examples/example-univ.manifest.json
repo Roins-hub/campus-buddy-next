@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "adapterApi": "1.2",
+  "release": {
+    "version": "1.0.0",
+    "channel": "beta",
+    "publishedAt": "2026-12-17T10:00:00+08:00",
+    "minClient": "1.0.0"
+  },
+  "package": {
+    "platform": "win32",
+    "arch": "x64",
+    "url": "https://cdn.example.com/connectors/example-univ/1.0.0/win32-x64.zip",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "sizeBytes": 1048576
+  },
+  "schoolId": "example-univ",
+  "kit": "jwglxt_v9",
+  "capabilities": [
+    "auth.cas",
+    "auth.jw_password",
+    "academic.calendar",
+    "academic.schedule",
+    "academic.grades",
+    "academic.exams"
+  ],
+  "egressAllowlist": [
+    "ids.example.edu.cn",
+    "jw.example.edu.cn",
+    "portal.example.edu.cn"
+  ],
+  "signature": {
+    "alg": "ed25519",
+    "keyId": "connector-release-2026",
+    "value": "BASE64_ED25519_SIGNATURE_PLACEHOLDER"
+  },
+  "provenance": {
+    "buildId": "build-2026-12-17-001",
+    "sourceRepo": "https://github.com/example/campus-connector",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "sbomUrl": "https://cdn.example.com/connectors/example-univ/1.0.0/sbom.cdx.json"
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "name": "knowledge_search",
+  "namespace": "app",
+  "transport": "https",
+  "capability": "CAP-KNOWLEDGE",
+  "description": "检索当前学校的制度、通知与办事指南。回答制度类问题必须调用，并在回答中注明文档标题与页码/锚点；检索不到时如实说明。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "query"
+    ],
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "topK": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 5
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chunks"
+        ],
+        "properties": {
+          "chunks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "docId",
+                "docTitle",
+                "snippet",
+                "sourceUrl",
+                "score"
+              ],
+              "properties": {
+                "docId": {
+                  "type": "string"
+                },
+                "docTitle": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "snippet": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "sourceUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          },
+          "tookMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L0",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "knowledge.read"
+  ],
+  "timeoutMs": 10000,
+  "errorKinds": [
+    "UPSTREAM_DOWN",
+    "RATE_LIMITED",
+    "FORBIDDEN"
+  ]
+}

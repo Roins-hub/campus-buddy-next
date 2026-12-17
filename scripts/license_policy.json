@@ -1,0 +1,24 @@
+{
+  "description": "依赖许可门禁策略：deny 命中即失败；review 列表内允许但打印提示，需法务逐案确认；未识别许可按失败处理。",
+  "deny": ["^AGPL", "^GPL", "^SSPL", "^RSAL", "^UNKNOWN$", "^NONE$"],
+  "review": {
+    "MPL-2.0": "文件级弱著佐权；当前用于 certifi（三端）与 lightningcss（桌面端构建依赖），需法务书面确认。",
+    "LGPL-3.0-only": "psycopg / psycopg-binary 动态链接使用；需法务书面确认并保持不修改库代码。",
+    "CC-BY-4.0": "caniuse-lite 浏览器兼容数据（桌面端构建期）；需保留署名。"
+  },
+  "allowed": [
+    "MIT",
+    "MIT-0",
+    "MIT-CMU",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "BlueOak-1.0.0",
+    "PSF-2.0",
+    "CNRI-Python",
+    "Python-2.0",
+    "PostgreSQL"
+  ]
+}

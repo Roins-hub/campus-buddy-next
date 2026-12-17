@@ -1,0 +1,110 @@
+{
+  "name": "academic_get_exams",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "academic.exams",
+  "description": "查询本人某学期考试安排（课程、时间、考场、座位号）。空结果要如实说明，不要编造。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "term": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100
+          },
+          "semester": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "course",
+                "time",
+                "location"
+              ],
+              "properties": {
+                "course": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "seat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.academic.read"
+  ],
+  "timeoutMs": 20000,
+  "errorKinds": [
+    "AUTH_REQUIRED",
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "UPSTREAM_DOWN",
+    "SCHEMA_CHANGED"
+  ]
+}

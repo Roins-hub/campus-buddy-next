@@ -1,0 +1,75 @@
+{
+  "name": "auth_get_status",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "CAP-CAMPUS-AUTH",
+  "description": "查看当前学校是否已绑定、掩码账号与可用能力。不要向用户索要密码或验证码。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bound",
+          "capabilities"
+        ],
+        "properties": {
+          "bound": {
+            "type": "boolean"
+          },
+          "maskedAccount": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "loginPending": {
+            "type": "boolean"
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.auth.read"
+  ],
+  "timeoutMs": 5000,
+  "errorKinds": [
+    "NOT_CONFIGURED",
+    "UPSTREAM_DOWN"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "name": "auth_bind",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "CAP-CAMPUS-AUTH",
+  "description": "打开本机一次性登录页，由用户输入学号/密码/验证码完成校园认证。绝不要在对话中向用户索要密码或验证码。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "method": {
+        "enum": [
+          "cas",
+          "jw_password",
+          "xg_password",
+          "form"
+        ]
+      },
+      "switchAccount": {
+        "type": "boolean",
+        "default": false
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maskedAccount": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "write",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.auth.bind"
+  ],
+  "timeoutMs": 90000,
+  "errorKinds": [
+    "NOT_CONFIGURED",
+    "AUTH_FAILED",
+    "CAPTCHA_REQUIRED",
+    "MFA_REQUIRED",
+    "RATE_LIMITED",
+    "UPSTREAM_DOWN"
+  ]
+}

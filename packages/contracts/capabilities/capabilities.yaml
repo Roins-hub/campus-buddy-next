@@ -1,0 +1,289 @@
+schema_version: 1
+catalog_version: 2026.12.0
+updated_at: "2026-12-17"
+capabilities:
+  - id: CAP-IDENTITY
+    name: 应用账号与设备
+    summary: 用户注册/登录、设备密钥、会话轮换与撤销。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud]
+    depends_on: []
+    data_classes: [L1]
+    features: [F-IDENTITY-01, F-IDENTITY-02]
+    contracts:
+      openapi:
+        - POST /v1/auth/device/register
+        - POST /v1/auth/device/token
+        - POST /v1/auth/refresh
+        - POST /v1/auth/logout
+      ipc: [campus:auth:status, campus:auth:login, campus:auth:logout]
+      events: [auth.device.registered, auth.session.revoked]
+    acceptance:
+      - 新设备首启可完成注册并拿到短时 access token。
+      - 刷新令牌轮换后旧令牌立即失效。
+      - 设备撤销后 1 分钟内无法再调用受保护接口。
+
+  - id: CAP-SCHOOL
+    name: 学校目录与策略
+    summary: 学校/校区目录、学校策略、profile 版本与适配器可用性。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud, console]
+    depends_on: [CAP-IDENTITY]
+    data_classes: [L0, L1]
+    features: [F-ONBOARD-01]
+    contracts:
+      openapi:
+        - GET /v1/schools
+        - GET /v1/schools/{slug}
+        - GET /v1/schools/{slug}/profile
+        - GET /v1/schools/{slug}/connectors
+      ipc: [campus:school:list, campus:school:select]
+      events: [school.profile.updated]
+    acceptance:
+      - 客户端可按名称/简称搜索并选择学校。
+      - 学校停用后客户端进入只读/提示状态。
+      - profile 升级可要求最低客户端版本。
+
+  - id: CAP-CAMPUS-AUTH
+    name: 校园统一认证与绑定
+    summary: 本机完成校园登录，云端只接收随机绑定标识与掩码账号。
+    stage: mvp
+    owners: [desktop, agent]
+    surfaces: [desktop, local]
+    depends_on: [CAP-IDENTITY, CAP-SCHOOL]
+    data_classes: [L2, L3]
+    features: [F-CAMPUS-01, F-CAMPUS-02]
+    contracts:
+      openapi:
+        - POST /v1/bindings/attest
+        - GET /v1/bindings
+        - DELETE /v1/bindings/{id}
+      tools: [auth_get_status, auth_bind, auth_logout]
+      ipc: [campus:connector:status, campus:connector:bind, campus:connector:logout]
+      events: [campus.binding.created, campus.binding.revoked]
+    acceptance:
+      - 密码/验证码只在本机回环页面输入，不进对话、不进日志、不上云。
+      - 绑定成功后云端只能看到 masked_subject 与随机 subject_ref。
+      - 退出登录后钥匙串、内存会话与本地缓存全部清除。
+
+  - id: CAP-ACADEMIC
+    name: 教务只读查询
+    summary: 校历/教学周、课表、成绩、考试安排。
+    stage: mvp
+    owners: [agent, desktop]
+    surfaces: [desktop, local]
+    depends_on: [CAP-CAMPUS-AUTH]
+    data_classes: [L2]
+    features: [F-ACADEMIC-01, F-ACADEMIC-02, F-ACADEMIC-03, F-ACADEMIC-04]
+    contracts:
+      tools: [academic_get_calendar, academic_get_schedule, academic_get_grades, academic_get_exams]
+      events: [tool.call, tool.result]
+    acceptance:
+      - 支持按今天/明天/本周/下周查询课表。
+      - 成绩返回学分加权 GPA 且标注“以教务处为准”。
+      - 任一解析失败返回 SCHEMA_CHANGED，不返回空数据冒充成功。
+
+  - id: CAP-KNOWLEDGE
+    name: 校内知识库检索
+    summary: 学校制度/通知/办事指南的切片检索，回答必须带出处。
+    stage: mvp
+    owners: [fullstack, agent]
+    surfaces: [cloud, desktop]
+    depends_on: [CAP-SCHOOL]
+    data_classes: [L0]
+    features: [F-KNOWLEDGE-01]
+    contracts:
+      openapi: [POST /v1/knowledge/search]
+      tools: [knowledge_search]
+      events: [knowledge.search.executed]
+    acceptance:
+      - 返回片段包含文档标题、页码/锚点与来源链接。
+      - 检索不到时明确返回空结果，不编造条款。
+      - 学校隔离：A 校查询不返回 B 校文档。
+
+  - id: CAP-ASSISTANT
+    name: 对话式助手
+    summary: 本地编排、工具调用、流式回答、引用与边界提示。
+    stage: mvp
+    owners: [agent, desktop]
+    surfaces: [desktop, local, cloud]
+    depends_on: [CAP-IDENTITY, CAP-ACADEMIC, CAP-KNOWLEDGE]
+    data_classes: [L1, L2]
+    features: [F-ASSISTANT-01, F-ASSISTANT-02, F-ASSISTANT-03]
+    contracts:
+      openapi: [POST /v1/ai/chat, GET /v1/ai/models]
+      tools: [academic_get_schedule, knowledge_search]
+      ipc: [campus:chat:send, campus:chat:cancel, campus:chat:event]
+      events: [run.started, message.delta, tool.call, tool.result, run.completed, run.failed]
+    acceptance:
+      - 首 token P95 < 3 秒（本地网络）。
+      - 回答涉及制度时必须附引用；无引用时提示“未检索到依据”。
+      - 未登录校园账号时引导绑定，不在对话中索要密码。
+
+  - id: CAP-SOCIAL
+    name: 搭子广场
+    summary: 同校发布搭子帖、浏览筛选、申请加入、我的发布/申请。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud]
+    depends_on: [CAP-IDENTITY, CAP-SCHOOL]
+    data_classes: [L1]
+    features: [F-SOCIAL-01, F-SOCIAL-02, F-SOCIAL-03, F-SOCIAL-04]
+    contracts:
+      openapi:
+        - GET /v1/community/posts
+        - POST /v1/community/posts
+        - GET /v1/community/posts/{id}
+        - POST /v1/community/posts/{id}/applications
+        - POST /v1/community/applications/{id}/decision
+      tools: [community_list_posts, community_get_post]
+      ipc: [campus:community:list]
+      events: [community.post.submitted, community.application.created, community.application.decided]
+    acceptance:
+      - 新帖默认 pending_review，审核通过前不出现在广场列表。
+      - 列表只返回同校、已通过审核的帖子。
+      - 联系方式不在正文展示，申请通过后才可按策略交换。
+      - 支持按类型/时间/关键词筛选与分页。
+
+  - id: CAP-CONTENT
+    name: UGC 内容安全
+    summary: 先审后发、敏感词机审、人工复审、举报与处置。
+    stage: mvp
+    owners: [fullstack]
+    surfaces: [cloud, console]
+    depends_on: [CAP-SOCIAL]
+    data_classes: [L1]
+    features: [F-CONTENT-01, F-CONTENT-02, F-CONTENT-03, F-CONTENT-04]
+    contracts:
+      openapi:
+        - GET /v1/admin/moderation/queue
+        - POST /v1/admin/moderation/{id}/decision
+        - POST /v1/community/reports
+      events: [moderation.auto_scored, moderation.decided, report.created]
+    acceptance:
+      - 标题/正文/标签/联系方式全部经过敏感词与正则规则。
+      - 高风险命中直接拒绝或转人工；低风险进入人工队列。
+      - 举报可在管理台闭环：受理、下架、驳回、封禁、申诉。
+      - 所有处置写审计日志，审计不含正文全文。
+
+  - id: CAP-NOTIFY
+    name: 站内通知
+    summary: 申请、审核、举报处置的站内通知；不做实时 IM。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud]
+    depends_on: [CAP-IDENTITY, CAP-SOCIAL, CAP-CONTENT]
+    data_classes: [L1]
+    features: [F-NOTIFY-01]
+    contracts:
+      openapi:
+        - GET /v1/notifications
+        - "POST /v1/notifications/{id}/read"
+      ipc: [campus:notify:list]
+      events: [notification.created]
+    acceptance:
+      - 申请被同意/拒绝、帖子审核通过/驳回时产生通知。
+      - 未读数在桌面端可见，点击可定位到对应条目。
+      - 通知不包含对方联系方式与敏感正文。
+
+  - id: CAP-PRIVACY
+    name: 隐私中心
+    summary: 同意管理、数据导出、账号删除与本地数据清理。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud]
+    depends_on: [CAP-IDENTITY]
+    data_classes: [L1, L2]
+    features: [F-PRIVACY-01, F-PRIVACY-02, F-PRIVACY-03]
+    contracts:
+      openapi:
+        - GET /v1/consents
+        - POST /v1/consents
+        - POST /v1/privacy/export
+        - POST /v1/privacy/delete
+      ipc: [campus:privacy:export, campus:privacy:delete]
+      events: [privacy.export.requested, privacy.delete.requested]
+    acceptance:
+      - 用户可查看并撤回每项用途授权。
+      - 导出在 24 小时内可下载，包含账号、绑定、帖子、申请。
+      - 删除账号后 30 天内完成云端删除，本地数据立即清除。
+
+  - id: CAP-ADMIN
+    name: 管理台
+    summary: 学校/profile、审核队列、举报处置、审计查询。
+    stage: mvp
+    owners: [fullstack]
+    surfaces: [console, cloud]
+    depends_on: [CAP-SCHOOL, CAP-CONTENT]
+    data_classes: [L1]
+    features: [F-ADMIN-01, F-ADMIN-02, F-ADMIN-03]
+    contracts:
+      openapi:
+        - GET /v1/admin/schools
+        - POST /v1/admin/schools
+        - GET /v1/admin/moderation/queue
+        - POST /v1/admin/moderation/{id}/decision
+        - GET /v1/admin/audit-logs
+      events: [admin.action.executed]
+    acceptance:
+      - 管理员按角色最小权限访问；所有写操作双人复核可配置。
+      - 审核队列支持按学校、风险分、时间筛选。
+      - 审计日志可按主体、动作、时间检索。
+
+  - id: CAP-AFFAIRS
+    name: 学工数据只读
+    summary: 综测、预警、奖助评优；按学校能力开关。
+    stage: post-mvp
+    owners: [agent, desktop]
+    surfaces: [desktop, local]
+    depends_on: [CAP-CAMPUS-AUTH]
+    data_classes: [L2]
+    features: []
+    contracts:
+      tools: [affairs_get_evaluation, affairs_get_warnings, affairs_get_awards]
+    acceptance:
+      - 学校未开通时工具不出现，不返回伪数据。
+      - 仅本人可查，结果不落云。
+
+  - id: CAP-PORTAL
+    name: 网办大厅只读
+    summary: 服务目录、消息、待办的只读查询与官方入口深链。
+    stage: post-mvp
+    owners: [agent, desktop]
+    surfaces: [desktop, local]
+    depends_on: [CAP-CAMPUS-AUTH]
+    data_classes: [L2]
+    features: []
+    contracts:
+      tools: [portal_list_services, portal_get_messages, portal_get_tasks]
+    acceptance:
+      - 不代提交任何申请；只给入口与材料清单。
+      - 消息/待办仅本人可见。
+
+  - id: CAP-CREATIVE
+    name: 创作工作台
+    summary: 图片/视频创作；因 Mote 许可结论移出 MVP。
+    stage: removed
+    owners: [fullstack]
+    surfaces: [cloud, desktop]
+    depends_on: []
+    data_classes: [L1]
+    features: []
+    contracts: {}
+    acceptance:
+      - 本期不实现、不引入 Mote 代码与素材。
+
+  - id: CAP-IM
+    name: 实时 IM
+    summary: 私聊/群聊/语音；本期不做。
+    stage: removed
+    owners: [fullstack]
+    surfaces: [cloud, desktop]
+    depends_on: []
+    data_classes: [L1]
+    features: []
+    contracts: {}
+    acceptance:
+      - 本期以申请留言与站内通知替代。

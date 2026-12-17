@@ -1,35 +1,44 @@
 # 校园搭子（Campus Buddy）
 
-面向学生的校园 AI 助手：桌面端负责交互与本地智能体编排，校园连接器负责对接门户 / 教务 / 学工等校内系统，云端控制面负责账号、会话同步、生成任务与计费。
+面向全国高校的校园生活桌面应用。首版价值主张：**助手做入口，搭子做差异**。
 
-> 当前仓库为**全新骨架**，只包含目录结构、依赖清单与可运行的占位入口，不包含业务实现。项目为独立实现，不包含 Mote / Eigent 的衍生代码。
+- **AI 助手最小切片**：学校选择 → 校园统一认证绑定 → 校历/课表/成绩/考试（只读）→ 校内制度检索（带引用）→ 对话问答。
+- **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
+- **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
+
+> **当前状态**：架构与契约已入仓，仓库骨架可运行，**业务实现尚未开始**（各端入口均为占位/stub）。下一步为 P1-A（账号与校园闭环），见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md) 与 [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md)。
 
 ## 架构定位
 
 ```
-┌────────────────────────────────────────────┐
-│ apps/desktop（Electron + React 19）         │
-│  - 界面外壳、窗口与 IPC                     │
-│  - 拉起本地 agent-runtime 与 connector     │
-└───────────────┬────────────────────────────┘
-                │ HTTP / stdio
-┌───────────────▼──────────────┐   ┌──────────────────────────┐
-│ apps/agent-runtime           │   │ apps/campus-connector     │
-│ Python 3.11 + camel-ai       │   │ Python + MCP（stdio）     │
-│ 本地多智能体编排             │   │ 门户 / 教务 / 学工工具    │
-└───────────────┬──────────────┘   └──────────────────────────┘
-                │ HTTPS（按 packages/contracts 契约）
-┌───────────────▼────────────────────────────────────────────┐
-│ services/control-plane（FastAPI）                           │
-│ PostgreSQL 15 · Valkey 7 · S3 兼容对象存储                   │
-└────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────┐
+│ apps/desktop（Electron 45 + React 19 + Vite 8）    │
+│ 界面外壳、窗口、IPC；监管本地侧车（规划中）        │
+└──────────┬────────────────────────┬────────────────┘
+           │ HTTP / SSE             │ HTTPS
+┌──────────▼─────────────┐   ┌──────▼─────────────────────────────┐
+│ apps/agent-runtime     │   │ services/control-plane             │
+│ Python 3.12 + FastAPI  │   │ Python 3.12 + FastAPI              │
+│ 本地智能体编排         │   │ 账号/学校/绑定证明/知识库/         │
+│ （camel-ai，规划中）   │   │ 模型网关/搭子广场/审核/审计        │
+└──────────┬─────────────┘   │ PostgreSQL 15 · Valkey · 对象存储  │
+           │ MCP stdio       └────────────────────────────────────┘
+┌──────────▼─────────────┐
+│ apps/campus-connector  │
+│ Python 3.12 + MCP stdio│
+│ 校园适配器（只读）     │
+└──────────┬─────────────┘
+           │ 出站域名白名单 HTTPS
+      各校校园系统（只读）
 ```
 
 设计约定：
 
-- **契约优先**：控制面接口写在 `packages/contracts/openapi/`，MCP 工具 schema 写在 `packages/contracts/mcp/`，各端按其实现。
-- **本地优先**：智能体与校园连接器跑在本机，云端控制面只承载账号、同步与增值能力。
-- **独立进程**：桌面端不内嵌 Python 逻辑，通过本地端口与 stdio 调用两个运行时。
+- **契约先行**：`packages/contracts` 是三端唯一契约源（OpenAPI、工具描述符、能力目录、学校 profile、适配器 manifest、错误码、IPC）。接口变更先改契约，再改实现；契约漂移让 CI 失败。
+- **本地执行 + 云端控制面**：智能体与校园连接器跑在本机；云端只做账号、学校目录、知识库、模型网关、搭子广场与审核等。
+- **校园凭据永不上云**：密码进 OS 钥匙串，Cookie 只在内存；云端只保存随机 `subject_ref` + 掩码账号。
+- **只读校园**：不做选课、评教、请假提交、缴费等写操作；需要办理时给官方入口。
+- **clean-room**：不复制 Mote（openCreator）/ Eigent 的代码、提示词、UI 素材、字体或截图。
 
 ## 目录结构
 
@@ -37,130 +46,162 @@
 .
 ├── apps/
 │   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4
-│   ├── agent-runtime/      # Python 3.11 + camel-ai 本地智能体运行时（FastAPI 占位）
-│   └── campus-connector/   # Python MCP 校园连接器（stdio）
+│   ├── agent-runtime/      # Python 3.12 + FastAPI（camel-ai 规划中）
+│   └── campus-connector/   # Python 3.12 + MCP stdio（契约 7 个工具的占位实现）
 ├── services/
-│   └── control-plane/      # FastAPI 云端控制面 + docker compose（Postgres / Valkey / MinIO）
+│   └── control-plane/      # Python 3.12 + FastAPI + docker compose（Postgres / Valkey / MinIO）
 ├── packages/
-│   └── contracts/          # OpenAPI 与 MCP 工具 schema 能力契约
+│   └── contracts/          # 契约真相源（29 文件：OpenAPI / 工具描述符 / schema / 校验脚本）
 ├── docs/
-│   └── adr/                # 架构决策记录（ADR）
-├── .editorconfig
-└── README.md
+│   ├── architecture/       # 总体架构
+│   ├── adr/                # 架构决策记录（6 份 + 索引）
+│   ├── product/           # 产品范围文档、MVP 能力映射
+│   └── handover/           # 交接文档、接手核对清单、P1-A 计划
+├── scripts/                # 契约/文档/许可门禁等仓库级脚本
+└── .github/workflows/      # CI
 ```
 
-各子项目的详细说明见其目录下的 `README.md`。
+## 文档索引
+
+| 文档 | 说明 |
+| --- | --- |
+| [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
+| [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 28 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
+| [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
+| [ADR 索引](docs/adr/README.md) | 6 份架构决策记录 |
+| [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
+| [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
+| [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md) | 收件/验仓/复跑验证结果、路径与契约差异 |
+| [P1-A 详细计划](docs/handover/P1-A-PLAN.md) | 账号与校园闭环的目标、范围、任务拆分、契约补充与验收 |
 
 ## 环境要求
 
 | 用途 | 版本 |
 | --- | --- |
-| 桌面端 | Node.js 22.12+（22 LTS）、npm 10+ |
-| Python 应用 | Python 3.11（`uv` 管理） |
-| 控制面本地依赖 | Docker + Docker Compose（PostgreSQL 15、Valkey 7、MinIO） |
+| 桌面端 | Node.js 22 LTS（`package.json` engines：`>=22.12 <23`）、npm 10+ |
+| Python 项目 | Python 3.12（三个项目 `requires-python = ">=3.12,<3.13"`）+ uv |
+| 契约校验 | Python 3.12 + `packages/contracts/requirements-dev.txt` |
+| 控制面本地依赖（可选） | Docker Desktop；`/healthz` 不依赖 PostgreSQL / Valkey / MinIO |
+| Git | 含 `git fsck` |
 
-## 本地开发启动
+## Windows 启动与验证（PowerShell 7）
 
-首次准备：
+以下命令默认在仓库根目录执行；每个服务使用独立终端窗口。
 
-```bash
-git clone <repo-url> campus-buddy
-cd campus-buddy
-```
-
-### 1. 桌面端
-
-```bash
-cd apps/desktop
-npm install
-npm run dev          # 启动 Vite + Electron 开发窗口
-```
-
-类型检查与产物构建：
-
-```bash
-npm run typecheck
-npm run build        # 产物输出到 apps/desktop/out/
-```
-
-### 2. 本地智能体运行时
-
-```bash
-cd apps/agent-runtime
-uv sync
-uv run python -m campus_buddy_agent_runtime   # 默认监听 http://127.0.0.1:8765
-```
-
-健康检查：`curl http://127.0.0.1:8765/healthz`
-
-### 3. 校园连接器（MCP，stdio）
-
-```bash
-cd apps/campus-connector
-uv sync
-uv run campus-connector        # 以 stdio 方式等待 MCP 客户端接入
-```
-
-由桌面端或支持 MCP 的客户端作为子进程拉起，一般不单独使用。
-
-### 4. 云端控制面
-
-```bash
-cd services/control-plane
-cp .env.example .env
-docker compose up -d          # PostgreSQL / Valkey / MinIO
-uv sync
-uv run uvicorn app.main:app --reload --port 8000
-```
-
-健康检查：`curl http://127.0.0.1:8000/healthz`
-
-### 5. 能力契约
-
-```bash
-cd packages/contracts
-npm install
-npm run typecheck
-```
-
-## Windows 本地开发（解压到 D:\projects）
+### 1. 桌面端（`apps/desktop`）
 
 ```powershell
-cd D:\projects\campus-buddy
-
-# 桌面端
 cd apps\desktop
 npm install
-npm run dev
-
-# 另开终端：本地智能体运行时
-cd D:\projects\campus-buddy\apps\agent-runtime
-uv python install 3.11
-uv sync
-uv run python -m campus_buddy_agent_runtime
-
-# 另开终端：控制面依赖（需 Docker Desktop，启用 WSL2 后端）
-cd D:\projects\campus-buddy\services\control-plane
-Copy-Item .env.example .env
-docker compose up -d
-uv sync
-uv run uvicorn app.main:app --reload --port 8000
+npm run typecheck
+npm run build          # 产物输出到 apps/desktop/out/
+npm run dev            # 启动 Vite + Electron 开发窗口
 ```
 
-注意事项：
+### 2. 本地智能体运行时（`apps/agent-runtime`，127.0.0.1:8765）
 
-- 桌面端首次 `npm install` 会下载 Electron 二进制，耗时较长；网络受限时可为 npm / Electron 配置镜像。
-- 仓库统一使用 LF（见 `.gitattributes`），无需调整 `core.autocrlf`。
-- 当前骨架中桌面端**不会**自动拉起 Python 运行时与连接器，需要按上面的方式分别启动。
-- 路径避免包含中文或空格以外的特殊字符；项目可放在 `D:\projects\campus-buddy`。
+```powershell
+cd apps\agent-runtime
+uv sync
+uv run python -m campus_buddy_agent_runtime      # 或：uv run campus-agent-runtime
+# 另开一个窗口：
+curl.exe http://127.0.0.1:8765/healthz
+```
+
+### 3. 校园连接器（`apps/campus-connector`，MCP stdio，无固定端口）
+
+```powershell
+cd apps\campus-connector
+uv sync
+uv run python scripts\mcp_smoke.py    # MCP 冒烟：initialize → tools/list → tools/call → 契约校验
+uv run python -m campus_connector     # 手动挂 MCP stdio（阻塞等待 JSON-RPC 属预期）
+```
+
+### 4. 云端控制面（`services/control-plane`，127.0.0.1:8000）
+
+```powershell
+cd services\control-plane
+Copy-Item .env.example .env
+uv sync
+uv run uvicorn app.main:app --reload --port 8000
+# 另开一个窗口：
+curl.exe http://127.0.0.1:8000/healthz
+```
+
+控制面业务接口接入后需要 PostgreSQL / Valkey / MinIO（`/healthz` 不依赖）：
+
+```powershell
+docker compose up -d
+```
+
+### 5. 契约校验（`packages/contracts`）
+
+```powershell
+cd packages\contracts
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python scripts\validate_contracts.py        # schema/示例/OpenAPI 合法性（20 项检查）
+python scripts\check_contract_refs.py       # 能力目录 ↔ OpenAPI ↔ 工具 ↔ IPC ↔ 错误码 ↔ 功能映射
+```
+
+### 6. Lint / 测试 / 许可门禁（仓库根目录）
+
+```powershell
+python scripts\check_doc_links.py
+node scripts\check_npm_licenses.mjs apps\desktop
+
+cd apps\agent-runtime
+uv run ruff check .
+uv run pytest -q
+cd ..\campus-connector
+uv run ruff check .
+uv run pytest -q
+cd ..\..\services\control-plane
+uv run ruff check .
+uv run pytest -q
+cd ..\..
+
+uv run --project apps/agent-runtime python scripts\check_licenses.py
+uv run --project apps/campus-connector python scripts\check_licenses.py
+uv run --project services/control-plane python scripts\check_licenses.py
+```
+
+## 端口约定
+
+| 服务 | 端口 |
+| --- | --- |
+| control-plane | 8000 |
+| agent-runtime | 8765 |
+| PostgreSQL | 5432 |
+| Valkey | 6379 |
+| MinIO API / Console | 9000 / 9001 |
+| Vite dev server | 5173 |
+| campus-connector | 无（stdio；绑定页使用临时回环端口） |
+
+## CI（`.github/workflows/ci.yml`）
+
+| Job | 内容 |
+| --- | --- |
+| `contracts` | `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py` |
+| `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm run build` |
+| `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
+| `sca-sbom` | 三个 Python 环境许可门禁、桌面端 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
 
 ## 开发约定
 
-- 新增接口：先改 `packages/contracts`（OpenAPI / MCP schema），再实现各端并补测试。
-- 提交信息使用 Conventional Commits（`feat:` / `fix:` / `chore:` / `docs:`）。
-- 代码注释使用中文。
-- 不提交任何真实校园账号、Cookie、Token；本地配置统一放在 `.env`（已被忽略）。
+- **契约先行**：改接口先改 `packages/contracts`，跑 `validate_contracts.py` 与 `check_contract_refs.py`，再改实现。
+- **架构变更先写 ADR**：问题、选项、结论、影响、验证，放入 `docs/adr/`。
+- **凭据不上云**：不在对话中向用户索要密码/验证码；不把 L2/L3 数据写进云端日志；云端只存随机 `subject_ref` + 掩码账号。
+- **校园只读**：不做选课/评教/请假提交/缴费等写操作。
+- **许可门禁**：拒绝 GPL/AGPL/SSPL/RSALv2；新增依赖须过 `scripts/check_licenses.py` 与 `scripts/check_npm_licenses.mjs`（MPL-2.0 / LGPL-3.0-only / CC-BY-4.0 目前列为逐案审查提示，见 `scripts/license_policy.json`）。
+- 提交信息使用 Conventional Commits；代码注释使用中文；不提交真实校园账号、Cookie、Token。
 
 ## 当前状态
 
-骨架阶段：所有入口均为占位实现，尚未接入真实校园系统与业务逻辑。后续按 ADR 逐步补齐。
+| 项 | 状态 |
+| --- | --- |
+| 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
+| 契约与文档 | 完整契约包（29 文件）、6 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 177 项通过 |
+| CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
+| 业务实现 | 尚未开始。`campus-connector` 为 7 个契约工具的占位实现；`control-plane` 仅 `/healthz`；`agent-runtime` 仅 `/healthz` 与 `/v1/runtime`；`desktop` 为占位界面 |

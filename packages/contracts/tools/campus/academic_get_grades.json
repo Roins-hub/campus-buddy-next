@@ -1,0 +1,119 @@
+{
+  "name": "academic_get_grades",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "academic.grades",
+  "description": "查询本人成绩（课程、成绩、学分、绩点、课程性质）。不传学期返回全部；结果仅供本人参考，以教务处为准。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "term": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100
+          },
+          "semester": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "weightedGpa": {
+            "type": "number",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "credit",
+                "gradePoint"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "credit": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "score": {
+                  "type": "string"
+                },
+                "gradePoint": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "nature": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.academic.read"
+  ],
+  "timeoutMs": 20000,
+  "errorKinds": [
+    "AUTH_REQUIRED",
+    "AUTH_FAILED",
+    "RATE_LIMITED",
+    "UPSTREAM_DOWN",
+    "SCHEMA_CHANGED"
+  ]
+}

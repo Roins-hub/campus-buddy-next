@@ -1,0 +1,89 @@
+{
+  "name": "academic_get_calendar",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "academic.calendar",
+  "description": "按学校官方校历返回今天的日期、星期、所在学期与教学周次；不需要登录教务。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "date": {
+        "type": "string",
+        "format": "date"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "date",
+          "weekday",
+          "term",
+          "teachingWeek"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "weekdayName": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "teachingWeek": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "calendarNote": {
+            "type": "string"
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L0",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.academic.read"
+  ],
+  "timeoutMs": 5000,
+  "errorKinds": [
+    "UNSUPPORTED_CAPABILITY",
+    "NOT_CONFIGURED"
+  ]
+}
