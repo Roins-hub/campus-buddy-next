@@ -3,7 +3,7 @@ name = "campus-buddy-control-plane"
 version = "0.1.0"
 description = "校园搭子云端控制面（FastAPI + PostgreSQL + Valkey + 对象存储，骨架占位）"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",

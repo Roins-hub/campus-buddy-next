@@ -2,17 +2,9 @@
   "name": "@campus-buddy/contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "校园搭子能力契约：控制面 OpenAPI 与 MCP 工具 schema",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
-  "exports": {
-    ".": "./src/index.ts"
-  },
+  "description": "Campus Buddy shared contracts, schemas and examples (no runtime business code)",
   "scripts": {
-    "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "typescript": "~5.9.3"
+    "validate": "python3 scripts/validate_contracts.py && python3 scripts/check_contract_refs.py"
   }
 }

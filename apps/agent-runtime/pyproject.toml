@@ -3,7 +3,7 @@ name = "campus-buddy-agent-runtime"
 version = "0.1.0"
 description = "校园搭子本地智能体运行时（camel-ai 多智能体编排，骨架占位）"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "camel-ai>=0.2.0",
     "fastapi>=0.115.0",

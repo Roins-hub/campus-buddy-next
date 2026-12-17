@@ -1,0 +1,146 @@
+{
+  "name": "community_list_posts",
+  "namespace": "app",
+  "transport": "https",
+  "capability": "CAP-SOCIAL",
+  "description": "按类型、关键词分页浏览本校已发布的搭子帖。只返回同校、审核通过的帖子；不能查看其他学校。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "type": {
+        "enum": [
+          "study",
+          "sport",
+          "meal",
+          "entertainment",
+          "travel",
+          "other"
+        ]
+      },
+      "q": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "cursor": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 10
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "type",
+                "title",
+                "status",
+                "createdAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": {
+                  "enum": [
+                    "study",
+                    "sport",
+                    "meal",
+                    "entertainment",
+                    "travel",
+                    "other"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "status": {
+                  "enum": [
+                    "published"
+                  ]
+                },
+                "applicationCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L1",
+  "sideEffects": "read",
+  "requiresConfirmation": false,
+  "scopes": [
+    "community.read"
+  ],
+  "timeoutMs": 10000,
+  "errorKinds": [
+    "UPSTREAM_DOWN",
+    "RATE_LIMITED",
+    "FORBIDDEN"
+  ]
+}

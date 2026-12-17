@@ -1,0 +1,143 @@
+schema_version: 1
+updated_at: "2026-12-17"
+description: 校园连接器、控制面与桌面端共用的错误分类。新增 kind 必须同步三端映射。
+errors:
+  - kind: NOT_CONFIGURED
+    scopes: [campus]
+    retryable: false
+    user_action: bind_school
+    description: 学校未配置/适配器未安装，或当前学校未开通该能力。
+
+  - kind: AUTH_REQUIRED
+    scopes: [campus]
+    retryable: false
+    user_action: open_bind_page
+    description: 尚未登录校园账号，需要打开本机绑定页。
+
+  - kind: AUTH_FAILED
+    scopes: [campus]
+    retryable: false
+    user_action: reenter_credentials
+    description: 学号/密码错误或学校拒绝登录。密码错误一次即停止，禁止自动重试。
+
+  - kind: CAPTCHA_REQUIRED
+    scopes: [campus]
+    retryable: false
+    user_action: open_bind_page
+    description: 需要用户在本机页面完成验证码/滑块。
+
+  - kind: MFA_REQUIRED
+    scopes: [campus]
+    retryable: false
+    user_action: open_bind_page
+    description: 需要短信/OTP/微信等二次验证，由用户在本机完成。
+
+  - kind: RATE_LIMITED
+    scopes: [campus, api]
+    http_status: 429
+    retryable: true
+    user_action: retry_later
+    description: 触发限流；遵循 Retry-After。
+
+  - kind: UPSTREAM_DOWN
+    scopes: [campus, api]
+    http_status: 503
+    retryable: true
+    user_action: retry_later
+    description: 学校系统或依赖服务不可用/超时。
+
+  - kind: SCHEMA_CHANGED
+    scopes: [campus]
+    retryable: false
+    user_action: report_issue
+    description: 页面结构变化导致解析失败；不得返回空数据冒充成功。
+
+  - kind: WRITE_NOT_SUPPORTED
+    scopes: [campus]
+    retryable: false
+    user_action: open_official_portal
+    description: 请求涉及提交/删除/支付/选课等写操作，本期只读。
+
+  - kind: UNSUPPORTED_CAPABILITY
+    scopes: [campus, api]
+    http_status: 404
+    retryable: false
+    user_action: none
+    description: 当前学校或当前版本不支持该能力。
+
+  - kind: CONSENT_REQUIRED
+    scopes: [api, desktop]
+    http_status: 403
+    retryable: false
+    user_action: open_privacy_center
+    description: 缺少对应用途的用户授权。
+
+  - kind: BAD_REQUEST
+    scopes: [api, desktop]
+    http_status: 400
+    retryable: false
+    user_action: fix_input
+    description: 参数缺失/格式错误。
+
+  - kind: VALIDATION_FAILED
+    scopes: [api, desktop]
+    http_status: 422
+    retryable: false
+    user_action: fix_input
+    description: 校验失败，details 给出字段级原因。
+
+  - kind: UNAUTHORIZED
+    scopes: [api, desktop]
+    http_status: 401
+    retryable: false
+    user_action: login
+    description: 未认证、token 过期或设备被撤销。
+
+  - kind: FORBIDDEN
+    scopes: [api, desktop]
+    http_status: 403
+    retryable: false
+    user_action: none
+    description: 无权限；不得泄露资源是否存在。
+
+  - kind: NOT_FOUND
+    scopes: [api, desktop]
+    http_status: 404
+    retryable: false
+    user_action: none
+    description: 不存在或不属于当前租户。
+
+  - kind: CONFLICT
+    scopes: [api, desktop]
+    http_status: 409
+    retryable: false
+    user_action: refresh
+    description: 状态冲突、重复提交或幂等键复用。
+
+  - kind: RATE_LIMITED_API
+    scopes: [api]
+    http_status: 429
+    retryable: true
+    user_action: retry_later
+    description: 控制面限流（与 campus 的 RATE_LIMITED 分开统计）。
+
+  - kind: MODERATION_PENDING
+    scopes: [api, desktop]
+    http_status: 202
+    retryable: false
+    user_action: wait_review
+    description: 内容已提交，等待先审后发。
+
+  - kind: MODERATION_REJECTED
+    scopes: [api, desktop]
+    http_status: 422
+    retryable: false
+    user_action: edit_content
+    description: 内容未通过审核，返回可展示的原因，不回传命中词库细节。
+
+  - kind: INTERNAL
+    scopes: [campus, api, desktop]
+    http_status: 500
+    retryable: true
+    user_action: report_issue
+    description: 未预期异常；附 traceId，不附原始 HTML/凭据。

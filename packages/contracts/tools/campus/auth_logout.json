@@ -1,0 +1,48 @@
+{
+  "name": "auth_logout",
+  "namespace": "campus",
+  "transport": "mcp_stdio",
+  "capability": "CAP-CAMPUS-AUTH",
+  "description": "退出校园登录：清除本机钥匙串条目、内存会话与本地缓存。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "error": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "dataClass": "L2",
+  "sideEffects": "write",
+  "requiresConfirmation": false,
+  "scopes": [
+    "campus.auth.logout"
+  ],
+  "timeoutMs": 5000,
+  "errorKinds": [
+    "INTERNAL"
+  ]
+}

@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install contract validation dependencies
+        run: pip install -r packages/contracts/requirements-dev.txt
+      - name: Validate contracts (schema / examples / OpenAPI)
+        working-directory: packages/contracts
+        run: python scripts/validate_contracts.py
+      - name: Check contract cross references (drift gate)
+        working-directory: packages/contracts
+        run: python scripts/check_contract_refs.py
+      - name: Check docs relative links
+        run: python scripts/check_doc_links.py
+
+  desktop:
+    name: desktop
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  python:
+    name: python (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - apps/agent-runtime
+          - apps/campus-connector
+          - services/control-plane
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+
+  sca-sbom:
+    name: sca-sbom
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync Python environments
+        run: |
+          uv sync --project apps/agent-runtime
+          uv sync --project apps/campus-connector
+          uv sync --project services/control-plane
+      - name: Python license gate
+        run: |
+          uv run --project apps/agent-runtime python scripts/check_licenses.py
+          uv run --project apps/campus-connector python scripts/check_licenses.py
+          uv run --project services/control-plane python scripts/check_licenses.py
+      - name: Install desktop dependencies (skip postinstall scripts)
+        working-directory: apps/desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci --ignore-scripts
+      - name: npm license gate
+        run: node scripts/check_npm_licenses.mjs apps/desktop
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: true
+          artifact-name: sbom-cyclonedx

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.campus-buddy.dev/tool-descriptor.schema.json",
+  "title": "Campus Buddy Tool Descriptor",
+  "description": "智能体可调用工具的统一描述。campus 命名空间走 MCP stdio；app 命名空间走控制面 HTTPS。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "namespace",
+    "transport",
+    "description",
+    "inputSchema",
+    "outputSchema",
+    "dataClass",
+    "sideEffects"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,63}$"
+    },
+    "namespace": { "enum": ["campus", "app"] },
+    "transport": { "enum": ["mcp_stdio", "https"] },
+    "capability": {
+      "type": "string",
+      "description": "CAP-* 或校园能力字符串，例如 CAP-ACADEMIC / academic.schedule"
+    },
+    "description": { "type": "string", "minLength": 8, "maxLength": 500 },
+    "inputSchema": { "type": "object" },
+    "outputSchema": { "type": "object" },
+    "dataClass": { "enum": ["L0", "L1", "L2", "L3"] },
+    "sideEffects": { "enum": ["none", "read", "write"] },
+    "requiresConfirmation": { "type": "boolean", "default": false },
+    "scopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "maxLength": 64 }
+    },
+    "timeoutMs": { "type": "integer", "minimum": 1000, "maximum": 120000 },
+    "errorKinds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "maxLength": 64 }
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.campus-buddy.dev/adapter-manifest.schema.json",
+  "title": "Campus Connector Adapter Manifest",
+  "description": "适配器发布包清单。客户端校验签名、平台、架构与最低客户端版本后才启用。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "adapterApi",
+    "release",
+    "package",
+    "schoolId",
+    "kit",
+    "capabilities",
+    "egressAllowlist",
+    "signature",
+    "provenance"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "adapterApi": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "channel", "publishedAt", "minClient"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "channel": { "enum": ["stable", "beta", "canary"] },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "minClient": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "arch", "url", "sha256", "sizeBytes"],
+      "properties": {
+        "platform": { "enum": ["win32", "darwin", "linux"] },
+        "arch": { "enum": ["x64", "arm64"] },
+        "url": { "type": "string", "format": "uri" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "sizeBytes": { "type": "integer", "minimum": 1, "maximum": 536870912 }
+      }
+    },
+    "schoolId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$" },
+    "kit": { "enum": ["cas", "jwglxt_v9", "qz", "xg", "portal_html", "custom"] },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "auth.cas",
+          "auth.saml2",
+          "auth.oauth2",
+          "auth.jw_password",
+          "auth.xg_password",
+          "academic.calendar",
+          "academic.schedule",
+          "academic.grades",
+          "academic.exams",
+          "affairs.evaluation",
+          "affairs.warnings",
+          "affairs.awards",
+          "portal.services",
+          "portal.messages",
+          "portal.tasks"
+        ]
+      }
+    },
+    "egressAllowlist": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "keyId", "value"],
+      "properties": {
+        "alg": { "const": "ed25519" },
+        "keyId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "value": { "type": "string", "minLength": 16 }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["buildId", "sourceRepo", "commit"],
+      "properties": {
+        "buildId": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "sourceRepo": { "type": "string", "minLength": 4, "maxLength": 200 },
+        "commit": { "type": "string", "pattern": "^[a-f0-9]{7,40}$" },
+        "sbomUrl": { "type": "string", "format": "uri" }
+      }
+    }
+  }
+}
