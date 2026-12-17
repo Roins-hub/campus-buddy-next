@@ -40,7 +40,8 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     signedIn: false,
     userId: ''
   })
-  const controlPlane = new MockControlPlane(controlPlaneStore)
+  const fixtures = extraSchool ? [EXAMPLE_UNIV, extraSchool] : [EXAMPLE_UNIV]
+  const controlPlane = new MockControlPlane(controlPlaneStore, () => fixtures)
   controlPlane.bootstrap()
   const bindUrls: string[] = []
   const openedExternal: string[] = []
@@ -58,20 +59,23 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     term: EXAMPLE_UNIV.terms[0].name,
     todayProvider: () => '2026-12-17'
   })
-  const fixtures = extraSchool ? [EXAMPLE_UNIV, extraSchool] : [EXAMPLE_UNIV]
   const services: DesktopServices = {
     info: () => ({ version: '0.1.0', platform: 'win32', arch: 'x64', locale: 'zh-CN' }),
     controlPlane,
     connector,
     timetable,
     settingsStore,
-    schools: () => fixtures,
     getSelectedSchoolSlug: () => {
       const value = settingsStore.read().values.selectedSchoolSlug
       return typeof value === 'string' ? value : undefined
     },
     setSelectedSchoolSlug: (slug) => {
       settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
+    },
+    getSelectedSchool: async () => {
+      const slug = settingsStore.read().values.selectedSchoolSlug
+      if (typeof slug !== 'string') return undefined
+      return controlPlane.listSchools().find((item) => item.slug === slug)
     }
   }
   const handlers = createIpcHandlers(services, {
@@ -202,7 +206,8 @@ describe('学校选择、绑定与学业查询闭环', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('20****34')
     const bindResult = await bindPromise
-    expect(bindResult).toEqual({ ok: true, maskedAccount: '20****34' })
+    expect(bindResult).toMatchObject({ ok: true, maskedAccount: '20****34' })
+    expect(bindResult.subjectRef).toMatch(/^subj_/)
 
     const statusAfter = await harness.invoke('campus:connector:status')
     expect(statusAfter).toMatchObject({ bound: true, maskedAccount: '20****34' })

@@ -1,6 +1,6 @@
-/** 桌面端 mock 控制面（M3 演示用）：设备优先账号 + 邮箱验证码绑定/登录。
+/** 桌面端 mock 控制面（M3 离线演示用）：设备优先账号 + 邮箱验证码绑定/登录。
  *
- * 真实控制面接入（HTTP + 设备密钥 + JWT）在 M4 联调时替换本类；这里不保存任何真实凭据。
+ * 真实控制面接入见 src/main/control-plane/client.ts（M4）；本类保留用于无后端的离线演示与单测。
  * 开发/演示环境固定验证码为 123456（界面会提示），邮箱只保存掩码。
  */
 
@@ -15,10 +15,12 @@ import type {
   EmailVerifyResult,
   LoginRequest,
   LoginResult,
-  OkResult
+  OkResult,
+  SchoolItem,
+  SchoolSelectResult
 } from '../../shared/ipc-types'
 import { JsonStore } from '../state/store'
-import { DEMO_EMAIL_CODE } from './fixture-data'
+import { DEMO_EMAIL_CODE, EXAMPLE_UNIV, type SchoolFixture } from './fixture-data'
 
 export interface ControlPlaneState {
   initialized: boolean
@@ -34,7 +36,10 @@ const DEFAULT_STATE: ControlPlaneState = {
 }
 
 export class MockControlPlane {
-  constructor(private readonly store: JsonStore<ControlPlaneState>) {}
+  constructor(
+    private readonly store: JsonStore<ControlPlaneState>,
+    private readonly schoolsProvider: () => SchoolFixture[] = () => [EXAMPLE_UNIV]
+  ) {}
 
   /** 首次启动静默注册设备账号（设备优先，不强制邮箱）。 */
   bootstrap(): ControlPlaneState {
@@ -143,6 +148,35 @@ export class MockControlPlane {
     const state = this.store.read()
     this.store.write({ ...state, signedIn: false })
     return { ok: true }
+  }
+
+  listSchools(query?: string): SchoolItem[] {
+    const needle = (query ?? '').trim().toLowerCase()
+    return this.schoolsProvider()
+      .filter(({ school }) => {
+        if (!needle) return true
+        const haystack = [school.name, school.shortName, school.slug, school.city ?? '']
+        return (
+          haystack.some((item) => item.toLowerCase().includes(needle)) ||
+          (school.domains ?? []).some((domain) => domain.toLowerCase().includes(needle))
+        )
+      })
+      .map((fixture) => ({ ...fixture.school, capabilities: [...fixture.capabilities] }))
+  }
+
+  selectSchool(slug: string): SchoolSelectResult {
+    const fixture = this.schoolsProvider().find((item) => item.school.slug === slug)
+    if (!fixture) {
+      return {
+        ok: false,
+        error: { kind: 'NOT_FOUND', message: describeError({ kind: 'NOT_FOUND' }), retryable: false }
+      }
+    }
+    return {
+      ok: true,
+      profileVersion: fixture.profileVersion,
+      capabilities: [...fixture.capabilities]
+    }
   }
 
   describe(error: unknown): string {

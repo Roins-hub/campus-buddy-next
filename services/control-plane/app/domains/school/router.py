@@ -67,7 +67,13 @@ def list_schools(
     filtered: list[School] = []
     for school in schools:
         if q_needle:
-            haystack = [school.name.lower(), school.short_name.lower(), school.slug.lower()]
+            haystack = [
+                school.name.lower(),
+                school.short_name.lower(),
+                school.slug.lower(),
+                (school.city or "").lower(),
+            ]
+            haystack.extend((item or "").lower() for item in (school.domains or []))
             if not any(q_needle in item for item in haystack):
                 continue
         if city_needle and city_needle not in (school.city or "").lower():

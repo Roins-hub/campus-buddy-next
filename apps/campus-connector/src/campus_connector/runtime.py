@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -243,7 +244,13 @@ class ConnectorRuntime:
         def run() -> dict[str, Any]:
             self._require_profile()
             if self.bound and not switchAccount and self.masked_account:
-                return {"maskedAccount": self.masked_account, "capabilities": self.capabilities()}
+                data: dict[str, Any] = {
+                    "maskedAccount": self.masked_account,
+                    "capabilities": self.capabilities(),
+                }
+                if self.subject_ref:
+                    data["subjectRef"] = self.subject_ref
+                return data
             session = self.begin_binding(method=method, switch_account=switchAccount)
             wait_seconds = float(os.environ.get("CAMPUS_CONNECTOR_BIND_WAIT_SECONDS", "85"))
             outcome = session.wait(wait_seconds)
@@ -269,6 +276,8 @@ class ConnectorRuntime:
             return self.active_binding
         session = BindingSession(self, method=method, switch_account=switch_account)
         session.start()
+        # 桌面端通过 stderr 的事件行拿到本机绑定页地址并打开模态窗口（stdout 专用于 MCP JSON-RPC）
+        print(f"BIND_URL={session.url}", file=sys.stderr, flush=True)
         self.active_binding = session
         return session
 
@@ -324,7 +333,11 @@ class ConnectorRuntime:
             ok=True,
             duration_ms=int((time.perf_counter() - started) * 1000),
         )
-        return {"maskedAccount": self.masked_account, "capabilities": self.capabilities()}
+        return {
+            "maskedAccount": self.masked_account,
+            "capabilities": self.capabilities(),
+            "subjectRef": self.subject_ref,
+        }
 
     def auth_logout(self) -> dict[str, Any]:
         started = time.perf_counter()

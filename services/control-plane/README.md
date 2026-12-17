@@ -91,7 +91,7 @@ uv run pytest -q
 | 邮箱（可选） | `POST /auth/email/code` | 发送验证码：`purpose=bind_email`（绑定当前账号）/`login`（登录到邮箱账号） |
 | | `POST /auth/email/verify` | 校验验证码；`login` 返回新 TokenPair 并把当前设备切到目标账号 |
 | | `GET /auth/me` | 当前账号（`userId`、`emailMasked`、`createdAt`） |
-| 学校 | `GET /schools` | 按 `q`/`city`/`domain` 搜索 + cursor 分页 |
+| 学校 | `GET /schools` | 按 `q`（名称/简称/城市/域名）+ `city`/`domain` 搜索 + cursor 分页 |
 | | `GET /schools/{slug}` | 学校详情（校区、策略） |
 | | `GET /schools/{slug}/profile` | profile 摘要（版本、minClient、能力、签名要求） |
 | | `GET /schools/{slug}/connectors` | 适配器 release 列表（当前为空，待发布流程） |
@@ -122,7 +122,7 @@ uv run pytest -q
 | `CAMPUS_CP_DATABASE_URL` | PostgreSQL 连接串（默认）或 `sqlite:///./campus-dev.db` |
 | `CAMPUS_CP_JWT_SECRET` / `CAMPUS_CP_EMAIL_HMAC_SECRET` | 生产必须替换为随机长密钥（≥32 字节） |
 | `CAMPUS_CP_ACCESS_TOKEN_TTL_SECONDS` / `CAMPUS_CP_REFRESH_TOKEN_TTL_DAYS` | access 15 分钟 / refresh 30 天 |
-| `CAMPUS_CP_EMAIL_MODE` | `console`（仅本地/测试；生产需 SMTP，后续实现） |
+| `CAMPUS_CP_EMAIL_MODE` | `console`（仅 local/dev/test；验证码输出到 `campus.email` 日志即 uvicorn stderr，响应不回传验证码；生产需 SMTP，后续实现） |
 | `CAMPUS_CP_EMAIL_CODE_TTL_SECONDS` / `..._COOLDOWN_SECONDS` / `..._MAX_ATTEMPTS` | 验证码有效期/冷却/最大尝试 |
 | `CAMPUS_CP_SEED_DEMO_SCHOOL` | 是否允许 seed 写入 `example-univ` |
 | `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用 |

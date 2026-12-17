@@ -137,6 +137,7 @@ function authRequired<T>(): AcademicResponse<T> {
 export class MockConnector {
   private bound = false
   private maskedAccount?: string
+  private subjectRef?: string
   private lastCheckedAt?: string
   private loginPending = false
 
@@ -159,6 +160,7 @@ export class MockConnector {
   logout(): OkResult {
     this.bound = false
     this.maskedAccount = undefined
+    this.subjectRef = undefined
     this.lastCheckedAt = undefined
     return { ok: true }
   }
@@ -275,7 +277,7 @@ export class MockConnector {
 
   async bind(options: { switchAccount?: boolean } = {}): Promise<ConnectorBindResult> {
     if (this.bound && !options.switchAccount && this.maskedAccount) {
-      return { ok: true, maskedAccount: this.maskedAccount }
+      return { ok: true, maskedAccount: this.maskedAccount, subjectRef: this.subjectRef }
     }
     const timeoutMs = this.options.bindTimeoutMs ?? 85_000
     return new Promise<ConnectorBindResult>((resolve) => {
@@ -387,9 +389,10 @@ export class MockConnector {
             const masked = maskAccount(username)
             this.bound = true
             this.maskedAccount = masked
+            this.subjectRef = `subj_${randomBytes(18).toString('base64url')}`
             this.lastCheckedAt = new Date().toISOString()
             sendHtml(res, 200, renderSuccess(masked, EXAMPLE_UNIV.capabilities))
-            finish({ ok: true, maskedAccount: masked }, 150)
+            finish({ ok: true, maskedAccount: masked, subjectRef: this.subjectRef }, 150)
           })
           return
         }

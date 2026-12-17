@@ -26,21 +26,23 @@ import type {
   TimetableImportRequest,
   TimetableImportResult
 } from '../shared/ipc-types'
-import type { MockConnector } from './mock/mock-connector'
-import type { MockControlPlane } from './mock/mock-control-plane'
-import type { SchoolFixture } from './mock/fixture-data'
+import type {
+  ConnectorBackend,
+  ControlPlaneBackend,
+  MaybePromise
+} from './backend/types'
 import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/store'
 import type { TimetableService } from './timetable/service'
 
 export interface DesktopServices {
   info: () => AppInfo
-  controlPlane: MockControlPlane
-  connector: MockConnector
+  controlPlane: ControlPlaneBackend
+  connector: ConnectorBackend
   timetable: TimetableService
   settingsStore: JsonStore<SettingsState>
-  schools: () => SchoolFixture[]
   getSelectedSchoolSlug: () => string | undefined
-  setSelectedSchoolSlug: (slug: string) => void
+  setSelectedSchoolSlug: (slug: string) => MaybePromise<void>
+  getSelectedSchool: () => MaybePromise<SchoolItem | undefined>
 }
 
 export interface IpcDeps {
@@ -57,12 +59,19 @@ function errorResult<T>(kind: string): T {
   } as unknown as T
 }
 
-function selectSchool(services: DesktopServices, slug: string): SchoolFixture | undefined {
-  return services.schools().find((fixture) => fixture.school.slug === slug)
-}
-
-function toSchoolItem(fixture: SchoolFixture): SchoolItem {
-  return { ...fixture.school, capabilities: [...fixture.capabilities] }
+/** 退出校园绑定：先清本地连接器，再尽力删除控制面上的该学校绑定记录。 */
+async function logoutCampus(
+  services: DesktopServices,
+  school: SchoolItem | undefined
+): Promise<void> {
+  await services.connector.logout()
+  if (school?.id && services.controlPlane.deleteBindingsForSchool) {
+    try {
+      await services.controlPlane.deleteBindingsForSchool(school.id)
+    } catch {
+      // 本地已解绑；云端清理失败不阻塞
+    }
+  }
 }
 
 export function createIpcHandlers(
@@ -75,19 +84,20 @@ export function createIpcHandlers(
     'campus:app:info': async () => services.info(),
 
     'campus:auth:status': async (): Promise<AuthStatus> =>
-      controlPlane.status(services.getSelectedSchoolSlug()),
+      await controlPlane.status(services.getSelectedSchoolSlug()),
 
     'campus:auth:login': async (payload): Promise<LoginResult> =>
-      controlPlane.login(payload as LoginRequest),
+      await controlPlane.login(payload as LoginRequest),
 
     'campus:auth:logout': async (): Promise<OkResult> => {
-      connector.logout()
-      return controlPlane.logout()
+      const school = await services.getSelectedSchool()
+      await logoutCampus(services, school)
+      return await controlPlane.logout()
     },
 
     'campus:auth:emailCode': async (payload): Promise<EmailCodeResult> => {
       const { email, purpose } = payload as { email: string; purpose: EmailPurpose }
-      return controlPlane.requestEmailCode(email, purpose)
+      return await controlPlane.requestEmailCode(email, purpose)
     },
 
     'campus:auth:emailVerify': async (payload): Promise<EmailVerifyResult> => {
@@ -96,71 +106,87 @@ export function createIpcHandlers(
         code: string
         purpose: EmailPurpose
       }
-      return controlPlane.verifyEmail(email, code, purpose)
+      return await controlPlane.verifyEmail(email, code, purpose)
     },
 
     'campus:school:list': async (payload): Promise<SchoolListResult> => {
-      const query = ((payload as { query?: string }).query ?? '').trim().toLowerCase()
-      const fixtures = services.schools()
-      const filtered = query
-        ? fixtures.filter(({ school }) => {
-            const haystack = [school.name, school.shortName, school.slug, school.city ?? '']
-            return (
-              haystack.some((item) => item.toLowerCase().includes(query)) ||
-              (school.domains ?? []).some((domain) => domain.toLowerCase().includes(query))
-            )
-          })
-        : fixtures
-      return { items: filtered.map(toSchoolItem) }
+      const query = (payload as { query?: string }).query
+      return { items: await controlPlane.listSchools(query) }
     },
 
     'campus:school:select': async (payload): Promise<SchoolSelectResult> => {
       const { schoolSlug } = payload as { schoolSlug: string }
-      const fixture = selectSchool(services, schoolSlug)
-      if (!fixture) return errorResult<SchoolSelectResult>('NOT_FOUND')
+      const result = await controlPlane.selectSchool(schoolSlug)
+      if (!result.ok) return result
       const previous = services.getSelectedSchoolSlug()
       if (previous && previous !== schoolSlug) {
-        // 切换学校：清空上一所学校的身份缓存与绑定状态，回到未绑定
-        connector.logout()
+        // 切换学校：清空上一所学校的身份缓存与绑定状态，并尽力删除云端绑定
+        const previousSchool = await services.getSelectedSchool()
+        await logoutCampus(services, previousSchool)
       }
-      services.setSelectedSchoolSlug(schoolSlug)
-      return {
-        ok: true,
-        profileVersion: fixture.profileVersion,
-        capabilities: [...fixture.capabilities]
-      }
+      await services.setSelectedSchoolSlug(schoolSlug)
+      return result
     },
 
     'campus:connector:status': async (): Promise<ConnectorStatus> => {
-      const slug = services.getSelectedSchoolSlug()
-      const fixture = slug ? selectSchool(services, slug) : undefined
-      if (!fixture) return { bound: false, capabilities: [] }
-      return connector.getStatus([...fixture.capabilities])
+      const school = await services.getSelectedSchool()
+      if (!school) return { bound: false, capabilities: [] }
+      return await connector.getStatus([...school.capabilities])
     },
 
     'campus:connector:bind': async (payload): Promise<ConnectorBindResult> => {
-      const slug = services.getSelectedSchoolSlug()
-      const fixture = slug ? selectSchool(services, slug) : undefined
-      if (!fixture) return errorResult<ConnectorBindResult>('NOT_CONFIGURED')
+      const school = await services.getSelectedSchool()
+      if (!school) return errorResult<ConnectorBindResult>('NOT_CONFIGURED')
       const { switchAccount } = payload as { switchAccount?: boolean }
-      return connector.bind({ switchAccount: switchAccount === true })
+      const result = await connector.bind({ switchAccount: switchAccount === true })
+      if (
+        result.ok &&
+        result.maskedAccount &&
+        result.subjectRef &&
+        school.id &&
+        controlPlane.attestBinding
+      ) {
+        // 本地绑定成功：向控制面上传绑定证明（只包含随机 subjectRef 与掩码账号）
+        const attest = await controlPlane.attestBinding({
+          schoolId: school.id,
+          adapterId: `${school.slug}-jwglxt_v9`,
+          subjectRef: result.subjectRef,
+          maskedSubject: result.maskedAccount
+        })
+        if (!attest.ok) {
+          return {
+            ok: false,
+            error: attest.error ?? {
+              kind: 'UPSTREAM_DOWN',
+              message: describeError({ kind: 'UPSTREAM_DOWN' }),
+              retryable: true
+            }
+          }
+        }
+      }
+      return result
     },
 
-    'campus:connector:logout': async (): Promise<OkResult> => connector.logout(),
+    'campus:connector:logout': async (): Promise<OkResult> => {
+      const school = await services.getSelectedSchool()
+      await logoutCampus(services, school)
+      return { ok: true }
+    },
 
     'campus:academic:calendar': async (): Promise<AcademicResponse<CalendarData>> => {
-      const slug = services.getSelectedSchoolSlug()
-      if (!slug || !selectSchool(services, slug)) return errorResult('NOT_CONFIGURED')
-      return connector.calendar()
+      const school = await services.getSelectedSchool()
+      if (!school) return errorResult('NOT_CONFIGURED')
+      return await connector.calendar()
     },
 
     'campus:academic:schedule': async (payload): Promise<AcademicResponse<ScheduleData>> => {
       const slug = services.getSelectedSchoolSlug()
-      const fixture = slug ? selectSchool(services, slug) : undefined
-      if (!slug || !fixture) return errorResult('NOT_CONFIGURED')
+      const school = slug ? await services.getSelectedSchool() : undefined
+      if (!slug || !school) return errorResult('NOT_CONFIGURED')
       const query = payload as ScheduleQuery
-      if (connector.getStatus(fixture.capabilities).bound) {
-        return connector.schedule(query)
+      const status = await connector.getStatus([...school.capabilities])
+      if (status.bound) {
+        return await connector.schedule(query)
       }
       const imported = timetable.scheduleFromImport(slug, query)
       if (imported) return { ok: true, data: imported }
@@ -168,20 +194,21 @@ export function createIpcHandlers(
     },
 
     'campus:academic:grades': async (payload): Promise<AcademicResponse<GradesData>> => {
-      const slug = services.getSelectedSchoolSlug()
-      if (!slug || !selectSchool(services, slug)) return errorResult('NOT_CONFIGURED')
-      return connector.grades(payload as GradesQuery)
+      const school = await services.getSelectedSchool()
+      if (!school) return errorResult('NOT_CONFIGURED')
+      return await connector.grades(payload as GradesQuery)
     },
 
     'campus:academic:exams': async (payload): Promise<AcademicResponse<ExamsData>> => {
-      const slug = services.getSelectedSchoolSlug()
-      if (!slug || !selectSchool(services, slug)) return errorResult('NOT_CONFIGURED')
-      return connector.exams(payload as GradesQuery)
+      const school = await services.getSelectedSchool()
+      if (!school) return errorResult('NOT_CONFIGURED')
+      return await connector.exams(payload as GradesQuery)
     },
 
     'campus:timetable:import': async (payload): Promise<TimetableImportResult> => {
       const slug = services.getSelectedSchoolSlug()
-      if (!slug || !selectSchool(services, slug)) return errorResult('NOT_CONFIGURED')
+      const school = slug ? await services.getSelectedSchool() : undefined
+      if (!slug || !school) return errorResult('NOT_CONFIGURED')
       return timetable.import(slug, payload as TimetableImportRequest)
     },
 

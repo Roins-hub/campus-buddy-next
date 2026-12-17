@@ -135,7 +135,9 @@ describe('MockConnector 本机回环绑定页', () => {
     expect(body).not.toContain('20230134')
 
     const result = await promise
-    expect(result).toEqual({ ok: true, maskedAccount: '20****34' })
+    expect(result).toMatchObject({ ok: true, maskedAccount: '20****34' })
+    expect(result.subjectRef).toMatch(/^subj_/)
+    expect(result.subjectRef).not.toContain('20230134')
     expect(closed).toBe(true)
     const status = connector.getStatus(['academic.schedule', 'academic.grades'])
     expect(status.bound).toBe(true)

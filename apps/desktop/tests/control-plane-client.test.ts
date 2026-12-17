@@ -1,0 +1,404 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createPublicKey, randomUUID, verify, type KeyObject } from 'node:crypto'
+
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { ControlPlaneClient, plainCodec } from '../src/main/control-plane/client'
+
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+
+interface FakeBinding {
+  id: string
+  schoolId: string
+  adapterId: string
+  subjectRef: string
+  maskedSubject: string
+  status: string
+}
+
+interface FakeDevice {
+  id: string
+  userId: string
+  publicKey: Buffer
+}
+
+interface FakeUser {
+  id: string
+  emailMasked?: string
+}
+
+class FakeControlPlane {
+  devices = new Map<string, FakeDevice>()
+  users = new Map<string, FakeUser>()
+  challenges = new Map<string, string>()
+  accessTokens = new Map<string, { userId: string; deviceId: string }>()
+  bindings: FakeBinding[] = []
+  registerCalls = 0
+  lastEmailCode = '654321'
+  private server: Server
+  private port = 0
+
+  constructor() {
+    this.server = createServer((req, res) => void this.handle(req, res))
+  }
+
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', () => resolve()))
+    this.port = (this.server.address() as AddressInfo).port
+    return `http://127.0.0.1:${this.port}`
+  }
+
+  async stop(): Promise<void> {
+    await new Promise<void>((resolve) => this.server.close(() => resolve()))
+  }
+
+  private send(res: ServerResponse, status: number, body?: unknown): void {
+    if (body === undefined) {
+      res.writeHead(status)
+      res.end()
+      return
+    }
+    const payload = Buffer.from(JSON.stringify(body), 'utf8')
+    res.writeHead(status, {
+      'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+      'Content-Length': String(payload.length)
+    })
+    res.end(payload)
+  }
+
+  private problem(res: ServerResponse, status: number, kind: string, message: string): void {
+    this.send(res, status, { code: kind, kind, message, retryable: status >= 500 })
+  }
+
+  private async readJson(req: IncomingMessage): Promise<Record<string, any>> {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(Buffer.from(chunk))
+    const text = Buffer.concat(chunks).toString('utf8')
+    return text ? (JSON.parse(text) as Record<string, any>) : {}
+  }
+
+  private devicePublicKey(deviceId: string): KeyObject | undefined {
+    const device = this.devices.get(deviceId)
+    if (!device) return undefined
+    return createPublicKey({
+      key: Buffer.concat([ED25519_SPKI_PREFIX, device.publicKey]),
+      format: 'der',
+      type: 'spki'
+    })
+  }
+
+  private verifySignature(deviceId: string, message: string, signatureB64: string): boolean {
+    const key = this.devicePublicKey(deviceId)
+    if (!key) return false
+    try {
+      return verify(null, Buffer.from(message, 'utf8'), key, Buffer.from(signatureB64, 'base64'))
+    } catch {
+      return false
+    }
+  }
+
+  private auth(req: IncomingMessage): { userId: string; deviceId: string } | null {
+    const header = req.headers.authorization ?? ''
+    const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+    return this.accessTokens.get(token) ?? null
+  }
+
+  private issueTokens(deviceId: string, userId: string) {
+    const accessToken = `access-${randomUUID()}`
+    this.accessTokens.set(accessToken, { deviceId, userId })
+    return { accessToken, refreshToken: 'r'.repeat(32), expiresIn: 900, tokenType: 'Bearer' }
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', `http://127.0.0.1:${this.port}`)
+    const method = req.method ?? 'GET'
+    const path = url.pathname
+    const body = method === 'POST' || method === 'PUT' ? await this.readJson(req) : {}
+
+    if (method === 'POST' && path === '/v1/auth/device/register') {
+      this.registerCalls += 1
+      const publicKey = Buffer.from(String(body.publicKey ?? ''), 'base64')
+      if (publicKey.length !== 32) return this.problem(res, 400, 'BAD_REQUEST', 'bad key')
+      const userId = randomUUID()
+      const deviceId = randomUUID()
+      this.users.set(userId, { id: userId })
+      this.devices.set(deviceId, { id: deviceId, userId, publicKey })
+      return this.send(res, 201, {
+        deviceId,
+        registrationToken: 'reg-token-1234567890',
+        expiresAt: new Date(Date.now() + 900_000).toISOString()
+      })
+    }
+    if (method === 'POST' && path === '/v1/auth/device/challenge') {
+      const deviceId = String(body.deviceId ?? '')
+      if (!this.devices.has(deviceId)) return this.problem(res, 404, 'NOT_FOUND', 'device missing')
+      const challenge = `challenge-${randomUUID()}`
+      this.challenges.set(deviceId, challenge)
+      return this.send(res, 200, {
+        challenge,
+        expiresAt: new Date(Date.now() + 300_000).toISOString()
+      })
+    }
+    if (method === 'POST' && path === '/v1/auth/device/token') {
+      const deviceId = String(body.deviceId ?? '')
+      const device = this.devices.get(deviceId)
+      if (!device) return this.problem(res, 401, 'UNAUTHORIZED', 'device missing')
+      if (this.challenges.get(deviceId) !== body.challenge) {
+        return this.problem(res, 401, 'UNAUTHORIZED', 'bad challenge')
+      }
+      if (!this.verifySignature(deviceId, String(body.challenge), String(body.signature))) {
+        return this.problem(res, 401, 'UNAUTHORIZED', 'bad signature')
+      }
+      this.challenges.delete(deviceId)
+      return this.send(res, 200, this.issueTokens(deviceId, device.userId))
+    }
+    if (method === 'GET' && path === '/v1/auth/me') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const user = this.users.get(auth.userId)
+      return this.send(res, 200, {
+        userId: auth.userId,
+        emailMasked: user?.emailMasked,
+        createdAt: '2026-12-17T00:00:00+00:00'
+      })
+    }
+    if (method === 'POST' && path === '/v1/auth/logout') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      for (const [token, session] of this.accessTokens.entries()) {
+        if (session.deviceId === auth.deviceId) this.accessTokens.delete(token)
+      }
+      return this.send(res, 204)
+    }
+    if (method === 'POST' && path === '/v1/auth/email/code') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 202, { expiresIn: 600 })
+    }
+    if (method === 'POST' && path === '/v1/auth/email/verify') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (body.code !== this.lastEmailCode) {
+        return this.problem(res, 400, 'BAD_REQUEST', '验证码不正确')
+      }
+      const user = this.users.get(auth.userId)
+      if (!user) return this.problem(res, 401, 'UNAUTHORIZED', 'user missing')
+      const email = String(body.email ?? '')
+      const masked = `${email[0] ?? '*'}***@${email.split('@')[1] ?? ''}`
+      user.emailMasked = masked
+      const tokens = body.purpose === 'login' ? this.issueTokens(auth.deviceId, user.id) : undefined
+      return this.send(res, 200, { userId: user.id, emailMasked: masked, tokens })
+    }
+    if (method === 'GET' && path === '/v1/schools') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      const school = {
+        id: '11111111-1111-4111-8111-111111111111',
+        slug: 'example-univ',
+        name: '示例大学',
+        shortName: '示例大',
+        city: '示例市',
+        domains: ['example.edu.cn'],
+        status: 'pilot',
+        campuses: [{ id: 'main', name: '主校区', code: '01' }],
+        policy: { allowCloudOrchestration: false }
+      }
+      const match =
+        !q ||
+        [school.name, school.shortName, school.city, school.slug].some((item) =>
+          item.toLowerCase().includes(q)
+        ) ||
+        school.domains.some((domain) => domain.includes(q))
+      return this.send(res, 200, { items: match ? [school] : [], page: { hasMore: false } })
+    }
+    if (method === 'GET' && path === '/v1/schools/example-univ') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 200, {
+        id: '11111111-1111-4111-8111-111111111111',
+        slug: 'example-univ',
+        name: '示例大学',
+        shortName: '示例大',
+        city: '示例市',
+        domains: ['example.edu.cn'],
+        status: 'pilot',
+        campuses: [{ id: 'main', name: '主校区', code: '01' }],
+        policy: {}
+      })
+    }
+    if (method === 'GET' && path === '/v1/schools/example-univ/profile') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 200, {
+        schoolId: '11111111-1111-4111-8111-111111111111',
+        profileVersion: '2026.12.1',
+        minClient: '1.0.0',
+        capabilities: ['auth.cas', 'academic.calendar', 'academic.schedule'],
+        signatureRequired: false
+      })
+    }
+    if (method === 'GET' && path.startsWith('/v1/schools/') && path !== '/v1/schools/example-univ/profile') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.problem(res, 404, 'NOT_FOUND', '学校不存在')
+    }
+    if (method === 'POST' && path === '/v1/bindings/attest') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!req.headers['idempotency-key']) {
+        return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
+      }
+      const canonical = [
+        'campus-buddy-binding-v1',
+        String(body.schoolId ?? ''),
+        String(body.adapterId ?? ''),
+        String(body.subjectRef ?? ''),
+        String(body.maskedSubject ?? ''),
+        String(body.verifiedAt ?? '')
+      ].join('\n')
+      if (!this.verifySignature(auth.deviceId, canonical, String(body.deviceSignature ?? ''))) {
+        return this.problem(res, 400, 'BAD_REQUEST', 'bad attest signature')
+      }
+      const binding: FakeBinding = {
+        id: randomUUID(),
+        schoolId: String(body.schoolId),
+        adapterId: String(body.adapterId),
+        subjectRef: String(body.subjectRef),
+        maskedSubject: String(body.maskedSubject),
+        status: 'active'
+      }
+      this.bindings.push(binding)
+      return this.send(res, 201, {
+        id: binding.id,
+        schoolId: binding.schoolId,
+        adapterId: binding.adapterId,
+        subjectRef: binding.subjectRef,
+        maskedSubject: binding.maskedSubject,
+        verifiedAt: body.verifiedAt,
+        status: 'active'
+      })
+    }
+    if (method === 'GET' && path === '/v1/bindings') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 200, {
+        items: this.bindings.map((binding) => ({
+          id: binding.id,
+          schoolId: binding.schoolId,
+          adapterId: binding.adapterId,
+          subjectRef: binding.subjectRef,
+          maskedSubject: binding.maskedSubject,
+          verifiedAt: '2026-12-17T10:00:00+00:00',
+          status: binding.status
+        }))
+      })
+    }
+    const deleteMatch = /^\/v1\/bindings\/([0-9a-f-]+)$/.exec(path)
+    if (method === 'DELETE' && deleteMatch) {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const binding = this.bindings.find((item) => item.id === deleteMatch[1])
+      if (!binding) return this.problem(res, 404, 'NOT_FOUND', 'missing')
+      binding.status = 'revoked'
+      return this.send(res, 204)
+    }
+    this.problem(res, 404, 'NOT_FOUND', 'unknown route')
+  }
+}
+
+const tempDirs: string[] = []
+const servers: FakeControlPlane[] = []
+
+afterEach(async () => {
+  while (servers.length > 0) await servers.pop()?.stop()
+  while (tempDirs.length > 0) rmSync(tempDirs.pop() as string, { recursive: true, force: true })
+})
+
+function makeTempStateFile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'campus-buddy-cp-client-'))
+  tempDirs.push(dir)
+  return join(dir, 'session.json')
+}
+
+describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
+  it('设备注册/挑战/签名换令牌、会话持久化复用、邮箱绑定/登录、学校与绑定证明', async () => {
+    const server = new FakeControlPlane()
+    servers.push(server)
+    const baseUrl = await server.start()
+    const stateFile = makeTempStateFile()
+    const client = new ControlPlaneClient({
+      baseUrl,
+      stateFilePath: stateFile,
+      appVersion: '0.1.0',
+      codec: plainCodec
+    })
+
+    const status = await client.status()
+    expect(status.signedIn).toBe(true)
+    expect(status.userId).toBeTruthy()
+    expect(server.registerCalls).toBe(1)
+
+    // 新实例复用持久化的设备密钥，不会重复注册设备
+    const secondClient = new ControlPlaneClient({
+      baseUrl,
+      stateFilePath: stateFile,
+      appVersion: '0.1.0',
+      codec: plainCodec
+    })
+    expect((await secondClient.status()).userId).toBe(status.userId)
+    expect(server.registerCalls).toBe(1)
+    const stored = JSON.parse(readFileSync(stateFile, 'utf8')) as { privateKeyEnc: string }
+    expect(stored.privateKeyEnc.startsWith('plain:')).toBe(true)
+
+    const codeResult = await client.requestEmailCode('alice@example.com', 'bind_email')
+    expect(codeResult).toEqual({ ok: true, expiresIn: 600 })
+    const wrong = await client.verifyEmail('alice@example.com', '000000', 'bind_email')
+    expect(wrong.ok).toBe(false)
+    expect(wrong.error?.kind).toBe('BAD_REQUEST')
+    const bound = await client.verifyEmail('alice@example.com', '654321', 'bind_email')
+    expect(bound).toMatchObject({ ok: true, emailMasked: 'a***@example.com' })
+    expect((await client.status()).emailMasked).toBe('a***@example.com')
+
+    const schools = await client.listSchools('示例')
+    expect(schools).toHaveLength(1)
+    expect(schools[0]).toMatchObject({ slug: 'example-univ', city: '示例市' })
+    expect(schools[0].capabilities).toContain('academic.schedule')
+    expect(schools[0].id).toBe('11111111-1111-4111-8111-111111111111')
+    expect((await client.listSchools('example.edu.cn'))).toHaveLength(1)
+    expect((await client.listSchools('不存在'))).toHaveLength(0)
+
+    const selected = await client.selectSchool('example-univ')
+    expect(selected).toMatchObject({ ok: true, profileVersion: '2026.12.1' })
+    expect((await client.selectSchool('missing-univ')).ok).toBe(false)
+
+    const attested = await client.attestBinding({
+      schoolId: '11111111-1111-4111-8111-111111111111',
+      adapterId: 'example-univ-jwglxt_v9',
+      subjectRef: 'subj_0123456789abcdef',
+      maskedSubject: '20****34'
+    })
+    expect(attested).toEqual({ ok: true })
+    expect(server.bindings).toHaveLength(1)
+    expect(server.bindings[0]).toMatchObject({
+      subjectRef: 'subj_0123456789abcdef',
+      maskedSubject: '20****34',
+      status: 'active'
+    })
+
+    await client.deleteBindingsForSchool('11111111-1111-4111-8111-111111111111')
+    expect(server.bindings[0].status).toBe('revoked')
+
+    expect(await client.logout()).toEqual({ ok: true })
+    expect((await client.status()).signedIn).toBe(false)
+    const login = await client.login({
+      provider: 'email',
+      payload: { email: 'alice@example.com', code: '654321' }
+    })
+    expect(login.ok).toBe(true)
+    expect((await client.status()).signedIn).toBe(true)
+
+    await server.stop()
+    servers.pop()
+    const offline = await client.requestEmailCode('alice@example.com', 'bind_email')
+    expect(offline.ok).toBe(false)
+    expect(offline.error?.kind).toBe('UPSTREAM_DOWN')
+  })
+})
