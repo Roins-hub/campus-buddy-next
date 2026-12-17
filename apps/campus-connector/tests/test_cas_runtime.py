@@ -72,6 +72,25 @@ def test_cas_mfa_required(runtime_factory) -> None:
         session.stop()
 
 
+def test_bind_result_includes_subject_ref_and_emits_bind_url(runtime_factory, capsys) -> None:
+    bundle = runtime_factory()
+    capsys.readouterr()
+    session = bundle.runtime.begin_binding()
+    try:
+        captured = capsys.readouterr()
+        assert "BIND_URL=" in captured.err
+        url_lines = [line for line in captured.err.splitlines() if line.startswith("BIND_URL=")]
+        assert url_lines[-1] == f"BIND_URL={session.url}"
+        assert session.url.startswith("http://127.0.0.1:")
+    finally:
+        session.stop()
+
+    data = bind_direct(bundle.runtime)
+    assert data["maskedAccount"] == MASKED_ACCOUNT
+    assert str(data["subjectRef"]).startswith("subj_")
+    assert TEST_USERNAME not in str(data["subjectRef"])
+
+
 def test_calendar_before_binding_and_auth_required(runtime_factory) -> None:
     bundle = runtime_factory()
     runtime = bundle.runtime

@@ -1,12 +1,17 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
+import { resolveConnectorLaunch, resolveRepoRoot } from './connector/launch'
+import { McpConnectorClient } from './connector/mcp-client'
+import { RealConnectorAdapter } from './connector/real-connector'
+import { ControlPlaneClient, plainCodec, type SessionCodec } from './control-plane/client'
 import { createIpcHandlers, registerIpcHandlers, type DesktopServices } from './ipc'
+import type { AppInfo } from '../shared/ipc-types'
+import { EXAMPLE_UNIV } from './mock/fixture-data'
 import { MockConnector } from './mock/mock-connector'
 import { MockControlPlane, type ControlPlaneState } from './mock/mock-control-plane'
-import { EXAMPLE_UNIV } from './mock/fixture-data'
 import { JsonStore, type SettingsState } from './state/store'
 import { TimetableService } from './timetable/service'
 
@@ -19,16 +24,10 @@ function isAllowedExternalUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false
-    if (!services) return false
-    const selected = services.getSelectedSchoolSlug()
-    const fixtures = services.schools()
-    const fixture = fixtures.find((item) => item.school.slug === selected) ?? fixtures[0]
-    const domains = fixture?.school.domains ?? []
     const host = parsed.hostname.toLowerCase()
-    return domains.some((domain) => {
-      const normalized = domain.toLowerCase()
-      return host === normalized || host.endsWith(`.${normalized}`)
-    })
+    // M4 fixture 阶段学校域名来自 example-univ；接入更多学校时由控制面下发并缓存域名集合
+    const domains = (EXAMPLE_UNIV.school.domains ?? []).map((domain) => domain.toLowerCase())
+    return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
   } catch {
     return false
   }
@@ -109,45 +108,108 @@ function openBindWindow(url: string): () => void {
   }
 }
 
+/** 设备私钥/会话状态编码：Electron safeStorage 可用时用系统密钥加密，否则退回带前缀的可逆编码。 */
+function buildSessionCodec(): SessionCodec {
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      return {
+        encode: (plain) => `safe:${safeStorage.encryptString(plain).toString('base64')}`,
+        decode: (encoded) => {
+          if (encoded.startsWith('safe:')) {
+            return safeStorage.decryptString(Buffer.from(encoded.slice('safe:'.length), 'base64'))
+          }
+          if (encoded.startsWith('plain:')) {
+            return Buffer.from(encoded.slice('plain:'.length), 'base64').toString('utf8')
+          }
+          throw new Error('不支持的会话编码格式')
+        }
+      }
+    }
+  } catch {
+    // safeStorage 不可用时退回 plainCodec（仅本地开发演示）
+  }
+  return plainCodec
+}
+
 function buildServices(): DesktopServices {
   const userData = app.getPath('userData')
   const settingsStore = new JsonStore<SettingsState>(join(userData, 'settings.json'), { values: {} })
-  const controlPlaneStore = new JsonStore<ControlPlaneState>(
-    join(userData, 'control-plane.json'),
-    { initialized: false, signedIn: false, userId: '' }
-  )
-  const controlPlane = new MockControlPlane(controlPlaneStore)
-  controlPlane.bootstrap()
-  const connector = new MockConnector({
-    openBindWindow,
-    todayProvider: () => isoDateOf(new Date())
-  })
   const timetable = new TimetableService(join(userData, 'timetables'), {
     anchorDate: EXAMPLE_UNIV.anchorDate,
     anchorWeek: EXAMPLE_UNIV.anchorWeek,
     term: EXAMPLE_UNIV.terms[0].name,
     todayProvider: () => isoDateOf(new Date())
   })
+  const getSelectedSchoolSlug = (): string | undefined => {
+    const value = settingsStore.read().values.selectedSchoolSlug
+    return typeof value === 'string' ? value : undefined
+  }
+  const setSelectedSchoolSlug = (slug: string): void => {
+    settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
+  }
+  const platform = process.platform as 'win32' | 'darwin' | 'linux'
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+  const info = (): AppInfo => ({
+    version: app.getVersion(),
+    platform,
+    arch,
+    locale: app.getLocale()
+  })
 
+  if (process.env.CAMPUS_DESKTOP_BACKEND === 'real') {
+    const repoRoot = resolveRepoRoot(app.getAppPath())
+    const controlPlane = new ControlPlaneClient({
+      baseUrl: process.env.CAMPUS_DESKTOP_CONTROL_PLANE_URL ?? 'http://127.0.0.1:8000',
+      stateFilePath: join(userData, 'control-plane-session.json'),
+      appVersion: app.getVersion(),
+      platform,
+      arch,
+      codec: buildSessionCodec()
+    })
+    const launch = resolveConnectorLaunch(repoRoot)
+    const mcpClient = new McpConnectorClient({ ...launch, defaultTimeoutMs: 30_000 })
+    const connector = new RealConnectorAdapter(mcpClient, openBindWindow)
+    app.on('before-quit', () => mcpClient.close())
+    void controlPlane.bootstrap().catch(() => undefined)
+    return {
+      info,
+      controlPlane,
+      connector,
+      timetable,
+      settingsStore,
+      getSelectedSchoolSlug,
+      setSelectedSchoolSlug,
+      getSelectedSchool: async () => {
+        const slug = getSelectedSchoolSlug()
+        return slug ? await controlPlane.getSchool(slug) : undefined
+      }
+    }
+  }
+
+  // mock 模式（默认）：离线演示，不访问控制面与真实学校系统
+  const controlPlaneStore = new JsonStore<ControlPlaneState>(
+    join(userData, 'control-plane.json'),
+    { initialized: false, signedIn: false, userId: '' }
+  )
+  const fixtures = [EXAMPLE_UNIV]
+  const controlPlane = new MockControlPlane(controlPlaneStore, () => fixtures)
+  controlPlane.bootstrap()
+  const connector = new MockConnector({
+    openBindWindow,
+    todayProvider: () => isoDateOf(new Date())
+  })
   return {
-    info: () => ({
-      version: app.getVersion(),
-      platform: process.platform as 'win32' | 'darwin' | 'linux',
-      arch: process.arch === 'arm64' ? 'arm64' : 'x64',
-      locale: app.getLocale()
-    }),
+    info,
     controlPlane,
     connector,
     timetable,
     settingsStore,
-    schools: () => [EXAMPLE_UNIV],
-    getSelectedSchoolSlug: () => {
-      const value = settingsStore.read().values.selectedSchoolSlug
-      return typeof value === 'string' ? value : undefined
-    },
-    setSelectedSchoolSlug: (slug: string) => {
-      const values = { ...settingsStore.read().values, selectedSchoolSlug: slug }
-      settingsStore.write({ values })
+    getSelectedSchoolSlug,
+    setSelectedSchoolSlug,
+    getSelectedSchool: async () => {
+      const slug = getSelectedSchoolSlug()
+      if (!slug) return undefined
+      return controlPlane.listSchools().find((item) => item.slug === slug)
     }
   }
 }

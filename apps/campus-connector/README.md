@@ -44,7 +44,7 @@ tests/
 | 工具 | 行为 |
 | --- | --- |
 | `auth_get_status` | 返回 `bound`、`maskedAccount`、`capabilities`、`loginPending`（未配置 profile 时 `bound=false`、能力为空） |
-| `auth_bind` | 启动本机回环绑定页并等待用户完成（默认最多 85 秒，可用 `CAMPUS_CONNECTOR_BIND_WAIT_SECONDS` 调整）；未配置 profile 返回 `NOT_CONFIGURED` |
+| `auth_bind` | 启动本机回环绑定页并等待用户完成（默认最多 85 秒，可用 `CAMPUS_CONNECTOR_BIND_WAIT_SECONDS` 调整）；成功返回 `maskedAccount`、`capabilities` 与随机 `subjectRef`；开始绑定时向 stderr 输出 `BIND_URL=http://127.0.0.1:<port>/bind?t=...`（stdout 仅承载 MCP JSON-RPC），供桌面端打开绑定页模态窗口；未配置 profile 返回 `NOT_CONFIGURED` |
 | `auth_logout` | 关闭绑定页、删除钥匙串条目、清空内存会话与 Cookie，返回 `{"ok": true}` |
 | `academic_get_calendar` | 按 profile 校历计算日期/星期/学期/教学周（无需登录）；未配置 profile 返回 `NOT_CONFIGURED` |
 | `academic_get_schedule` | 课表查询：今天/明天/本周/下周、单双周过滤、指定周次；未绑定返回 `AUTH_REQUIRED` |
@@ -93,7 +93,7 @@ uv run python -m campus_connector
 ## 当前限制（M2 范围外，后续切片）
 
 - 实时 HTTP 传输（`LiveHttpTransport`）已实现但未对任何真实学校验证；真实学校接入前需完成书面授权、profile 编写与 fixture/在线联调；目前内置 kit 仅 `jwglxt_v9`（CAS + 正方 v9 只读）。
-- `auth_bind` 工具调用会阻塞等待用户在本机页面完成；桌面端如何拿到绑定页 URL（IPC/深链）在 M3 桌面端联调时确定。
+- `auth_bind` 工具调用会阻塞等待用户在本机页面完成；桌面端已通过 stderr 的 `BIND_URL=` 事件打开本机绑定页模态窗口（M4 联调已接通）。
 - 登录会话过期后的静默续期（读取钥匙串自动重登）尚未实现；当前会话过期需重新绑定。
 - 课后/成绩等真实 jwglxt v9 页面解析目前以匿名化 fixture 的 `data-*` 结构为基线，接入真实学校时按真实 HTML 扩展解析器与 fixture。
 - 生产 SMTP/控制面绑定证明上传不在此进程职责内。

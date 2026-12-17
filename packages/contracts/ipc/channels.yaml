@@ -180,6 +180,7 @@ channels:
       properties:
         ok: { type: boolean }
         maskedAccount: { type: string, maxLength: 32 }
+        subjectRef: { type: string, maxLength: 64 }
         error:
           type: object
           properties:

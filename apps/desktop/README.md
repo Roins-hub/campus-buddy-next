@@ -1,6 +1,6 @@
 # apps/desktop
 
-校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。当前实现 **P1-A M3**：使用**本地 mock 控制面**与 **example-univ fixture 连接器**跑通账号、学校选择、校园绑定、校历/课表/成绩/考试与 ICS/CSV 手工导入课表的完整闭环；不访问任何真实学校系统。真实控制面 HTTP 与 Python 连接器 MCP 接入在 M4 联调时替换 `src/main/mock/` 下的实现。
+校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。当前实现 **P1-A M4**：在 M3 闭环基础上完成**真实三端联调** —— 桌面端 ↔ FastAPI 控制面（HTTP + Ed25519 设备密钥/JWT）↔ Python 连接器（MCP stdio，`example-univ` fixture profile）。默认仍为离线 `mock` 模式；设置 `CAMPUS_DESKTOP_BACKEND=real` 启用真实联调。控制面与连接器均使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
 
 ## 技术栈
 
@@ -19,12 +19,18 @@ src/
 │   ├── errors.ts           # 错误 kind → 中文用户文案
 │   └── format.ts           # 脱敏、日期/教学周工具
 ├── main/
-│   ├── index.ts            # Electron 装配：窗口、安全基线、外链/导航守卫、绑定页模态窗口
-│   ├── ipc.ts              # 全部 P1-A IPC 处理器 + senderFrame/zod 校验
+│   ├── index.ts            # Electron 装配：窗口、安全基线、外链/导航守卫、绑定页模态窗口、mock/real 后端选择
+│   ├── ipc.ts              # 全部 P1-A IPC 处理器 + senderFrame/zod 校验（统一后端接口，含绑定证明上传/解绑清理）
+│   ├── backend/types.ts    # ControlPlaneBackend / ConnectorBackend 接口（mock 与 real 共用）
+│   ├── control-plane/client.ts  # 真实控制面 HTTP 客户端：Ed25519 设备密钥、挑战/JWT、邮箱、学校、绑定证明、safeStorage 编码
+│   ├── connector/
+│   │   ├── mcp-client.ts   # MCP stdio 客户端（newline JSON-RPC、BIND_URL 事件、超时/崩溃映射、自动重启）
+│   │   ├── real-connector.ts # MCP 工具 → IPC 契约映射 + 绑定页窗口回调
+│   │   └── launch.ts       # 连接器子进程启动配置（venv Python 优先，退回 uv run）
 │   ├── state/store.ts      # 本地 JSON 存储（settings / mock 账号状态）
 │   ├── mock/
 │   │   ├── fixture-data.ts       # 虚构 example-univ 数据（与契约示例 profile、M2 fixture 对齐）
-│   │   ├── mock-control-plane.ts # 设备优先账号 + 邮箱验证码绑定/登录（演示码 123456）
+│   │   ├── mock-control-plane.ts # 设备优先账号 + 邮箱验证码绑定/登录 + 学校目录（演示码 123456）
 │   │   └── mock-connector.ts     # 本机回环绑定页（127.0.0.1）+ fixture 教务数据
 │   └── timetable/
 │       ├── parser.ts       # ICS/CSV 解析、周次过滤、导入课表生成课表
@@ -34,7 +40,7 @@ src/
     ├── App.tsx             # 启动加载、登录门禁、侧边导航、切校确认弹窗
     ├── ui.tsx              # 基础组件与样式
     └── pages/              # 登录、学校选择、绑定卡、今天、课表、成绩、考试、导入、我的
-tests/                      # vitest：IPC zod、IPC 处理器全链路、mock 连接器绑定页、导入解析
+tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端、真实三端集成（默认跳过）
 ```
 
 ## 已实现功能（P1-A）
@@ -64,9 +70,9 @@ tests/                      # vitest：IPC zod、IPC 处理器全链路、mock �
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod 校验、IPC 全链路、绑定页安全、导入解析（19 项）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（24 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
-npm run dev          # 启动 Vite + Electron 开发窗口
+npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 ```
 
 演示流程（`npm run dev`）：
@@ -76,9 +82,64 @@ npm run dev          # 启动 Vite + Electron 开发窗口
 3. 绑定成功后查看「今天 / 课表 / 成绩 / 考试」；也可在「导入」页粘贴或选择 CSV/ICS 课表（未绑定时作为兜底）。
 4. 「我的 → 切换学校」可验证切校确认与缓存/绑定清理；「退出登录」后用邮箱 + 演示验证码 `123456` 重新登录。
 
-## 当前限制（M3 范围外）
+## M4 真实联调模式（控制面 HTTP + Python 连接器 MCP stdio）
 
-- 控制面与连接器为**桌面端内置 mock/fixture**（仅虚构 `example-univ`），不代表真实后端联调；真实接入（HTTP 控制面 + 设备密钥/JWT + Python 连接器 MCP stdio + 绑定页 URL 传递）在 M4 完成。
-- 学校目录为静态单个示例学校；动态学校目录/管理台在学校通过控制面下发后生效。
-- 离线缓存策略（课表/校历落盘 TTL）与启动性能指标、自动更新、诊断包导出、管理台/搭子/知识库/助手（P1-B～P1-E）未包含在本切片。
-- 课表视图提供今天/明天/本周/下周与周次过滤；成绩/考试暂不支持历史学期切换（mock 数据为当前学期）。
+默认后端为 `mock`（内置 fixture，离线演示）。设置 `CAMPUS_DESKTOP_BACKEND=real` 后改为真实联调：
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `CAMPUS_DESKTOP_BACKEND=real` | 启用真实控制面 + 真实 Python 连接器；默认 `mock` |
+| `CAMPUS_DESKTOP_CONTROL_PLANE_URL` | 控制面地址，默认 `http://127.0.0.1:8000` |
+| `CAMPUS_DESKTOP_REPO_ROOT` | 仓库根目录（开发模式自动推断为 `apps/desktop/../..`） |
+| `CAMPUS_DESKTOP_CONNECTOR_DIR` | 连接器目录，默认 `<repo>/apps/campus-connector` |
+| `CAMPUS_DESKTOP_CONNECTOR_PYTHON` | 指定 Python 可执行文件；默认优先连接器目录 `.venv` 的 Python，否则 `uv run python -m campus_connector` |
+| `CAMPUS_CONNECTOR_SECRET_BACKEND` | 连接器凭据存储：`keyring`（真实运行）或 `memory`（本地/集成测试） |
+
+真实模式实现要点：
+
+- **账号**：`ControlPlaneClient` 首次启动生成 Ed25519 设备密钥（私钥经 Electron `safeStorage` 加密保存到 `control-plane-session.json`，不可用时退回 `plain:` 编码并仅用于本地开发），调用 `/auth/device/register` → `/auth/device/challenge` → 签名 → `/auth/device/token` 获取短时 JWT；401 自动用设备私钥重新换令牌并重试一次；退出登录置 `loggedOut` 标记，之后可用邮箱验证码登录。
+- **绑定**：`auth_bind` 工具执行期间，Python 连接器向 stderr 输出 `BIND_URL=http://127.0.0.1:<port>/bind?t=...` 事件行；`McpConnectorClient` 解析该行并打开本机绑定页模态窗口；绑定成功后工具返回 `maskedAccount`、`capabilities` 与随机 `subjectRef`，桌面端用设备私钥按契约 canonical 原文签名并调用 `POST /v1/bindings/attest` 上传绑定证明；解绑/切校时调用 `DELETE /v1/bindings/{id}` 尽力清理云端绑定。
+- **MCP 客户端**：`McpConnectorClient` 用 newline-delimited JSON-RPC 2.0 完成 `initialize` / `notifications/initialized` / `tools/list` / `tools/call`；进程崩溃或超时映射为 `UPSTREAM_DOWN`，下次调用自动重启连接器进程。
+- **教务查询**：校历/课表/成绩/考试经 MCP 工具返回；未绑定且无手工导入时返回 `AUTH_REQUIRED`；手工导入（ICS/CSV）仍在桌面端本地解析并按学校隔离存储。
+
+### 真实联调本地启动（Windows PowerShell 7）
+
+```powershell
+# 1) 启动控制面（SQLite + seed example-univ；email_mode=console 把验证码输出到服务端日志）
+cd services\control-plane
+$env:CAMPUS_CP_DATABASE_URL = "sqlite:///./campus-dev.db"
+$env:CAMPUS_CP_ENVIRONMENT = "local"
+uv sync
+uv run python -m app.seed
+uv run uvicorn app.main:app --port 8000
+
+# 2) 启动桌面端（另开窗口；连接器 fixture 模式走 apps\campus-connector\\.venv）
+cd apps\desktop
+npm install
+$env:CAMPUS_DESKTOP_BACKEND = "real"
+$env:CAMPUS_DESKTOP_CONTROL_PLANE_URL = "http://127.0.0.1:8000"
+$env:CAMPUS_CONNECTOR_SECRET_BACKEND = "memory"   # 本地 fixture 演示；真实运行请使用 keyring
+npm run dev
+```
+
+### 真实三端集成测试（CI `integration` job 同样运行）
+
+```powershell
+# 先按上面启动控制面（或任意端口），把 stderr 重定向到日志文件以便读取邮箱验证码
+cd apps\desktop
+$env:CAMPUS_INTEGRATION = "1"
+$env:CAMPUS_DESKTOP_CONTROL_PLANE_URL = "http://127.0.0.1:18000"
+$env:CAMPUS_INTEGRATION_EMAIL_LOG = "C:\path\to\control-plane.err.log"
+$env:CAMPUS_CONNECTOR_SECRET_BACKEND = "memory"
+npm run test:integration
+```
+
+集成测试覆盖：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
+
+## 当前限制（M4 范围外）
+
+- 真实学校尚未接入：控制面与连接器仍使用虚构 `example-univ` profile + 匿名化 HTML fixture（无真实学校授权/测试账号）；真实学校接入只需新增 profile（必要时补 kit）并获取书面授权。
+- `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
+- 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
+- 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。
+- 学校目录为控制面返回的已接入学校（当前 seed 仅 `example-univ`）；管理台、搭子、知识库、助手（P1-B～P1-E）、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。

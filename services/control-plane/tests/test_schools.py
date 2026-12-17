@@ -24,6 +24,9 @@ def test_school_search_filters(client: TestClient, device: DeviceClient) -> None
     by_name = fetch(q="示例")
     assert [item["slug"] for item in by_name["items"]] == ["example-univ"]
     assert by_name["page"]["hasMore"] is False
+    # q 同时覆盖城市与域名（产品 01-A1）
+    assert [item["slug"] for item in fetch(q="示例市")["items"]] == ["example-univ"]
+    assert [item["slug"] for item in fetch(q="example.edu.cn")["items"]] == ["example-univ"]
 
     assert fetch(city="示例市")["items"][0]["slug"] == "example-univ"
     assert fetch(domain="example.edu.cn")["items"][0]["slug"] == "example-univ"

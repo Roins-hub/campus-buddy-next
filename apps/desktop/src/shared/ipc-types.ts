@@ -62,6 +62,7 @@ export interface SchoolPolicy {
 }
 
 export interface SchoolItem {
+  id?: string
   slug: string
   name: string
   shortName: string
@@ -95,6 +96,7 @@ export interface ConnectorStatus {
 export interface ConnectorBindResult {
   ok: boolean
   maskedAccount?: string
+  subjectRef?: string
   error?: WireError
 }
 

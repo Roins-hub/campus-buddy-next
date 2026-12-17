@@ -44,6 +44,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "subjectRef": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "description": "随机不透明绑定标识，仅用于向控制面上传绑定证明；不得由学号哈希或编码推导"
           }
         }
       },

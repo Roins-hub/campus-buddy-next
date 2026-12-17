@@ -94,6 +94,7 @@
 
 ### M4 联调与试点验证
 
+- ✅ **M4 真实三端联调已完成（fixture 基线）**：桌面端新增 `CAMPUS_DESKTOP_BACKEND=real`：`ControlPlaneClient`（Ed25519 设备密钥 + 挑战/JWT、safeStorage 编码、邮箱验证码、学校目录、绑定证明 canonical 验签上传/解绑清理）+ `McpConnectorClient`（newline JSON-RPC、`BIND_URL` stderr 事件打开回环绑定页、超时/崩溃映射 `UPSTREAM_DOWN` 并自动重启）+ `RealConnectorAdapter`；连接器 `auth_bind` 输出 `subjectRef` 并在开始绑定时向 stderr 输出 `BIND_URL=`；控制面 `q` 搜索覆盖城市/域名并输出 `campus` 日志；契约补充 `subjectRef`。桌面端 24 项单测（含 fake MCP 服务器与 fake 控制面 HTTP）+ 真实三端集成测试 `npm run test:integration`（本机通过；CI 新增 `integration` job：uvicorn + SQLite seed + Python 连接器 fixture + 桌面真实客户端，验证绑定证明 201 与解绑 204）。注：真实学校授权/测试账号、真实页面 kit 扩展、桌面打包签名与 10–20 人内部试用仍待推进。
 - 先 mock → fixture 全链路回归（桌面 + 本地 agent-runtime 转发或直接 IPC 到连接器，按最小实现决定是否在本阶段引入 agent-runtime 的 `/v1/runs`；本阶段不要求对话，但连接器可被主进程直接经 MCP 客户端调用）。
 - 真实学校（有书面授权/测试账号）：技术踏勘 → profile 编写 → fixture 回放 → 白名单账号小流量。
 - 内部试用 10–20 人，统计：绑定成功率、各能力成功率（≥95%）、错误分布、缓存命中；云端抓包/DB 抽样确认无 L3；断网/未登录/学校系统异常有明确降级提示。

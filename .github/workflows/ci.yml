@@ -73,6 +73,59 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
 
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync Python environments
+        run: |
+          uv sync --project services/control-plane
+          uv sync --project apps/campus-connector
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+      - name: Real three-way integration (control-plane + connector fixture + desktop client)
+        working-directory: apps/desktop
+        env:
+          CAMPUS_CP_DATABASE_URL: sqlite:////tmp/campus-cp-integration.db
+          CAMPUS_CP_ENVIRONMENT: test
+          CAMPUS_CP_EMAIL_MODE: console
+          CAMPUS_CP_SEED_DEMO_SCHOOL: "true"
+        run: |
+          rm -f /tmp/campus-cp-integration.db /tmp/cp.out.log /tmp/cp.err.log
+          uv run --directory ../../services/control-plane python -m app.seed
+          uv run --directory ../../services/control-plane uvicorn app.main:app --host 127.0.0.1 --port 18000 > /tmp/cp.out.log 2> /tmp/cp.err.log &
+          CP_PID=$!
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:18000/healthz > /dev/null; then break; fi
+            sleep 0.5
+          done
+          set +e
+          CAMPUS_INTEGRATION=1 \
+          CAMPUS_DESKTOP_CONTROL_PLANE_URL=http://127.0.0.1:18000 \
+          CAMPUS_INTEGRATION_EMAIL_LOG=/tmp/cp.err.log \
+          CAMPUS_CONNECTOR_SECRET_BACKEND=memory \
+          npm run test:integration
+          STATUS=$?
+          kill $CP_PID 2>/dev/null || true
+          if [ $STATUS -ne 0 ]; then
+            echo '--- control-plane log ---'
+            cat /tmp/cp.err.log
+          fi
+          exit $STATUS
+
   sca-sbom:
     name: sca-sbom
     runs-on: ubuntu-latest
