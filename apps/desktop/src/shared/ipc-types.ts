@@ -207,3 +207,45 @@ export interface UpdateCheckResult {
   available: boolean
   version?: string
 }
+
+/** 助手对话事件（对齐 packages/contracts/ipc/channels.yaml 的 campus:chat:event） */
+export type ChatEventName =
+  | 'run.started'
+  | 'message.delta'
+  | 'tool.call'
+  | 'tool.result'
+  | 'run.completed'
+  | 'run.failed'
+
+export interface ChatCitation {
+  docId: string
+  docTitle: string
+  sourceUrl: string
+  page?: number
+  snippet?: string
+}
+
+export interface ChatToolError {
+  kind: string
+  message: string
+  retryable: boolean
+}
+
+export interface ChatEventPayload {
+  runId: string
+  event: ChatEventName
+  data?: Record<string, unknown>
+}
+
+export interface ChatSendRequest {
+  conversationId: string
+  text: string
+}
+
+export interface ChatSendResult {
+  runId: string
+}
+
+export interface ChatCancelResult {
+  ok: boolean
+}

@@ -49,5 +49,14 @@ class Settings(BaseSettings):
     # 是否允许 `python -m app.seed` 写入虚构示例学校（example-univ）；不影响服务启动
     seed_demo_school: bool = True
 
+    # P1-B AI 网关：provider=mock（本地/CI 确定性回放）或 openai_compatible（生产接云端模型）
+    ai_provider: str = "mock"
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_models: str = ""  # 逗号分隔的可用模型；为空时 mock 使用 ai_default_model
+    ai_default_model: str = "campus-mock-1"
+    ai_timeout_seconds: float = 30.0
+    ai_rate_limit_per_minute: int = 30
+
 
 settings = Settings()

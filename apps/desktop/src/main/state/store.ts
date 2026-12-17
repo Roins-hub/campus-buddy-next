@@ -35,4 +35,8 @@ export interface SettingsState {
   values: Record<string, unknown>
 }
 
-export const SETTINGS_WHITELIST = new Set(['selectedSchoolSlug', 'theme'])
+export const SETTINGS_WHITELIST = new Set([
+  'selectedSchoolSlug',
+  'theme',
+  'chatAiNoticeAcknowledged'
+])

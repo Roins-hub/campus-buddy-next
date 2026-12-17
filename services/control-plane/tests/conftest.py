@@ -20,6 +20,8 @@ from helpers import DeviceClient
 from sqlmodel import Session, SQLModel
 
 from app.core.db import engine
+from app.domains.ai.ratelimit import reset_limiter
+from app.domains.knowledge.sample_docs import seed_example_knowledge
 from app.main import app
 from app.seed import seed_demo_school
 
@@ -30,6 +32,8 @@ def reset_database() -> Generator[None, None, None]:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         seed_demo_school(session)
+        seed_example_knowledge(session)
+    reset_limiter()
     yield
 
 

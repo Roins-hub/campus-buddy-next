@@ -348,6 +348,18 @@ export class ControlPlaneClient implements ControlPlaneBackend {
     this.expiresAtMs = this.now() + expiresIn * 1000
   }
 
+  /** 供主进程把用户令牌传给本机 agent-runtime（仅内存，不落盘）。 */
+  async getAccessToken(): Promise<string> {
+    if (this.store.read().loggedOut) {
+      throw new ClientHttpError(reasonForStatus(401), 401)
+    }
+    await this.ensureAccessToken()
+    if (!this.accessToken) {
+      throw new ClientHttpError(reasonForStatus(401), 401)
+    }
+    return this.accessToken
+  }
+
   async logout(): Promise<OkResult> {
     try {
       if (this.accessToken) await this.raw('POST', '/auth/logout', { retryOnUnauthorized: false })

@@ -91,18 +91,21 @@ jobs:
         run: |
           uv sync --project services/control-plane
           uv sync --project apps/campus-connector
+          uv sync --project apps/agent-runtime
       - name: Install desktop dependencies
         working-directory: apps/desktop
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: npm ci
-      - name: Real three-way integration (control-plane + connector fixture + desktop client)
+      - name: Real end-to-end integration (control-plane + connector + agent-runtime + desktop client)
         working-directory: apps/desktop
         env:
           CAMPUS_CP_DATABASE_URL: sqlite:////tmp/campus-cp-integration.db
           CAMPUS_CP_ENVIRONMENT: test
           CAMPUS_CP_EMAIL_MODE: console
           CAMPUS_CP_SEED_DEMO_SCHOOL: "true"
+          CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE: "120"
+          CAMPUS_DESKTOP_AGENT_RUNTIME_URL: http://127.0.0.1:18765
         run: |
           rm -f /tmp/campus-cp-integration.db /tmp/cp.out.log /tmp/cp.err.log
           uv run --directory ../../services/control-plane python -m app.seed

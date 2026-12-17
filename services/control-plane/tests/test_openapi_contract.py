@@ -67,5 +67,8 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("DELETE", "/v1/bindings/{}"),
         ("GET", "/v1/consents"),
         ("POST", "/v1/consents"),
+        ("POST", "/v1/knowledge/search"),
+        ("GET", "/v1/ai/models"),
+        ("POST", "/v1/ai/chat"),
     }
     assert _app_v1_operations() == expected

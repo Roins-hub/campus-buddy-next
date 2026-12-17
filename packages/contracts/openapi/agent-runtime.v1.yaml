@@ -1,0 +1,264 @@
+openapi: 3.1.0
+info:
+  title: Campus Buddy Local Agent Runtime API
+  version: 0.1.0
+  description: |
+    校园搭子本地智能体运行时（仅监听 127.0.0.1，由桌面主进程调用）。
+    - `POST /v1/runs` 创建一次运行并立即返回 runId；运行事件通过 `GET /v1/runs/{run_id}/events` 以 SSE 返回。
+    - 调用方在 `Authorization: Bearer <控制面 access token>` 传入用户令牌，仅用于本次运行访问控制面
+      `/v1/ai/chat` 与 `/v1/knowledge/search`，不落盘、不写入日志。
+    - SSE 事件名与 `data` 结构见 `RunEvent`；`message.delta` 增量拼接为最终回答，`tool.call/tool.result`
+      用于工具卡片，`run.completed.citations` 用于引用列表。工具英文名不出现在面向用户的文案中。
+servers:
+  - url: http://127.0.0.1:8765
+paths:
+  /healthz:
+    get:
+      tags: [Runtime]
+      operationId: runtimeHealth
+      summary: 存活检查
+      responses:
+        "200":
+          description: 服务存活
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version]
+                properties:
+                  status: { const: ok }
+                  service: { const: agent-runtime }
+                  version: { type: string }
+  /v1/runtime:
+    get:
+      tags: [Runtime]
+      operationId: runtimeInfo
+      summary: 运行时信息
+      responses:
+        "200":
+          description: 运行时名称、版本与注册的智能体
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RuntimeInfo" }
+  /v1/runs:
+    post:
+      tags: [Runs]
+      operationId: createRun
+      summary: 创建对话运行
+      parameters:
+        - $ref: "#/components/parameters/Authorization"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunCreateRequest" }
+      responses:
+        "202":
+          description: 已接受运行
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunAccepted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /v1/runs/{run_id}/events:
+    get:
+      tags: [Runs]
+      operationId: streamRunEvents
+      summary: 订阅运行事件流（SSE）
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Authorization"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: SSE 流；每个事件带 `id`（seq）与 `event`（RunEvent.event）
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/runs/{run_id}/cancel:
+    post:
+      tags: [Runs]
+      operationId: cancelRun
+      summary: 取消运行
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Authorization"
+      responses:
+        "200":
+          description: 取消结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunCancelResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  parameters:
+    Authorization:
+      name: Authorization
+      in: header
+      required: true
+      schema: { type: string, pattern: "^Bearer .+" }
+      description: 控制面用户 access token（仅本次运行使用，不落盘）
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unauthorized:
+      description: 未认证或令牌无效
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: 运行不存在或已过期
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    UnprocessableEntity:
+      description: 参数校验失败
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: 运行并发/频率超限
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Problem:
+      type: object
+      required: [code, kind, message, retryable, traceId]
+      properties:
+        code: { type: string }
+        kind: { type: string }
+        message: { type: string }
+        retryable: { type: boolean }
+        traceId: { type: string }
+    RuntimeInfo:
+      type: object
+      additionalProperties: false
+      required: [name, version, engine, agents]
+      properties:
+        name: { type: string }
+        version: { type: string }
+        engine: { type: string }
+        agents:
+          type: array
+          items: { type: string }
+    ToolBridge:
+      type: object
+      additionalProperties: false
+      required: [url, token]
+      description: |
+        桌面端提供的本机回环工具桥（复用桌面已绑定的连接器会话）。
+        由桌面主进程在 127.0.0.1 随机端口启动，agent-runtime 通过 `POST {url}` 调用工具：
+        请求 `{"name": "<mcp工具名>", "arguments": {...}}`，`Authorization: Bearer {token}`；
+        响应为与该 MCP 工具 outputSchema 一致的 `{ok, data?, error?}` 信封。仅允许白名单只读工具。
+      properties:
+        url: { type: string, format: uri }
+        token: { type: string, minLength: 16, maxLength: 256 }
+    RunCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [runId, conversationId, text]
+      properties:
+        runId: { type: string, format: uuid }
+        conversationId: { type: string, minLength: 8, maxLength: 64 }
+        text: { type: string, minLength: 1, maxLength: 4000 }
+        schoolId: { type: string, description: 当前学校 UUID（控制面知识库检索需要） }
+        schoolSlug: { type: string }
+        capabilities:
+          type: array
+          description: 当前学校 profile 声明的能力，用于过滤工具
+          items: { type: string }
+        toolBridge:
+          $ref: "#/components/schemas/ToolBridge"
+        resetHistory:
+          type: boolean
+          default: false
+          description: 为 true 时清空该 conversationId 的历史上下文（换号/切校/手动清空时使用）
+    RunAccepted:
+      type: object
+      additionalProperties: false
+      required: [runId, conversationId, status]
+      properties:
+        runId: { type: string, format: uuid }
+        conversationId: { type: string }
+        status: { const: running }
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [docId, docTitle, sourceUrl]
+      properties:
+        docId: { type: string }
+        docTitle: { type: string }
+        page: { type: integer, minimum: 1 }
+        sourceUrl: { type: string, format: uri }
+        snippet: { type: string, maxLength: 1000 }
+    ToolError:
+      type: object
+      required: [kind, message, retryable]
+      properties:
+        kind: { type: string }
+        message: { type: string }
+        retryable: { type: boolean }
+    RunEventData:
+      type: object
+      additionalProperties: true
+      description: |
+        按事件类型约定字段：
+        - run.started: {conversationId}
+        - message.delta: {delta}
+        - tool.call: {callId, tool（内部名，仅日志/调试）, title（中文动作名，用于卡片）, argsSummary}
+        - tool.result: {callId, tool, title, ok, summary, error?}
+        - run.completed: {content, citations: Citation[], toolCalls, truncated?}
+        - run.failed: {kind, message, retryable}
+      properties:
+        conversationId: { type: string }
+        delta: { type: string }
+        callId: { type: string }
+        tool: { type: string }
+        title: { type: string }
+        argsSummary: { type: string }
+        ok: { type: boolean }
+        summary: { type: string }
+        error: { $ref: "#/components/schemas/ToolError" }
+        content: { type: string }
+        citations:
+          type: array
+          items: { $ref: "#/components/schemas/Citation" }
+        toolCalls: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+        kind: { type: string }
+        message: { type: string }
+        retryable: { type: boolean }
+    RunEvent:
+      type: object
+      additionalProperties: false
+      required: [runId, seq, event, data]
+      properties:
+        runId: { type: string, format: uuid }
+        seq: { type: integer, minimum: 1 }
+        event:
+          enum: [run.started, message.delta, tool.call, tool.result, run.completed, run.failed]
+        data: { $ref: "#/components/schemas/RunEventData" }
+    RunCancelResponse:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: { type: boolean }

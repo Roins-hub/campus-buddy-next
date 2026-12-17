@@ -3,13 +3,22 @@ import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
+import type { AppInfo, ChatEventPayload, SchoolItem } from '../shared/ipc-types'
+import { AgentRuntimeClient } from './chat/agent-client'
+import { RealChatBackend } from './chat/real-chat'
+import {
+  AgentRuntimeSupervisor,
+  resolveAgentRuntimeLaunch,
+  resolveAgentRuntimeUrl
+} from './chat/runtime-process'
+import { ToolBridgeServer } from './chat/tool-bridge'
 import { resolveConnectorLaunch, resolveRepoRoot } from './connector/launch'
 import { McpConnectorClient } from './connector/mcp-client'
 import { RealConnectorAdapter } from './connector/real-connector'
 import { ControlPlaneClient, plainCodec, type SessionCodec } from './control-plane/client'
 import { createIpcHandlers, registerIpcHandlers, type DesktopServices } from './ipc'
-import type { AppInfo } from '../shared/ipc-types'
 import { EXAMPLE_UNIV } from './mock/fixture-data'
+import { MockChatBackend } from './mock/mock-chat'
 import { MockConnector } from './mock/mock-connector'
 import { MockControlPlane, type ControlPlaneState } from './mock/mock-control-plane'
 import { JsonStore, type SettingsState } from './state/store'
@@ -158,31 +167,54 @@ function buildServices(): DesktopServices {
 
   if (process.env.CAMPUS_DESKTOP_BACKEND === 'real') {
     const repoRoot = resolveRepoRoot(app.getAppPath())
+    const controlPlaneUrl =
+      process.env.CAMPUS_DESKTOP_CONTROL_PLANE_URL ?? 'http://127.0.0.1:8000'
     const controlPlane = new ControlPlaneClient({
-      baseUrl: process.env.CAMPUS_DESKTOP_CONTROL_PLANE_URL ?? 'http://127.0.0.1:8000',
+      baseUrl: controlPlaneUrl,
       stateFilePath: join(userData, 'control-plane-session.json'),
       appVersion: app.getVersion(),
       platform,
       arch,
       codec: buildSessionCodec()
     })
+    const getSelectedSchool = async (): Promise<SchoolItem | undefined> => {
+      const slug = getSelectedSchoolSlug()
+      return slug ? await controlPlane.getSchool(slug) : undefined
+    }
     const launch = resolveConnectorLaunch(repoRoot)
     const mcpClient = new McpConnectorClient({ ...launch, defaultTimeoutMs: 30_000 })
     const connector = new RealConnectorAdapter(mcpClient, openBindWindow)
-    app.on('before-quit', () => mcpClient.close())
+    // 助手链路：主进程 → 本机 agent-runtime（按需拉起）→ 控制面模型网关；工具查询经本机回环 toolBridge 复用连接器会话
+    const toolBridge = new ToolBridgeServer({ connector })
+    const runtimeUrl = resolveAgentRuntimeUrl(process.env)
+    const supervisor = new AgentRuntimeSupervisor(
+      resolveAgentRuntimeLaunch(repoRoot, controlPlaneUrl)
+    )
+    const runtimeClient = new AgentRuntimeClient({ baseUrl: runtimeUrl })
+    const chat = new RealChatBackend({
+      controlPlane,
+      toolBridge,
+      runtimeClient,
+      supervisor,
+      getSelectedSchool
+    })
+    app.on('before-quit', () => {
+      chat.dispose()
+      mcpClient.close()
+      supervisor.stop()
+      void toolBridge.close()
+    })
     void controlPlane.bootstrap().catch(() => undefined)
     return {
       info,
       controlPlane,
       connector,
+      chat,
       timetable,
       settingsStore,
       getSelectedSchoolSlug,
       setSelectedSchoolSlug,
-      getSelectedSchool: async () => {
-        const slug = getSelectedSchoolSlug()
-        return slug ? await controlPlane.getSchool(slug) : undefined
-      }
+      getSelectedSchool
     }
   }
 
@@ -198,19 +230,22 @@ function buildServices(): DesktopServices {
     openBindWindow,
     todayProvider: () => isoDateOf(new Date())
   })
+  const getSelectedSchool = async (): Promise<SchoolItem | undefined> => {
+    const slug = getSelectedSchoolSlug()
+    if (!slug) return undefined
+    return controlPlane.listSchools().find((item) => item.slug === slug)
+  }
+  const chat = new MockChatBackend({ connector, getSelectedSchool })
   return {
     info,
     controlPlane,
     connector,
+    chat,
     timetable,
     settingsStore,
     getSelectedSchoolSlug,
     setSelectedSchoolSlug,
-    getSelectedSchool: async () => {
-      const slug = getSelectedSchoolSlug()
-      if (!slug) return undefined
-      return controlPlane.listSchools().find((item) => item.slug === slug)
-    }
+    getSelectedSchool
   }
 }
 
@@ -224,7 +259,12 @@ app.whenReady().then(() => {
       openExternal: async (url: string) => {
         await shell.openExternal(url)
       },
-      isAllowedExternalUrl
+      isAllowedExternalUrl,
+      emitChatEvent: (payload: ChatEventPayload) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('campus:chat:event', payload)
+        }
+      }
     }),
     (event) => {
       if (!mainWindow || mainWindow.isDestroyed()) return false

@@ -1,6 +1,9 @@
 # apps/desktop
 
-校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。当前实现 **P1-A M4**：在 M3 闭环基础上完成**真实三端联调** —— 桌面端 ↔ FastAPI 控制面（HTTP + Ed25519 设备密钥/JWT）↔ Python 连接器（MCP stdio，`example-univ` fixture profile）。默认仍为离线 `mock` 模式；设置 `CAMPUS_DESKTOP_BACKEND=real` 启用真实联调。控制面与连接器均使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
+校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。已实现 **P1-A（账号与校园闭环）** 与 **P1-B（助手闭环）**：登录/学校选择/校园绑定/校历课表成绩考试/ICS-CSV 导入，以及「助手」页（流式问答、工具卡片、引用列表、取消/重试、首次提问 AI 告知、换校/换号清空会话）。
+
+- 默认 `mock` 模式：离线演示，不访问控制面与真实学校系统（内置确定性的 mock 助手 + fixture 连接器）。
+- `CAMPUS_DESKTOP_BACKEND=real`：桌面主进程 → 本机 agent-runtime（按需拉起，`/v1/runs` SSE）→ 控制面模型网关；教务工具经主进程本机回环 toolBridge 复用已绑定连接器会话。全部使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
 
 ## 技术栈
 
@@ -19,28 +22,35 @@ src/
 │   ├── errors.ts           # 错误 kind → 中文用户文案
 │   └── format.ts           # 脱敏、日期/教学周工具
 ├── main/
-│   ├── index.ts            # Electron 装配：窗口、安全基线、外链/导航守卫、绑定页模态窗口、mock/real 后端选择
-│   ├── ipc.ts              # 全部 P1-A IPC 处理器 + senderFrame/zod 校验（统一后端接口，含绑定证明上传/解绑清理）
-│   ├── backend/types.ts    # ControlPlaneBackend / ConnectorBackend 接口（mock 与 real 共用）
-│   ├── control-plane/client.ts  # 真实控制面 HTTP 客户端：Ed25519 设备密钥、挑战/JWT、邮箱、学校、绑定证明、safeStorage 编码
+│   ├── index.ts            # Electron 装配：窗口、安全基线、外链/导航守卫、绑定页模态窗口、mock/real 后端选择、chat 事件转发
+│   ├── ipc.ts              # 全部 IPC 处理器 + senderFrame/zod 校验（统一后端接口，含绑定证明上传/解绑清理、chat:send/cancel、换校/换号/退出清空会话）
+│   ├── backend/types.ts    # ControlPlaneBackend / ConnectorBackend / ChatBackend 接口（mock 与 real 共用）
+│   ├── control-plane/client.ts  # 真实控制面 HTTP 客户端：Ed25519 设备密钥、挑战/JWT、邮箱、学校、绑定证明、safeStorage 编码、getAccessToken
+│   ├── chat/
+│   │   ├── tool-bridge.ts      # 本机回环工具桥（127.0.0.1 随机端口 + 每次运行一次性令牌；仅 4 个只读教务工具白名单；复用连接器会话）
+│   │   ├── agent-client.ts     # 本地 agent-runtime 客户端：POST /v1/runs、SSE events 解析、cancel、Problem 映射
+│   │   ├── runtime-process.ts  # agent-runtime 启动配置解析（venv Python 优先，退回 uv run）与按需拉起/healthz 等待/退出清理
+│   │   └── real-chat.ts        # 真实助手链路：签发/吊销 toolBridge 令牌、转发运行事件、取消/重置/失败映射
 │   ├── connector/
 │   │   ├── mcp-client.ts   # MCP stdio 客户端（newline JSON-RPC、BIND_URL 事件、超时/崩溃映射、自动重启）
 │   │   ├── real-connector.ts # MCP 工具 → IPC 契约映射 + 绑定页窗口回调
 │   │   └── launch.ts       # 连接器子进程启动配置（venv Python 优先，退回 uv run）
-│   ├── state/store.ts      # 本地 JSON 存储（settings / mock 账号状态）
+│   ├── state/store.ts      # 本地 JSON 存储（settings / mock 账号状态）；白名单含 selectedSchoolSlug/theme/chatAiNoticeAcknowledged
 │   ├── mock/
 │   │   ├── fixture-data.ts       # 虚构 example-univ 数据（与契约示例 profile、M2 fixture 对齐）
 │   │   ├── mock-control-plane.ts # 设备优先账号 + 邮箱验证码绑定/登录 + 学校目录（演示码 123456）
-│   │   └── mock-connector.ts     # 本机回环绑定页（127.0.0.1）+ fixture 教务数据
+│   │   ├── mock-connector.ts     # 本机回环绑定页（127.0.0.1）+ fixture 教务数据
+│   │   └── mock-chat.ts          # 离线 mock 助手：确定性规则 + 示例知识库 + 连接器查询，事件结构与 agent-runtime 一致
 │   └── timetable/
 │       ├── parser.ts       # ICS/CSV 解析、周次过滤、导入课表生成课表
 │       └── service.ts      # 按学校隔离的本地存储
-├── preload/index.ts        # contextBridge 暴露具名 campusBuddy API（无通用 ipcRenderer）
+├── preload/index.ts        # contextBridge 暴露具名 campusBuddy API（无通用 ipcRenderer；含 chat.send/cancel/onEvent）
 └── renderer/src/
-    ├── App.tsx             # 启动加载、登录门禁、侧边导航、切校确认弹窗
+    ├── App.tsx             # 启动加载、登录门禁、侧边导航、切校确认弹窗、会话重置 token
+    ├── chat-model.ts       # 助手消息状态与事件归约（纯函数，可单测）
     ├── ui.tsx              # 基础组件与样式
-    └── pages/              # 登录、学校选择、绑定卡、今天、课表、成绩、考试、导入、我的
-tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端、真实三端集成（默认跳过）
+    └── pages/              # 登录、学校选择、绑定卡、今天、课表、成绩、考试、导入、我的、助手（ChatPage）
+tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端、工具桥、agent-runtime 客户端、助手链路、消息归约、mock 助手、真实集成（默认跳过）
 ```
 
 ## 已实现功能（P1-A）
@@ -55,6 +65,17 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 | 成绩 / 考试 | 绑定后展示；成绩含学分加权 GPA 并标注「仅供参考，以教务处为准」；考试含时间/考场/座位；空态与错误重试 |
 | 导入（`F-ACADEMIC-05`） | ICS/CSV 本地解析（支持中文/英文表头、周一…周日、单双周），按学校隔离保存；导入后「今天/课表」以 `source=manual_import` 展示今日课程；支持清空 |
 | 我的 | 设备账号与邮箱绑定（演示码 123456）、退出登录、学校与绑定状态、隐私与只读声明、应用版本信息 |
+| 助手（P1-B） | 首次提问前一次性告知「问题与脱敏后的必要字段会发送给模型」并需确认；流式输出（`message.delta` 增量拼接）；工具卡片（中文动作名/参数摘要/结果摘要/失败原因，不展示内部工具英文名）；引用列表（文档标题 + 页码/章节 + 摘录，点击走外链白名单打开官方来源）；停止回答 / 失败重试 / 重新生成；清空会话；未绑定时提示可咨询制度但个人查询会引导绑定（不展示示例数据）；切换学校、换绑账号、退出绑定/登录时取消进行中的回答并切换新 `conversationId`（不引用上一账号上下文） |
+
+## P1-B 助手链路实现（mock / real）
+
+- **事件契约**：主进程通过 `campus:chat:event` 向渲染层推送 `{runId, event, data}`，事件枚举与 payload 对齐 `packages/contracts/ipc/channels.yaml` 与 `packages/contracts/openapi/agent-runtime.v1.yaml`；渲染层按 `runId` 归约消息（`src/renderer/src/chat-model.ts`），支持事件早于 `chat.send` 返回时到达。
+- **mock 模式**：`MockChatBackend` 不访问网络，按问题关键词调用本地 mock 连接器（课表/成绩/考试/校历）或内置示例知识库（补考/请假/成绩复核，带引用与「不代为提交」声明），未绑定返回 `AUTH_REQUIRED` 引导绑定；用于离线演示与单测。
+- **real 模式**：
+  - `chat:send` 立即生成 `runId` 返回；主进程取当前学校/能力与控制面 access token，签发一次性 toolBridge 令牌，调用本地 agent-runtime `POST /v1/runs` 并通过 SSE 订阅事件转发渲染层。
+  - agent-runtime 需要的教务工具查询由桌面主进程 `ToolBridgeServer`（仅监听 127.0.0.1 随机端口、Bearer 令牌常量时间校验、仅 4 个只读教务工具白名单、拒绝超大请求体）转给已绑定的连接器会话执行；运行结束/取消/重置即吊销令牌。
+  - 失败统一映射为 `run.failed {kind, message, retryable}`（如 `AUTH_REQUIRED`、`RATE_LIMITED_API`、`UPSTREAM_DOWN`、`NOT_CONFIGURED`、`CANCELLED`），渲染层显示原因与重试入口。
+  - 会话历史只存在本地 agent-runtime 内存（`conversationId` 维度）；渲染层在换校/换号/退出/清空时更换 `conversationId` 并取消进行中的运行。
 
 ## 安全基线
 
@@ -62,7 +83,8 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - 所有 IPC：`event.senderFrame === 主窗口 main frame` 校验 + zod 入参校验（strict，拒绝多余字段）；未注册的通道不会暴露给渲染层。
 - 外链与导航：`setWindowOpenHandler` 一律 deny，`will-navigate` 仅允许应用自身地址；外部地址仅允许 `https` 且主机属于当前学校 `domains`（如 `*.example.edu.cn`），其余交给系统浏览器前先校验。
 - 绑定窗口：独立内存会话（`partition`）、无 preload、禁止新窗口、只允许在绑定页同源内导航；页面不含外部资源，不在应用内渲染密码输入框。
-- 本地存储只保存设置（选中学校、主题）与 mock 账号状态（随机 userId、邮箱掩码）；**不保存校园密码、Cookie 或完整学号**（密码只在绑定页提交给 mock 连接器内存态；真实实现由连接器写入 OS 钥匙串）。
+- 本地存储只保存设置（选中学校、主题、AI 告知是否已确认）与 mock 账号状态（随机 userId、邮箱掩码）；**不保存校园密码、Cookie 或完整学号**（密码只在绑定页提交给 mock 连接器内存态；真实实现由连接器写入 OS 钥匙串）。
+- 助手链路：access token 只在主进程内存与本地 127.0.0.1 请求头中使用，不写入日志、不进入事件；toolBridge 令牌每次运行一次性签发并吊销；渲染层只收到脱敏事件（工具卡片仅中文标题/参数摘要/结果摘要，引用仅公开文档信息），消息历史不落盘。
 
 ## 本地开发与验证（Windows PowerShell 7）
 
@@ -70,7 +92,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（24 项；真实集成默认跳过）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端、工具桥、agent 客户端、助手链路、消息归约、mock 助手（49 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
@@ -82,7 +104,8 @@ npm run package:win  # Windows 预览包：release/campus-buddy-<version>-<arch>
 1. 首次启动自动进入「选择学校」→ 选择「示例大学」（虚构学校）。
 2. 在「我的」或「今天/课表」点击「绑定学校账号」，在本机弹窗页面输入：学号 `20230134`、任意非空密码（输入 `wrong-password` 可模拟密码错误）、验证码 `7+3`。
 3. 绑定成功后查看「今天 / 课表 / 成绩 / 考试」；也可在「导入」页粘贴或选择 CSV/ICS 课表（未绑定时作为兜底）。
-4. 「我的 → 切换学校」可验证切校确认与缓存/绑定清理；「退出登录」后用邮箱 + 演示验证码 `123456` 重新登录。
+4. 进入「助手」页（默认页签）：首次需点击「我已知晓，开始提问」；可试问「明天有什么课？」「补考怎么申请？」「本周还剩几节课？」「成绩复核的流程是什么？」；观察流式回答、工具卡片、引用来源、停止回答与清空会话；未绑定时问课表会提示绑定。
+5. 「我的 → 切换学校」可验证切校确认与缓存/绑定清理，助手会话同时清空；「退出登录」后用邮箱 + 演示验证码 `123456` 重新登录。
 
 ## M4 真实联调模式（控制面 HTTP + Python 连接器 MCP stdio）
 
@@ -95,6 +118,9 @@ npm run package:win  # Windows 预览包：release/campus-buddy-<version>-<arch>
 | `CAMPUS_DESKTOP_REPO_ROOT` | 仓库根目录（开发模式自动推断为 `apps/desktop/../..`） |
 | `CAMPUS_DESKTOP_CONNECTOR_DIR` | 连接器目录，默认 `<repo>/apps/campus-connector` |
 | `CAMPUS_DESKTOP_CONNECTOR_PYTHON` | 指定 Python 可执行文件；默认优先连接器目录 `.venv` 的 Python，否则 `uv run python -m campus_connector` |
+| `CAMPUS_DESKTOP_AGENT_RUNTIME_URL` | 本地 agent-runtime 地址，默认 `http://127.0.0.1:8765` |
+| `CAMPUS_DESKTOP_AGENT_RUNTIME_DIR` | agent-runtime 目录，默认 `<repo>/apps/agent-runtime` |
+| `CAMPUS_DESKTOP_AGENT_RUNTIME_PYTHON` | 指定运行 agent-runtime 的 Python；默认优先 `.venv` 的 Python，否则 `uv run python -m campus_buddy_agent_runtime` |
 | `CAMPUS_CONNECTOR_SECRET_BACKEND` | 连接器凭据存储：`keyring`（真实运行）或 `memory`（本地/集成测试） |
 
 真实模式实现要点：
@@ -103,6 +129,7 @@ npm run package:win  # Windows 预览包：release/campus-buddy-<version>-<arch>
 - **绑定**：`auth_bind` 工具执行期间，Python 连接器向 stderr 输出 `BIND_URL=http://127.0.0.1:<port>/bind?t=...` 事件行；`McpConnectorClient` 解析该行并打开本机绑定页模态窗口；绑定成功后工具返回 `maskedAccount`、`capabilities` 与随机 `subjectRef`，桌面端用设备私钥按契约 canonical 原文签名并调用 `POST /v1/bindings/attest` 上传绑定证明；解绑/切校时调用 `DELETE /v1/bindings/{id}` 尽力清理云端绑定。
 - **MCP 客户端**：`McpConnectorClient` 用 newline-delimited JSON-RPC 2.0 完成 `initialize` / `notifications/initialized` / `tools/list` / `tools/call`；进程崩溃或超时映射为 `UPSTREAM_DOWN`，下次调用自动重启连接器进程。
 - **教务查询**：校历/课表/成绩/考试经 MCP 工具返回；未绑定且无手工导入时返回 `AUTH_REQUIRED`；手工导入（ICS/CSV）仍在桌面端本地解析并按学校隔离存储。
+- **助手**：`RealChatBackend` 通过 `AgentRuntimeSupervisor` 按需拉起本地 agent-runtime（`apps/agent-runtime/.venv` 的 Python 或 `uv run`，`CAMPUS_AGENT_CONTROL_PLANE_URL` 指向当前控制面、`CAMPUS_AGENT_PORT` 取自 runtime URL），运行时工具查询走 `ToolBridgeServer` 回环桥复用已绑定连接器会话；控制面默认 `CAMPUS_CP_AI_PROVIDER=mock` 即可完成真实闭环，配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*` 后切换为真实云端模型（无需改桌面端）。
 
 ### 真实联调本地启动（Windows PowerShell 7）
 
@@ -124,19 +151,26 @@ $env:CAMPUS_CONNECTOR_SECRET_BACKEND = "memory"   # 本地 fixture 演示；真�
 npm run dev
 ```
 
-### 真实三端集成测试（CI `integration` job 同样运行）
+### 真实端到端集成测试（CI `integration` job 同样运行）
 
 ```powershell
-# 先按上面启动控制面（或任意端口），把 stderr 重定向到日志文件以便读取邮箱验证码
+# 先按上面启动控制面（或任意端口），把输出重定向到日志文件以便读取邮箱验证码
+# 需要先 `uv sync` 三个 Python 项目（特别是 apps/agent-runtime）；agent-runtime 由测试进程的 supervisor 按需拉起
 cd apps\desktop
 $env:CAMPUS_INTEGRATION = "1"
 $env:CAMPUS_DESKTOP_CONTROL_PLANE_URL = "http://127.0.0.1:18000"
-$env:CAMPUS_INTEGRATION_EMAIL_LOG = "C:\path\to\control-plane.err.log"
+$env:CAMPUS_DESKTOP_AGENT_RUNTIME_URL = "http://127.0.0.1:18765"
+$env:CAMPUS_INTEGRATION_EMAIL_LOG = "C:\path\to\control-plane.log"
 $env:CAMPUS_CONNECTOR_SECRET_BACKEND = "memory"
 npm run test:integration
 ```
 
-集成测试覆盖：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
+CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 对多轮集成测试偏紧）与 `CAMPUS_CP_AI_PROVIDER=mock`（默认）；`app.seed` 同时写入 `example-univ` 策略（演示环境允许云编排）与 3 份示例知识库文档。
+
+集成测试覆盖：
+
+- `tests/integration-real.test.ts`：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
+- `tests/integration-chat.test.ts`（P1-B 验收 05-A1～A9 可自动化部分）：supervisor 拉起真实 agent-runtime → 制度检索带文档名/页码/引用、无结果明说 → 未绑定问课表引导绑定且无示例数据 → 绑定后明天课表与课表页数据源一致（日期/星期/教学周/课程/教室）→ 本周剩余课时剔除已过去课程 → 办事指南含材料/入口说明与不代提交声明 → 换绑账号 + 新会话不引用上一账号内容 → 回答与工具卡片无内部工具名/标识 → 首 token 延迟 < 3s → 事件与回答不含 access token/密码/完整学号、运行结束后 toolBridge 令牌已吊销。
 
 ## 打包与签名（试点准备）
 
@@ -156,4 +190,6 @@ npm run test:integration
 - `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
 - 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
 - 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。
-- 学校目录为控制面返回的已接入学校（当前 seed 仅 `example-univ`）；管理台、搭子、知识库、助手（P1-B～P1-E）、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。
+- 学校目录为控制面返回的已接入学校（当前 seed 仅 `example-univ`）；管理台、知识库管理后台上传、搭子与审核（P1-C/P1-D）、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。
+- 助手 P1-B 边界：默认使用控制面 `mock` 模型回放（确定性规则），不代表真实模型效果；真实云端模型需在控制面配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*`（OpenAI 兼容协议）后启用。会话历史仅保存在本地 agent-runtime 内存，重启应用/运行进程即清空；暂不支持跨设备同步与多会话列表。
+- 打包产物当前只包含桌面端（mock 模式可离线演示；`real` 模式需要本机 Python 的 agent-runtime 与连接器，侧车打包属于试点发布待办）。

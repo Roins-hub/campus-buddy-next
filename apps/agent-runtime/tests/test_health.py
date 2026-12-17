@@ -18,4 +18,5 @@ def test_runtime_info() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "campus-buddy-agent-runtime"
-    assert body["engine"] == "camel-ai"
+    assert body["engine"] == "single-agent"
+    assert body["agents"] == ["campus-assistant"]

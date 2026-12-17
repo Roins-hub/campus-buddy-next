@@ -60,6 +60,33 @@ describe('IPC zod 入参校验', () => {
       value: 'dark'
     })
   })
+
+  it('校验助手对话通道参数', () => {
+    expect(
+      validateRequest('campus:chat:send', { conversationId: 'conv-12345678', text: '明天有课吗' })
+    ).toEqual({ conversationId: 'conv-12345678', text: '明天有课吗' })
+    expect(() =>
+      validateRequest('campus:chat:send', { conversationId: 'short', text: '你好' })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:chat:send', { conversationId: 'conv-12345678', text: '' })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:chat:send', {
+        conversationId: 'conv-12345678',
+        text: '你好',
+        extra: true
+      })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:chat:send', {
+        conversationId: 'conv-12345678',
+        text: '长'.repeat(4001)
+      })
+    ).toThrow()
+    expect(validateRequest('campus:chat:cancel', { runId: 'run-1' })).toEqual({ runId: 'run-1' })
+    expect(() => validateRequest('campus:chat:cancel', {})).toThrow()
+  })
 })
 
 describe('错误文案映射', () => {

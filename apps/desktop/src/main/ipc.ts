@@ -7,6 +7,9 @@ import type {
   AppInfo,
   AuthStatus,
   CalendarData,
+  ChatCancelResult,
+  ChatEventPayload,
+  ChatSendResult,
   ConnectorBindResult,
   ConnectorStatus,
   EmailCodeResult,
@@ -27,6 +30,7 @@ import type {
   TimetableImportResult
 } from '../shared/ipc-types'
 import type {
+  ChatBackend,
   ConnectorBackend,
   ControlPlaneBackend,
   MaybePromise
@@ -38,6 +42,7 @@ export interface DesktopServices {
   info: () => AppInfo
   controlPlane: ControlPlaneBackend
   connector: ConnectorBackend
+  chat: ChatBackend
   timetable: TimetableService
   settingsStore: JsonStore<SettingsState>
   getSelectedSchoolSlug: () => string | undefined
@@ -48,6 +53,8 @@ export interface DesktopServices {
 export interface IpcDeps {
   openExternal: (url: string) => Promise<void>
   isAllowedExternalUrl: (url: string) => boolean
+  /** 把助手事件推送给渲染进程（campus:chat:event） */
+  emitChatEvent: (payload: ChatEventPayload) => void
 }
 
 export type InvokeHandler = (payload: unknown) => Promise<unknown>
@@ -59,12 +66,13 @@ function errorResult<T>(kind: string): T {
   } as unknown as T
 }
 
-/** 退出校园绑定：先清本地连接器，再尽力删除控制面上的该学校绑定记录。 */
+/** 退出校园绑定：先清本地连接器，再尽力删除控制面上的该学校绑定记录；同时清空助手会话。 */
 async function logoutCampus(
   services: DesktopServices,
   school: SchoolItem | undefined
 ): Promise<void> {
   await services.connector.logout()
+  await services.chat.reset?.()
   if (school?.id && services.controlPlane.deleteBindingsForSchool) {
     try {
       await services.controlPlane.deleteBindingsForSchool(school.id)
@@ -86,8 +94,11 @@ export function createIpcHandlers(
     'campus:auth:status': async (): Promise<AuthStatus> =>
       await controlPlane.status(services.getSelectedSchoolSlug()),
 
-    'campus:auth:login': async (payload): Promise<LoginResult> =>
-      await controlPlane.login(payload as LoginRequest),
+    'campus:auth:login': async (payload): Promise<LoginResult> => {
+      const result = await controlPlane.login(payload as LoginRequest)
+      if (result.ok) await services.chat.reset?.()
+      return result
+    },
 
     'campus:auth:logout': async (): Promise<OkResult> => {
       const school = await services.getSelectedSchool()
@@ -139,6 +150,7 @@ export function createIpcHandlers(
       if (!school) return errorResult<ConnectorBindResult>('NOT_CONFIGURED')
       const { switchAccount } = payload as { switchAccount?: boolean }
       const result = await connector.bind({ switchAccount: switchAccount === true })
+      if (result.ok) await services.chat.reset?.()
       if (
         result.ok &&
         result.maskedAccount &&
@@ -216,6 +228,16 @@ export function createIpcHandlers(
       const slug = services.getSelectedSchoolSlug()
       if (!slug) return { ok: false }
       return timetable.clear(slug)
+    },
+
+    'campus:chat:send': async (payload): Promise<ChatSendResult> => {
+      const { conversationId, text } = payload as { conversationId: string; text: string }
+      return await services.chat.send({ conversationId, text }, deps.emitChatEvent)
+    },
+
+    'campus:chat:cancel': async (payload): Promise<ChatCancelResult> => {
+      const { runId } = payload as { runId: string }
+      return await services.chat.cancel(runId)
     },
 
     'campus:settings:get': async (payload): Promise<{ value?: unknown }> => {

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 
 import type { CampusBuddyBridge } from '../shared/bridge'
 import type {
@@ -6,6 +6,10 @@ import type {
   AppInfo,
   AuthStatus,
   CalendarData,
+  ChatCancelResult,
+  ChatEventPayload,
+  ChatSendRequest,
+  ChatSendResult,
   CommunityListResult,
   ConnectorBindResult,
   ConnectorStatus,
@@ -95,6 +99,20 @@ const campusBuddy: CampusBuddyBridge = {
   },
   notify: {
     list: () => invoke<NotificationListResult>('campus:notify:list')
+  },
+  chat: {
+    send: (payload: ChatSendRequest) => invoke<ChatSendResult>('campus:chat:send', payload),
+    cancel: (payload: { runId: string }) =>
+      invoke<ChatCancelResult>('campus:chat:cancel', payload),
+    onEvent: (callback: (payload: ChatEventPayload) => void) => {
+      const listener = (_event: IpcRendererEvent, payload: ChatEventPayload): void => {
+        callback(payload)
+      }
+      ipcRenderer.on('campus:chat:event', listener)
+      return () => {
+        ipcRenderer.removeListener('campus:chat:event', listener)
+      }
+    }
   }
 }
 
