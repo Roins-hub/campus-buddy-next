@@ -165,3 +165,35 @@ export interface SchoolModerationPolicy {
   updatedAt?: string
   updatedBy?: string
 }
+
+// ---------------------------------------------------------------------------
+// P1-E 发布硬化：桌面端发布记录
+// ---------------------------------------------------------------------------
+export type ReleasePlatform = 'win32' | 'darwin' | 'linux'
+export type ReleaseArch = 'x64' | 'arm64'
+export type ReleaseChannel = 'stable' | 'beta'
+export type ReleaseStatus = 'active' | 'revoked'
+
+export interface DesktopRelease {
+  id: string
+  platform: ReleasePlatform
+  arch: ReleaseArch
+  channel: ReleaseChannel
+  version: string
+  downloadUrl: string
+  sha256: string
+  signature: string
+  sizeBytes?: number
+  rolloutPercent: number
+  status: ReleaseStatus
+  releaseNotes?: string
+  publishedBy?: string
+  publishedAt: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface DesktopReleaseListResponse {
+  items: DesktopRelease[]
+  page: PageMeta
+}

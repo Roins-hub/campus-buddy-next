@@ -1,8 +1,11 @@
-# 桌面端打包配置（M4 试点准备）。
+# 桌面端打包配置（M4 试点准备 + P1-E 发布硬化，见 ADR-0012）。
 # - 默认 mock 后端可离线运行；真实模式需要本机可用的 Python 连接器（CAMPUS_DESKTOP_CONNECTOR_PYTHON 或 uv），
 #   连接器运行时（Python 侧车）的打包随试点发布流程另行处理。
 # - 代码签名通过环境变量注入（不写入仓库）：Windows 使用 CSC_LINK / CSC_KEY_PASSWORD（或 WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD）。
-#   未提供证书时 electron-builder 会跳过签名，仅用于本地/CI 预览包。
+#   未提供证书时 electron-builder 会跳过签名，仅用于本地/CI 预览包；正式发布请使用 `npm run package:win:release`
+#   （先执行 release-preflight 校验签名环境变量与产物，阻止未签名包被当作正式发布包）。
+# - macOS 公证由 electron-builder 读取 APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID（仅对应平台流水线配置）；
+#   Linux 包签名密钥与 Windows EV 证书均由发布流水线秘密管理，不落仓库。
 appId: cn.campusbuddy.desktop
 productName: Campus Buddy
 executableName: campus-buddy
@@ -34,4 +37,16 @@ nsis:
   shortcutName: 校园搭子
 portable:
   artifactName: campus-buddy-${version}-${arch}-portable.${ext}
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.education
+  artifactName: campus-buddy-${version}-${arch}.${ext}
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Education
+  artifactName: campus-buddy-${version}-${arch}.${ext}
 publish: null

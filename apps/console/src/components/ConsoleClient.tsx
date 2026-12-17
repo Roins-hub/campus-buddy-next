@@ -16,6 +16,7 @@ import { AuditPanel } from '@/components/AuditPanel'
 import { CalendarPanel } from '@/components/CalendarPanel'
 import { KnowledgePanel } from '@/components/KnowledgePanel'
 import { PolicyPanel } from '@/components/PolicyPanel'
+import { ReleasePanel } from '@/components/ReleasePanel'
 import { SchoolsPanel } from '@/components/SchoolsPanel'
 
 type Tab =
@@ -27,8 +28,16 @@ type Tab =
   | 'calendar'
   | 'knowledge'
   | 'policy'
+  | 'releases'
 
-const STANDALONE_TABS: Tab[] = ['schools', 'audit', 'calendar', 'knowledge', 'policy']
+const STANDALONE_TABS: Tab[] = [
+  'schools',
+  'audit',
+  'calendar',
+  'knowledge',
+  'policy',
+  'releases'
+]
 
 const DECISION_LABELS: Record<ModerationDecisionKind, string> = {
   approve: '通过/受理',
@@ -456,6 +465,13 @@ export function ConsoleClient(): JSX.Element {
           >
             审核策略
           </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'releases' ? 'active' : ''}`}
+            onClick={() => setTab('releases')}
+          >
+            发布管理
+          </button>
         </nav>
 
         {STANDALONE_TABS.includes(tab) ? null : (
@@ -475,6 +491,8 @@ export function ConsoleClient(): JSX.Element {
           <KnowledgePanel />
         ) : tab === 'policy' ? (
           <PolicyPanel />
+        ) : tab === 'releases' ? (
+          <ReleasePanel />
         ) : tab !== 'appeals' ? (
           <>
             <section className="panel">

@@ -115,5 +115,11 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("DELETE", "/v1/admin/schools/{}/knowledge/docs/{}"),
         ("GET", "/v1/admin/schools/{}/moderation-policy"),
         ("PUT", "/v1/admin/schools/{}/moderation-policy"),
+        # P1-E 发布硬化（发布通道与更新检查）
+        ("GET", "/v1/releases/desktop"),
+        ("GET", "/v1/admin/desktop-releases"),
+        ("POST", "/v1/admin/desktop-releases"),
+        ("PATCH", "/v1/admin/desktop-releases/{}"),
+        ("POST", "/v1/admin/desktop-releases/{}/rollback"),
     }
     assert _app_v1_operations() == expected

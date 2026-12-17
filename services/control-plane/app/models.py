@@ -24,6 +24,7 @@ from app.domains.identity.models import (
 )
 from app.domains.knowledge.models import KnowledgeChunk, KnowledgeDoc
 from app.domains.privacy.models import PrivacyDeleteRequest, PrivacyExportRequest
+from app.domains.release.models import DesktopRelease
 from app.domains.school.models import Campus, ConnectorRelease, School, SchoolProfile
 
 __all__ = [
@@ -39,6 +40,7 @@ __all__ = [
     "CommunityUserProfile",
     "ConnectorRelease",
     "ConsentRecord",
+    "DesktopRelease",
     "Device",
     "DeviceChallenge",
     "EmailCode",

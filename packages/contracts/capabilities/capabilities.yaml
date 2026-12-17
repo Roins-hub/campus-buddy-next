@@ -279,6 +279,29 @@ capabilities:
       - 删除账号立即撤销全部会话与设备并匿名化云端数据，记录 30 天后硬删时间（清理 CLI 到期执行）；桌面端立即清除本机凭据与缓存。
       - 删除后账号不可登录，原有令牌立即失效；云端 UGC 待审/驳回帖删除、已发布帖关闭并匿名化作者。
 
+  - id: CAP-RELEASE
+    name: 发布与更新
+    summary: 桌面端发布通道（stable/beta）、灰度与回滚、Ed25519 签名更新清单校验与发布预检。
+    stage: mvp
+    owners: [fullstack, desktop]
+    surfaces: [desktop, cloud, console]
+    depends_on: [CAP-IDENTITY]
+    data_classes: [L0, L1]
+    features: []
+    contracts:
+      openapi:
+        - GET /v1/releases/desktop
+        - GET /v1/admin/desktop-releases
+        - POST /v1/admin/desktop-releases
+        - PATCH /v1/admin/desktop-releases/{id}
+        - POST /v1/admin/desktop-releases/{id}/rollback
+      ipc: [campus:update:check]
+      events: [release.desktop.published, release.desktop.rolled_back]
+    acceptance:
+      - 客户端按平台/架构/渠道与当前版本查询更新；stable/beta 分渠道，灰度按设备确定性放量，回滚通过撤销发布使客户端回退到较低有效版本。
+      - 更新清单含下载地址、sha256 与 Ed25519 签名；桌面端校验签名/哈希格式/https 地址通过后才提示更新，未配置公钥时 fail closed 不可用。
+      - 管理台可发布、调整灰度/状态并回滚，写操作写审计（release.desktop.publish/update/rollback）。
+
   - id: CAP-ADMIN
     name: 管理台
     summary: 学校/profile、校历学期、知识库文档、审核策略、审核队列、举报处置、审计查询。

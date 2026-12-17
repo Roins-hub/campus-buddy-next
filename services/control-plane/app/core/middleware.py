@@ -10,6 +10,8 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
+from app.core import metrics
+
 logger = logging.getLogger("campus.access")
 
 _TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -25,6 +27,8 @@ def register_middleware(app: FastAPI) -> None:
         try:
             response = await call_next(request)
         except Exception:
+            duration = time.perf_counter() - started
+            metrics.record_request(request.method, "unhandled", 500, duration)
             logger.exception(
                 "request_failed method=%s path=%s trace_id=%s",
                 request.method,
@@ -32,7 +36,12 @@ def register_middleware(app: FastAPI) -> None:
                 trace_id,
             )
             raise
-        duration_ms = int((time.perf_counter() - started) * 1000)
+        duration = time.perf_counter() - started
+        route = getattr(request.scope.get("route"), "path", None) or "unmatched"
+        # 指标只记录路由模板（不含查询串/路径参数），并跳过 /metrics 自身避免自噪声
+        if route != "/metrics":
+            metrics.record_request(request.method, route, response.status_code, duration)
+        duration_ms = int(duration * 1000)
         response.headers["X-Trace-Id"] = trace_id
         logger.info(
             "request method=%s path=%s status=%s duration_ms=%s trace_id=%s",

@@ -81,5 +81,9 @@ class Settings(BaseSettings):
     knowledge_upload_max_bytes: int = 2_000_000
     knowledge_upload_max_chunks: int = 2_000
 
+    # P1-E 发布硬化（见 ADR-0012）
+    # Prometheus /metrics 监控令牌：配置后需 Authorization: Bearer <token>；未配置时仅 local/dev/test 可访问
+    metrics_token: str = ""
+
 
 settings = Settings()

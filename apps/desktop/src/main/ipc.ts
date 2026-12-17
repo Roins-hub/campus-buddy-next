@@ -59,6 +59,7 @@ import type {
   SchoolSelectResult,
   TimetableImportRequest,
   TimetableImportResult,
+  UpdateCheckResult,
   UserProfileResult,
   WireError
 } from '../shared/ipc-types'
@@ -78,6 +79,7 @@ import {
   scheduleWeekOverride
 } from './calendar'
 import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/store'
+import { verifyUpdateResponse } from './update'
 import type { TimetableService } from './timetable/service'
 
 export interface DesktopServices {
@@ -375,7 +377,29 @@ export function createIpcHandlers(
       return { ok: true }
     },
 
-    'campus:update:check': async () => ({ available: false }),
+    'campus:update:check': async (payload): Promise<UpdateCheckResult> => {
+      if (!controlPlane.checkDesktopUpdate) return { available: false }
+      const info = services.info()
+      const requested = (payload as { channel?: 'stable' | 'beta' }).channel
+      const envChannel = process.env.CAMPUS_DESKTOP_UPDATE_CHANNEL === 'beta' ? 'beta' : 'stable'
+      const channel = requested ?? envChannel
+      try {
+        const response = await controlPlane.checkDesktopUpdate({
+          platform: info.platform,
+          arch: info.arch,
+          channel,
+          currentVersion: info.version
+        })
+        return verifyUpdateResponse(response, process.env.CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY ?? '', {
+          platform: info.platform,
+          arch: info.arch,
+          channel,
+          currentVersion: info.version
+        })
+      } catch {
+        return { available: false }
+      }
+    },
 
     'campus:community:list': async (payload): Promise<CommunityListResult> => {
       const schoolId = await resolveScopedSchoolId(services)

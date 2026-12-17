@@ -1,0 +1,44 @@
+# P1-E 发布硬化：Prometheus 告警规则示例（按实际阈值与环境调整）
+# 指标来源：控制面 GET /metrics（生产需配置 CAMPUS_CP_METRICS_TOKEN 并带 Bearer 抓取）
+groups:
+  - name: campus-buddy-control-plane
+    rules:
+      - alert: CampusControlPlane5xxRateHigh
+        expr: |
+          sum(rate(campus_cp_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(campus_cp_http_requests_total[5m])), 1)
+          > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 控制面 5xx 比例超过 2%
+          description: 最近 5 分钟 5xx 请求占比 > 2%，请检查控制面日志与数据库连通性。
+
+      - alert: CampusControlPlaneUpstreamErrors
+        expr: increase(campus_cp_http_requests_total{status="503"}[10m]) > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 控制面 503 增多（可能数据库/依赖不可用）
+          description: 结合 /readyz 与数据库/上游状态排查。
+
+      - alert: CampusUpdateCheckFailures
+        expr: increase(campus_cp_update_checks_total{result="none"}[15m]) > 100
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: 更新检查无可用发布次数偏高
+          description: 确认是否为正常（无新版本）或发布记录被误撤销/灰度配置异常。
+
+      - alert: CampusUpdateChecksStopped
+        expr: increase(campus_cp_update_checks_total[1h]) == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 1 小时内没有收到任何更新检查请求
+          description: 检查桌面端是否正常指向控制面或发布通道是否被阻断。

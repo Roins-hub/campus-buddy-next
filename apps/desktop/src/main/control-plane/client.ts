@@ -63,6 +63,8 @@ import type {
 import type {
   BindingAttestInput,
   ControlPlaneBackend,
+  DesktopUpdateReleasePayload,
+  DesktopUpdateResponse,
   PrivacyExportPayload
 } from '../backend/types'
 import { JsonStore } from '../state/store'
@@ -1054,6 +1056,70 @@ export class ControlPlaneClient implements ControlPlaneBackend {
     this.schoolCache.clear()
     // 清除设备私钥与标识：下次登录重新注册新设备账号（原账号已注销不可再用）
     this.store.write({ loggedOut: true })
+  }
+
+  // ---- P1-E 发布硬化：桌面更新检查（stable/beta，灰度与回滚由服务端计算） ----
+  async checkDesktopUpdate(input: {
+    platform: 'win32' | 'darwin' | 'linux'
+    arch: 'x64' | 'arm64'
+    channel: 'stable' | 'beta'
+    currentVersion: string
+  }): Promise<DesktopUpdateResponse> {
+    const fallback: DesktopUpdateResponse = {
+      available: false,
+      currentVersion: input.currentVersion,
+      channel: input.channel
+    }
+    try {
+      await this.ensureAccessToken()
+      const params = new URLSearchParams({
+        platform: input.platform,
+        arch: input.arch,
+        channel: input.channel,
+        currentVersion: input.currentVersion
+      })
+      const response = await this.raw('GET', `/releases/desktop?${params.toString()}`)
+      const raw = response.json
+      const available = raw.available === true
+      const base: DesktopUpdateResponse = {
+        available,
+        currentVersion:
+          typeof raw.currentVersion === 'string' ? raw.currentVersion : input.currentVersion,
+        channel: raw.channel === 'beta' ? 'beta' : 'stable'
+      }
+      if (!available || !raw.release || typeof raw.release !== 'object') return base
+      const item = raw.release as Record<string, any>
+      const platform = item.platform
+      const arch = item.arch
+      const channel = item.channel
+      if (
+        (platform !== 'win32' && platform !== 'darwin' && platform !== 'linux') ||
+        (arch !== 'x64' && arch !== 'arm64') ||
+        (channel !== 'stable' && channel !== 'beta')
+      ) {
+        return { ...base, available: false }
+      }
+      const release: DesktopUpdateReleasePayload = {
+        releaseId: String(item.releaseId ?? ''),
+        version: String(item.version ?? ''),
+        channel,
+        platform,
+        arch,
+        downloadUrl: String(item.downloadUrl ?? ''),
+        sha256: String(item.sha256 ?? ''),
+        signature: String(item.signature ?? ''),
+        publishedAt: String(item.publishedAt ?? ''),
+        direction: item.direction === 'rollback' ? 'rollback' : 'upgrade',
+        rolloutPercent: Number(item.rolloutPercent ?? 0)
+      }
+      if (typeof item.sizeBytes === 'number') release.sizeBytes = item.sizeBytes
+      if (typeof item.releaseNotes === 'string' && item.releaseNotes) {
+        release.releaseNotes = item.releaseNotes
+      }
+      return { ...base, release }
+    } catch {
+      return fallback
+    }
   }
 
   private wireOf(error: unknown): WireError {

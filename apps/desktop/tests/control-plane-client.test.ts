@@ -61,6 +61,26 @@ class FakeControlPlane {
     updatedBy: 'admin'
   }
   registerCalls = 0
+  updateResponse: Record<string, any> = {
+    available: true,
+    currentVersion: '0.1.0',
+    channel: 'stable',
+    release: {
+      releaseId: '22222222-2222-4222-8222-222222222222',
+      version: '0.2.0',
+      channel: 'stable',
+      platform: 'win32',
+      arch: 'x64',
+      downloadUrl: 'https://downloads.example.com/campus-buddy-0.2.0-x64-setup.exe',
+      sha256: 'a'.repeat(64),
+      signature: Buffer.alloc(64, 1).toString('base64'),
+      sizeBytes: 1024,
+      releaseNotes: '修复若干问题',
+      publishedAt: '2026-12-17T10:00:00+00:00',
+      direction: 'upgrade',
+      rolloutPercent: 100
+    }
+  }
   lastEmailCode = '654321'
   private server: Server
   private port = 0
@@ -265,6 +285,21 @@ class FakeControlPlane {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
       if (!this.calendar) return this.problem(res, 404, 'NOT_FOUND', '校历未配置')
       return this.send(res, 200, this.calendar)
+    }
+    if (method === 'GET' && path === '/v1/releases/desktop') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const platform = url.searchParams.get('platform')
+      const arch = url.searchParams.get('arch')
+      const channel = url.searchParams.get('channel')
+      const currentVersion = url.searchParams.get('currentVersion')
+      if (!platform || !arch || !currentVersion) {
+        return this.problem(res, 422, 'VALIDATION_FAILED', 'missing query')
+      }
+      const response = {
+        ...this.updateResponse,
+        channel: channel === 'beta' ? 'beta' : 'stable'
+      }
+      return this.send(res, 200, response)
     }
     if (method === 'GET' && path.startsWith('/v1/schools/') && path !== '/v1/schools/example-univ/profile') {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
@@ -562,5 +597,63 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     const offline = await client.requestEmailCode('alice@example.com', 'bind_email')
     expect(offline.ok).toBe(false)
     expect(offline.error?.kind).toBe('UPSTREAM_DOWN')
+  })
+
+  it('P1-E 更新检查：解析发布清单与不可用响应', async () => {
+    const server = new FakeControlPlane()
+    servers.push(server)
+    const baseUrl = await server.start()
+    const client = new ControlPlaneClient({
+      baseUrl,
+      stateFilePath: makeTempStateFile(),
+      appVersion: '0.1.0',
+      codec: plainCodec
+    })
+    const checked = await client.checkDesktopUpdate({
+      platform: 'win32',
+      arch: 'x64',
+      channel: 'stable',
+      currentVersion: '0.1.0'
+    })
+    expect(checked.available).toBe(true)
+    expect(checked.currentVersion).toBe('0.1.0')
+    expect(checked.channel).toBe('stable')
+    expect(checked.release).toMatchObject({
+      releaseId: '22222222-2222-4222-8222-222222222222',
+      version: '0.2.0',
+      platform: 'win32',
+      arch: 'x64',
+      channel: 'stable',
+      downloadUrl: 'https://downloads.example.com/campus-buddy-0.2.0-x64-setup.exe',
+      sha256: 'a'.repeat(64),
+      sizeBytes: 1024,
+      releaseNotes: '修复若干问题',
+      direction: 'upgrade',
+      rolloutPercent: 100
+    })
+    expect(checked.release?.signature).toBe(Buffer.alloc(64, 1).toString('base64'))
+
+    // beta 渠道透传
+    const beta = await client.checkDesktopUpdate({
+      platform: 'win32',
+      arch: 'x64',
+      channel: 'beta',
+      currentVersion: '0.1.0'
+    })
+    expect(beta.channel).toBe('beta')
+
+    // 服务端返回不可用
+    server.updateResponse = {
+      available: false,
+      currentVersion: '0.2.0',
+      channel: 'stable'
+    }
+    const none = await client.checkDesktopUpdate({
+      platform: 'win32',
+      arch: 'x64',
+      channel: 'stable',
+      currentVersion: '0.2.0'
+    })
+    expect(none).toEqual({ available: false, currentVersion: '0.2.0', channel: 'stable' })
   })
 })

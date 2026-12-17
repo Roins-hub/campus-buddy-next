@@ -17,7 +17,8 @@ function allowedRoute(method: string, segments: string[]): boolean {
       path === 'appeals' ||
       path === 'schools' ||
       path === 'audit-logs' ||
-      path === 'audit-logs/export'
+      path === 'audit-logs/export' ||
+      path === 'desktop-releases'
     ) {
       return true
     }
@@ -41,6 +42,16 @@ function allowedRoute(method: string, segments: string[]): boolean {
   if (method === 'POST') {
     if (path === 'moderation/batch-decision') return true
     if (path === 'schools') return true
+    if (path === 'desktop-releases') return true
+    // P1-E 发布硬化：发布回滚
+    if (
+      segments.length === 3 &&
+      segments[0] === 'desktop-releases' &&
+      UUID_RE.test(segments[1]) &&
+      segments[2] === 'rollback'
+    ) {
+      return true
+    }
     // P1-E1：知识库文档上传
     if (
       segments.length === 4 &&
@@ -61,7 +72,14 @@ function allowedRoute(method: string, segments: string[]): boolean {
     }
   }
   if (method === 'PATCH') {
-    return segments.length === 2 && segments[0] === 'schools' && UUID_RE.test(segments[1])
+    if (segments.length === 2 && segments[0] === 'schools' && UUID_RE.test(segments[1])) {
+      return true
+    }
+    return (
+      segments.length === 2 &&
+      segments[0] === 'desktop-releases' &&
+      UUID_RE.test(segments[1])
+    )
   }
   if (method === 'PUT') {
     return (

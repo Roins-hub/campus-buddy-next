@@ -159,6 +159,37 @@ export interface ControlPlaneBackend {
   privacyDelete?(reason?: string): MaybePromise<PrivacyDeleteResult>
   /** 删除账号成功后的本机会话重置：清除设备/会话凭据，回到未登录/新设备状态 */
   resetAfterDelete?(): MaybePromise<void>
+
+  // ---- P1-E 发布硬化：桌面更新检查（真实控制面与可选 mock 共用） ----
+  checkDesktopUpdate?(input: {
+    platform: 'win32' | 'darwin' | 'linux'
+    arch: 'x64' | 'arm64'
+    channel: 'stable' | 'beta'
+    currentVersion: string
+  }): Promise<DesktopUpdateResponse>
+}
+
+export interface DesktopUpdateReleasePayload {
+  releaseId: string
+  version: string
+  channel: 'stable' | 'beta'
+  platform: 'win32' | 'darwin' | 'linux'
+  arch: 'x64' | 'arm64'
+  downloadUrl: string
+  sha256: string
+  signature: string
+  sizeBytes?: number
+  releaseNotes?: string
+  publishedAt: string
+  direction: 'upgrade' | 'rollback'
+  rolloutPercent: number
+}
+
+export interface DesktopUpdateResponse {
+  available: boolean
+  currentVersion: string
+  channel: 'stable' | 'beta'
+  release?: DesktopUpdateReleasePayload
 }
 
 export interface ConnectorBackend {

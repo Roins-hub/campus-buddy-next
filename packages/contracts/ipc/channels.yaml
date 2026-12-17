@@ -907,6 +907,12 @@ channels:
       properties:
         available: { type: boolean }
         version: { type: string }
+        channel: { enum: [stable, beta] }
+        direction: { enum: [upgrade, rollback] }
+        downloadUrl: { type: string, format: uri }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        releaseNotes: { type: string }
+        publishedAt: { type: string, format: date-time }
 
   - name: campus:academic:calendar
     direction: renderer-to-main
