@@ -51,7 +51,7 @@
 ├── services/
 │   └── control-plane/      # Python 3.12 + FastAPI + docker compose（Postgres / Valkey / MinIO）
 ├── packages/
-│   └── contracts/          # 契约真相源（29 文件：OpenAPI / 工具描述符 / schema / 校验脚本）
+│   └── contracts/          # 契约真相源：OpenAPI / 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
 ├── docs/
 │   ├── architecture/       # 总体架构
 │   ├── adr/                # 架构决策记录（6 份 + 索引）
@@ -202,6 +202,6 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 项 | 状态 |
 | --- | --- |
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
-| 契约与文档 | 完整契约包（29 文件）、6 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 177 项通过 |
+| 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、6 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 177 项通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
 | 业务实现 | 尚未开始。`campus-connector` 为 7 个契约工具的占位实现；`control-plane` 仅 `/healthz`；`agent-runtime` 仅 `/healthz` 与 `/v1/runtime`；`desktop` 为占位界面 |
