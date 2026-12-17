@@ -17,7 +17,7 @@
 
 | 功能 ID | 交付内容 | 主责 |
 | --- | --- | --- |
-| `F-IDENTITY-01` | 应用账号登录/登出、令牌轮换（邮箱/手机号方式待产品确认，见 §3） | 全栈 / 桌面 |
+| `F-IDENTITY-01` | 设备优先账号：设备匿名注册/签名换令牌/轮换/登出；邮箱可选绑定与跨设备登录（ADR-0007） | 全栈 / 桌面 |
 | `F-IDENTITY-02` | 设备密钥生成与注册（Ed25519）、设备撤销后 1 分钟内失效 | 全栈 / 桌面 |
 | `F-ONBOARD-01` | 首次启动学校选择：搜索、学校详情、能力标签、切换确认与缓存清理 | 桌面 / 全栈 |
 | `F-CAMPUS-01` | 校园统一认证绑定：连接器本机回环页（CAS/账密/验证码）、密码进 OS 钥匙串、Cookie 只留内存、云端仅记录 `subject_ref` + 掩码账号 | 桌面 / 智能体 |
@@ -26,6 +26,7 @@
 | `F-ACADEMIC-02` | 课表查询：今天 / 明天 / 本周 / 下周，单双周过滤，缓存优先 + 静默刷新 | 智能体 / 桌面 |
 | `F-ACADEMIC-03` | 成绩查询：学分加权 GPA，标注「以教务处为准」 | 智能体 / 连接器 |
 | `F-ACADEMIC-04` | 考试安排：课程 / 时间 / 考场 / 座位号；空结果不冒充成功 | 智能体 / 连接器 |
+| `F-ACADEMIC-05` | 手工导入课表（ICS/CSV）：桌面端本地解析与存储、标注数据来源（ADR-0007） | 桌面 |
 
 ### 1.2 不做什么（本阶段明确排除）
 
@@ -49,9 +50,9 @@
 
 ### M0 契约冻结与测试基座（开工前，阻塞后续编码）
 
-- 完成 §3 的全部契约变更并通过 `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py`。
-- 若涉及架构选择（如登录方式、设备密钥存储介质、绑定页传输），先写 ADR（`docs/adr/0007-*.md`）。
-- 产出：OpenAPI mock（本地 Prism 或轻量 FastAPI mock 任选其一，需写明启动命令）、`example-univ` profile fixture 基线、连接器 fixture 目录约定。
+- ✅ 已写 ADR-0007（设备优先账号 + 示例学校 fixture + 手工导入兜底），并同步能力目录、MVP 映射与 OpenAPI / IPC。
+- ✅ §3 中 #1–#6 契约已补齐并通过 `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py`（状态见 §3）。
+- 待完成：OpenAPI mock（本地 Prism 或轻量 FastAPI mock，需写明启动命令）、`example-univ` profile fixture 基线、连接器 fixture 目录约定（随 M1/M2 落地）。
 
 ### M1 控制面：账号 / 学校 / 绑定证明
 
@@ -97,16 +98,17 @@
 
 ## 3. 开工前必须补齐的契约（先改 `packages/contracts`，再改实现）
 
-| # | 缺口 | 建议变更（需评审） | 阻塞 |
+| # | 缺口 | 变更 / 结论 | 状态 |
 | --- | --- | --- | --- |
-| 1 | `F-IDENTITY-01` 手机号/邮箱登录无端点 | OpenAPI 增加登录方式端点（如 `POST /auth/email/code`、`POST /auth/email/verify`、`POST /auth/phone/code`、`POST /auth/phone/verify`，以及 `GET /auth/me`）；或产品确认仅做邮箱/仅做手机号后再落契约。短信/邮件服务商未定前，本地开发用固定测试码/控制台输出验证码 | **P1-A** |
-| 2 | `/auth/device/token` 需要 `challenge` 但无获取端点 | 增加 `POST /auth/device/challenge`（返回一次性随机挑战与过期时间），或在 OpenAPI 明确挑战由服务端按 `deviceId` 下发并补充校验语义；同时明确 `deviceSignature` 的签名原文规范（避免各端实现不一致） | **P1-A** |
-| 3 | `/bindings/attest` 的 `deviceSignature` 签名原文未定义 | 在 OpenAPI 描述或 schema 中约定 canonical payload（字段顺序、分隔、编码）与签名算法（Ed25519），连接器与控制面共用测试向量 | **P1-A** |
-| 4 | 学校搜索字段 | 产品 01-A1 要求按名称、城市、域名搜索；OpenAPI `GET /schools` 只有 `q`。补 `city`/`domain` 查询参数或在契约中明确 `q` 覆盖范围 | **P1-A** |
-| 5 | 绑定页结果与错误回传 | IPC `campus:connector:bind` 响应目前只有 `ok/maskedAccount`；补 `error?{kind,message,retryable}` 或约定统一错误信封，便于处理 `AUTH_FAILED/CAPTCHA_REQUIRED/AUTH_REQUIRED` 等 | **P1-A** |
-| 6 | `CAP-ACADEMIC` 工具描述符输出 vs 错误 | 已在 Step 1 修正 `required: ["ok"]` 与 `error` 属性；P1-A 实现时按此返回 | 已完成 |
-| 7 | 校历/课表缓存策略字段 | 若需要控制面下发学校策略 `allowOfflineCache`（OpenAPI `SchoolPolicy` 已有），桌面端按此开关决定课表/校历是否落盘（默认 TTL 24h、退出登录清除） | 可随后 |
-| 8 | 诊断包导出通道 | ARCHITECTURE §4.2 有 `campus:diagnostics:export`，`ipc/channels.yaml` 缺失；P1-A 可不做，若做需先补契约 | P1-D 前 |
+| 1 | `F-IDENTITY-01` 登录方式未定、无登录端点 | 用户确认：**设备优先 + 邮箱可选**（ADR-0007）。OpenAPI 新增 `POST /auth/device/challenge`、`POST /auth/email/code`、`POST /auth/email/verify`、`GET /auth/me`；生产接 SMTP，开发环境验证码输出到服务端日志/配置固定测试码 | ✅ M0 已补 |
+| 2 | `/auth/device/token` 的 `challenge` 无获取端点 | 新增 `POST /auth/device/challenge`（一次性随机挑战 + 过期时间）；`DeviceTokenRequest.signature` 明确为 Ed25519 对 challenge 原文的签名 | ✅ M0 已补 |
+| 3 | `/bindings/attest` 的 `deviceSignature` 签名原文未定义 | 在 `BindingAttestRequest.deviceSignature` 描述中约定 canonical 字符串（`campus-buddy-binding-v1\n{schoolId}\n{adapterId}\n{subjectRef}\n{maskedSubject}\n{verifiedAt}`）与 Ed25519；连接器/控制面共用测试向量（M1 实现） | ✅ 契约已补；测试向量 M1 补 |
+| 4 | 学校搜索字段（产品 01-A1 要名称/城市/域名） | OpenAPI `GET /schools` 增加 `city`、`domain` 查询参数；`School` / `SchoolCreate` 增加可选 `city`、`domains` | ✅ M0 已补 |
+| 5 | 绑定页结果与错误回传 | IPC `campus:connector:bind` 响应增加 `error?{kind,message,retryable}`；`campus:auth:status` 增加 `emailMasked?` | ✅ M0 已补 |
+| 6 | 手工导入课表（`F-ACADEMIC-05`）与学业查询通道 | IPC 新增 `campus:timetable:import`、`campus:timetable:clear` 与 `campus:academic:calendar/schedule/grades/exams`（响应带 `source`：`school_system`/`manual_import`/`school_profile`） | ✅ M0 已补 |
+| 7 | `CAP-ACADEMIC` 工具描述符输出 vs 错误 | 已在 Step 1 修正 `required: ["ok"]` 与 `error` 属性；P1-A 实现时按此返回 | ✅ 已完成 |
+| 8 | 校历/课表缓存策略字段 | 桌面端按 `SchoolPolicy.allowOfflineCache`（默认 false）决定课表/校历是否落盘（默认 TTL 24h、退出登录清除）；其余 L2 仅内存 | 可随后 |
+| 9 | 诊断包导出通道 | ARCHITECTURE §4.2 有 `campus:diagnostics:export`，`ipc/channels.yaml` 缺失；P1-A 可不做，若做需先补契约 | P1-D 前 |
 
 > 契约变更流程：改 `packages/contracts` → 跑 `validate_contracts.py` 与 `check_contract_refs.py` → 评审影响面（CAP-* 与端）→ 再改实现；破坏性变更升主版本。
 
@@ -170,7 +172,7 @@
 
 | # | 事项 | 需要谁 | 影响 | 当前处理 |
 | --- | --- | --- | --- | --- |
-| 1 | 登录方式：邮箱 or 手机号 or 两者；验证码服务商（SMTP/短信签名报备） | 产品 + 运维 | 阻塞 §3 #1 契约 | 先按「邮箱为主、手机号可选」设计契约，服务商未定前用开发验证码 |
+| 1 | ~~登录方式：邮箱 / 手机号 / 两者~~ → **已定：设备优先 + 邮箱可选**（ADR-0007，2026-12-17） | 用户已确认 | 生产环境需配置 SMTP；开发环境验证码输出到服务端日志/固定测试码 | M0 已落契约 |
 | 2 | 试点学校名单、测试账号、书面授权/合作备忘 | BD + 法务 | 阻塞真实联调（M4） | 先用虚构 `example-univ` + fixture 推进 M0–M3 |
 | 3 | 试点学校系统形态（认证协议、教务厂商、验证码/MFA、是否官方 API） | BD + 架构 | 决定 kit 工作量 | 技术踏勘后再排 kit 优先级（P1-A 先 CAS + 正方 v9） |
 | 4 | `subject_ref` 跨设备策略：同一学生换设备是否需要关联 | 产品 + 法务 | 影响数据模型 | 按 ADR-0003：不自动合并，每设备独立绑定 |

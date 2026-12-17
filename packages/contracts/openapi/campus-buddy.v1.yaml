@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计。
@@ -84,6 +84,90 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /auth/device/challenge:
+    post:
+      tags: [Auth]
+      operationId: createDeviceChallenge
+      summary: 获取设备签名挑战（一次性随机数）
+      description: 设备优先账号流程：注册设备后先取一次性 challenge，再用设备私钥对其原文签名调用 /auth/device/token。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceChallengeRequest" }
+      responses:
+        "200":
+          description: 挑战已签发
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceChallengeResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/email/code:
+    post:
+      tags: [Auth]
+      operationId: requestEmailCode
+      summary: 发送邮箱验证码（绑定邮箱 / 邮箱登录）
+      description: |
+        设备优先账号已持有设备令牌后调用。purpose=bind_email 为当前账号绑定邮箱；
+        purpose=login 将把当前设备登录到该邮箱对应的账号（该邮箱未注册时创建账号并绑定）。
+        本地/测试环境验证码输出到服务端日志或使用配置的固定测试码，生产环境接 SMTP；响应不回传验证码。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailCodeRequest" }
+      responses:
+        "202":
+          description: 验证码已发送（或已生成）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailCodeResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/email/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyEmailCode
+      summary: 校验邮箱验证码（绑定邮箱 / 邮箱登录）
+      description: |
+        purpose=bind_email 将邮箱绑定到当前账号；purpose=login 会把当前设备切换到该邮箱对应账号，
+        返回新的 TokenPair（当前设备原为匿名账号时，迁移后匿名账号删除）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailVerifyRequest" }
+      responses:
+        "200":
+          description: 校验结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailVerifyResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: 当前应用账号
+      responses:
+        "200":
+          description: 当前账号
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /auth/refresh:
     post:
       tags: [Auth]
@@ -118,10 +202,17 @@ paths:
       tags: [Schools]
       operationId: listSchools
       summary: 搜索学校
+      description: 按名称、简称、城市、域名关键字搜索已接入学校；各过滤条件可组合。
       parameters:
         - name: q
           in: query
           schema: { type: string, maxLength: 40 }
+        - name: city
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: domain
+          in: query
+          schema: { type: string, maxLength: 100 }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -884,6 +975,12 @@ components:
         slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
         name: { type: string, maxLength: 80 }
         shortName: { type: string, maxLength: 24 }
+        city: { type: string, maxLength: 40, description: 所在城市（用于搜索与展示） }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
+          description: 学校官方域名（用于搜索匹配，不含协议；出站白名单以 profile 为准）
         status: { enum: [draft, pilot, active, suspended] }
         campuses:
           type: array
@@ -898,6 +995,11 @@ components:
         slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
         name: { type: string, maxLength: 80 }
         shortName: { type: string, maxLength: 24 }
+        city: { type: string, maxLength: 40 }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
         campuses:
           type: array
           items: { $ref: "#/components/schemas/Campus" }
@@ -953,10 +1055,28 @@ components:
         registrationToken: { type: string, minLength: 16 }
         expiresAt: { type: string, format: date-time }
 
+    DeviceChallengeRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceId]
+      properties:
+        deviceId: { type: string, format: uuid }
+
+    DeviceChallengeResponse:
+      type: object
+      additionalProperties: false
+      required: [challenge, expiresAt]
+      properties:
+        challenge: { type: string, minLength: 16, maxLength: 256 }
+        expiresAt: { type: string, format: date-time }
+
     DeviceTokenRequest:
       type: object
       additionalProperties: false
       required: [deviceId, challenge, signature]
+      description: |
+        signature 为 Ed25519（base64）对 challenge 原文字符串（UTF-8）的签名，使用注册设备时上传的私钥对应密钥生成；
+        challenge 必须由 POST /auth/device/challenge 签发、一次性使用且在有效期内。
       properties:
         deviceId: { type: string, format: uuid }
         challenge: { type: string, minLength: 8 }
@@ -966,6 +1086,9 @@ components:
       type: object
       additionalProperties: false
       required: [deviceId, refreshToken, signature]
+      description: |
+        signature 为 Ed25519（base64）对字符串 `refresh:{deviceId}:{refreshToken}`（UTF-8）的签名；
+        刷新后旧 refreshToken 立即失效（轮换）。
       properties:
         deviceId: { type: string, format: uuid }
         refreshToken: { type: string, minLength: 16 }
@@ -981,10 +1104,59 @@ components:
         expiresIn: { type: integer, minimum: 60 }
         tokenType: { const: Bearer }
 
+    EmailCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [email, purpose]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        purpose: { enum: [bind_email, login] }
+
+    EmailCodeResponse:
+      type: object
+      additionalProperties: false
+      required: [expiresIn]
+      properties:
+        expiresIn: { type: integer, minimum: 60, maximum: 1800 }
+
+    EmailVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code, purpose]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{4,8}$" }
+        purpose: { enum: [bind_email, login] }
+
+    EmailVerifyResponse:
+      type: object
+      additionalProperties: false
+      required: [userId, emailMasked]
+      properties:
+        userId: { type: string, format: uuid }
+        emailMasked: { type: string, maxLength: 64 }
+        tokens:
+          $ref: "#/components/schemas/TokenPair"
+          description: 仅 purpose=login 时返回新的令牌对
+
+    CurrentUser:
+      type: object
+      additionalProperties: false
+      required: [userId, createdAt]
+      properties:
+        userId: { type: string, format: uuid }
+        emailMasked: { type: string, maxLength: 64 }
+        createdAt: { type: string, format: date-time }
+
     BindingAttestRequest:
       type: object
       additionalProperties: false
       required: [schoolId, adapterId, subjectRef, maskedSubject, verifiedAt, deviceSignature]
+      description: |
+        deviceSignature 为 Ed25519（base64）签名，签名原文为逐行拼接的 canonical 字符串（UTF-8）：
+        `campus-buddy-binding-v1\n{schoolId}\n{adapterId}\n{subjectRef}\n{maskedSubject}\n{verifiedAt}`。
+        其中 verifiedAt 与请求字段逐字一致（ISO-8601）；连接器、控制面与测试向量必须使用同一规范。
+        subjectRef 由连接器随机生成，不得由学号哈希/编码推导。
       properties:
         schoolId: { type: string }
         adapterId: { type: string }

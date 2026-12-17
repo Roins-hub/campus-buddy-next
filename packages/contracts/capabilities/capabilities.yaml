@@ -4,7 +4,7 @@ updated_at: "2026-12-17"
 capabilities:
   - id: CAP-IDENTITY
     name: 应用账号与设备
-    summary: 用户注册/登录、设备密钥、会话轮换与撤销。
+    summary: 设备优先账号（邮箱可选绑定/跨设备登录）、设备密钥、会话轮换与撤销。
     stage: mvp
     owners: [fullstack, desktop]
     surfaces: [desktop, cloud]
@@ -14,13 +14,18 @@ capabilities:
     contracts:
       openapi:
         - POST /v1/auth/device/register
+        - POST /v1/auth/device/challenge
         - POST /v1/auth/device/token
+        - POST /v1/auth/email/code
+        - POST /v1/auth/email/verify
+        - GET /v1/auth/me
         - POST /v1/auth/refresh
         - POST /v1/auth/logout
       ipc: [campus:auth:status, campus:auth:login, campus:auth:logout]
       events: [auth.device.registered, auth.session.revoked]
     acceptance:
-      - 新设备首启可完成注册并拿到短时 access token。
+      - 新设备首启可完成匿名设备注册、获取挑战并签名换取短时 access token（不强制邮箱/手机号）。
+      - 绑定邮箱后可通过邮箱验证码跨设备登录与找回账号；验证码不出现在响应里。
       - 刷新令牌轮换后旧令牌立即失效。
       - 设备撤销后 1 分钟内无法再调用受保护接口。
 
@@ -42,7 +47,7 @@ capabilities:
       ipc: [campus:school:list, campus:school:select]
       events: [school.profile.updated]
     acceptance:
-      - 客户端可按名称/简称搜索并选择学校。
+      - 客户端可按名称、简称、城市、域名搜索并选择学校。
       - 学校停用后客户端进入只读/提示状态。
       - profile 升级可要求最低客户端版本。
 
@@ -76,14 +81,22 @@ capabilities:
     surfaces: [desktop, local]
     depends_on: [CAP-CAMPUS-AUTH]
     data_classes: [L2]
-    features: [F-ACADEMIC-01, F-ACADEMIC-02, F-ACADEMIC-03, F-ACADEMIC-04]
+    features: [F-ACADEMIC-01, F-ACADEMIC-02, F-ACADEMIC-03, F-ACADEMIC-04, F-ACADEMIC-05]
     contracts:
       tools: [academic_get_calendar, academic_get_schedule, academic_get_grades, academic_get_exams]
+      ipc:
+        - campus:academic:calendar
+        - campus:academic:schedule
+        - campus:academic:grades
+        - campus:academic:exams
+        - campus:timetable:import
+        - campus:timetable:clear
       events: [tool.call, tool.result]
     acceptance:
       - 支持按今天/明天/本周/下周查询课表。
       - 成绩返回学分加权 GPA 且标注“以教务处为准”。
       - 任一解析失败返回 SCHEMA_CHANGED，不返回空数据冒充成功。
+      - 无学校系统对接时支持手工导入 ICS/CSV 课表并标注数据来源；无校历配置时不猜测教学周。
 
   - id: CAP-KNOWLEDGE
     name: 校内知识库检索

@@ -66,7 +66,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
-| [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 28 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
+| [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
 | [ADR 索引](docs/adr/README.md) | 6 份架构决策记录 |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
@@ -202,6 +202,6 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 项 | 状态 |
 | --- | --- |
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
-| 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、6 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 177 项通过 |
+| 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | 尚未开始。`campus-connector` 为 7 个契约工具的占位实现；`control-plane` 仅 `/healthz`；`agent-runtime` 仅 `/healthz` 与 `/v1/runtime`；`desktop` 为占位界面 |
+| 业务实现 | 尚未开始。`campus-connector` 为 7 个契约工具的占位实现；`control-plane` 仅 `/healthz`；`agent-runtime` 仅 `/healthz` 与 `/v1/runtime`；`desktop` 为占位界面。P1-A M0（通用接入契约，ADR-0007）已完成 |

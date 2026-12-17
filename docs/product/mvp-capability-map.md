@@ -15,6 +15,7 @@
 - **UGC 安全**：先审后发 + 敏感词机审 + 人工复审 + 举报处置；不做实时 IM、不做图片上传。
 - **移出 MVP**：创作工作台（CAP-CREATIVE）、实时 IM（CAP-IM）。
 - **本期不做**：跨校社交、跨校数据聚合、校园写操作（选课/评教/请假提交/缴费）。
+- **通用接入（2026-12-17 用户确认，见 ADR-0007）**：应用账号采用设备优先 + 邮箱可选绑定；校园数据先用虚构学校 profile + 匿名化 fixture 跑通，另提供 ICS/CSV 课表手工导入作为不依赖任何学校系统的兜底（`F-ACADEMIC-05`）。
 
 ## 1. 两个价值闭环
 
@@ -36,7 +37,7 @@
 
 | ID | 功能 | 能力 | 模块 | 负责 | 阶段 | 验收要点 | 依赖 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-IDENTITY-01 | 手机号/邮箱登录 | CAP-IDENTITY | 桌面端 + 控制面 | 全栈/桌面 | P1-A | 登录、登出、令牌轮换可用 | — |
+| F-IDENTITY-01 | 账号登录（设备优先，邮箱可选） | CAP-IDENTITY | 桌面端 + 控制面 | 全栈/桌面 | P1-A | 设备匿名注册/签名换令牌/轮换/登出可用；绑定邮箱后支持跨设备登录与找回（ADR-0007） | — |
 | F-IDENTITY-02 | 设备注册与撤销 | CAP-IDENTITY | 桌面端 + 控制面 | 全栈/桌面 | P1-A | 设备公钥注册；撤销后 1 分钟内失效 | F-IDENTITY-01 |
 | F-ONBOARD-01 | 学校选择与引导 | CAP-SCHOOL | 桌面端 onboarding | 桌面/全栈 | P1-A | 搜索、选择、显示能力与开通状态 | F-IDENTITY-01 |
 | F-CAMPUS-01 | 校园统一认证绑定 | CAP-CAMPUS-AUTH | 连接器 + 桌面端 | 桌面/智能体 | P1-A | 本机页面完成 CAS/验证码；凭据不出设备 | F-ONBOARD-01 |
@@ -45,6 +46,7 @@
 | F-ACADEMIC-02 | 课表查询 | CAP-ACADEMIC | 连接器工具 + 助手 | 智能体/桌面 | P1-A | 今天/明天/本周/下周；单双周过滤 | F-ACADEMIC-01 |
 | F-ACADEMIC-03 | 成绩查询 | CAP-ACADEMIC | 连接器工具 + 助手 | 智能体 | P1-A | 学分加权 GPA；标注以教务处为准 | F-CAMPUS-01 |
 | F-ACADEMIC-04 | 考试安排 | CAP-ACADEMIC | 连接器工具 + 助手 | 智能体 | P1-A | 时间/考场/座位；空结果不冒充成功 | F-CAMPUS-01 |
+| F-ACADEMIC-05 | 手工导入课表（ICS/CSV） | CAP-ACADEMIC | 桌面端本地解析与存储 | 桌面 | P1-A | 解析 ICS/CSV 为标准课表并标注数据来源；无校历配置时不猜测教学周（ADR-0007） | — |
 | F-KNOWLEDGE-01 | 校内制度检索 | CAP-KNOWLEDGE | 控制面 + 助手 | 全栈/智能体 | P1-B | 返回标题/页码/来源；无结果明确说明 | F-ONBOARD-01 |
 | F-ASSISTANT-01 | 对话问答 | CAP-ASSISTANT | 桌面端 + agent | 智能体/桌面 | P1-B | 流式输出；首 token P95 < 3 s | F-IDENTITY-01 |
 | F-ASSISTANT-02 | 工具调用与结果展示 | CAP-ASSISTANT | agent + 桌面端 | 智能体/桌面 | P1-B | 工具卡片、参数/结果摘要、失败可操作 | F-ACADEMIC-02 |

@@ -34,6 +34,7 @@ channels:
         signedIn: { type: boolean }
         userId: { type: string }
         schoolId: { type: string }
+        emailMasked: { type: string, maxLength: 64 }
 
   - name: campus:auth:login
     direction: renderer-to-main
@@ -131,6 +132,12 @@ channels:
       properties:
         ok: { type: boolean }
         maskedAccount: { type: string, maxLength: 32 }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
 
   - name: campus:connector:logout
     direction: renderer-to-main
@@ -298,3 +305,189 @@ channels:
       properties:
         available: { type: boolean }
         version: { type: string }
+
+  - name: campus:academic:calendar
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          properties:
+            date: { type: string, format: date }
+            weekday: { type: integer, minimum: 1, maximum: 7 }
+            weekdayName: { type: string }
+            term: { type: string }
+            teachingWeek: { type: integer, minimum: 1, maximum: 30 }
+            calendarNote: { type: string }
+            source: { enum: [school_profile, manual_import] }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:academic:schedule
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        term:
+          type: object
+          additionalProperties: false
+          properties:
+            year: { type: integer, minimum: 2000, maximum: 2100 }
+            semester: { type: integer, enum: [1, 2, 3] }
+        day: { enum: [today, tomorrow, this_week, next_week] }
+        weekday: { type: integer, minimum: 1, maximum: 7 }
+        week: { type: integer, minimum: 1, maximum: 30 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          properties:
+            term: { type: string }
+            teachingWeek: { type: integer }
+            source: { enum: [school_system, manual_import] }
+            courses:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  teacher: { type: string }
+                  weekday: { type: integer, minimum: 1, maximum: 7 }
+                  periods: { type: string }
+                  weeks: { type: string }
+                  location: { type: string }
+            others: { type: array, items: { type: string } }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:academic:grades
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        term:
+          type: object
+          additionalProperties: false
+          properties:
+            year: { type: integer, minimum: 2000, maximum: 2100 }
+            semester: { type: integer, enum: [1, 2, 3] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          properties:
+            term: { type: string }
+            weightedGpa: { type: number, minimum: 0 }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  credit: { type: number, minimum: 0 }
+                  score: { type: string }
+                  gradePoint: { type: number, minimum: 0 }
+                  nature: { type: string }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:academic:exams
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        term:
+          type: object
+          additionalProperties: false
+          properties:
+            year: { type: integer, minimum: 2000, maximum: 2100 }
+            semester: { type: integer, enum: [1, 2, 3] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          properties:
+            term: { type: string }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  course: { type: string }
+                  time: { type: string }
+                  location: { type: string }
+                  seat: { type: string }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:timetable:import
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [format, content]
+      properties:
+        format: { enum: [ics, csv] }
+        content: { type: string, minLength: 1, maxLength: 200000 }
+        termStartDate: { type: string, format: date }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        imported: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+        warnings: { type: array, items: { type: string } }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:timetable:clear
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
