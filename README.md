@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）M0–M4 已完成 —— M0 通用接入契约（ADR-0007）、M1 控制面、M2 连接器、M3 桌面端（mock 离线闭环）、M4 真实三端联调（桌面端 ↔ FastAPI 控制面 HTTP + Ed25519 设备密钥/JWT ↔ Python 连接器 MCP stdio + 本机回环绑定页 + 绑定证明上传/解绑），均使用虚构 `example-univ` + 匿名化 fixture，**不访问真实学校系统**。下一步为试点准备：真实学校书面授权/测试账号、按真实页面扩展 kit/fixture、桌面端打包签名与发布，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。`apps/agent-runtime` 仍为占位。
+> **当前状态**：P1-A（账号与校园闭环）M0–M4 已完成，并完成试点准备的可交付部分：`docs/pilot/`（试点启动清单、学校接入 runbook、匿名化 fixture 指南）、学校 profile 模板与校验脚本、桌面端 `electron-builder` 打包配置（Windows NSIS 安装包 + 便携版预览包，CI `package-windows` 验证）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture，**不访问真实学校系统**。下一步：真实学校书面授权/测试账号、按真实页面扩展 kit/fixture、正式代码签名证书与 SmartScreen 验证、连接器 Python 侧车打包。详见 [docs/pilot/README.md](docs/pilot/README.md) 与 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。`apps/agent-runtime` 仍为占位。
 
 ## 架构定位
 
@@ -56,6 +56,7 @@
 │   ├── architecture/       # 总体架构
 │   ├── adr/                # 架构决策记录（6 份 + 索引）
 │   ├── product/           # 产品范围文档、MVP 能力映射
+│   ├── pilot/             # 试点准备：启动清单、学校接入 runbook、fixture 指南
 │   └── handover/           # 交接文档、接手核对清单、P1-A 计划
 ├── scripts/                # 契约/文档/许可门禁等仓库级脚本
 └── .github/workflows/      # CI
@@ -71,6 +72,7 @@
 | [ADR 索引](docs/adr/README.md) | 6 份架构决策记录 |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
+| [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |
 | [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md) | 收件/验仓/复跑验证结果、路径与契约差异 |
 | [P1-A 详细计划](docs/handover/P1-A-PLAN.md) | 账号与校园闭环的目标、范围、任务拆分、契约补充与验收 |
 
@@ -96,7 +98,9 @@ npm install
 npm run typecheck
 npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析（19 项）
 npm run build          # 产物输出到 apps/desktop/out/
-npm run dev            # 启动 Vite + Electron 开发窗口（mock 控制面 + fixture 连接器）
+npm run dev            # 启动 Vite + Electron 开发窗口（默认 mock；真实模式见 apps/desktop/README.md）
+npm run package:dir    # 生成未打包目录 release/win-unpacked/（需先具备 Electron 运行时，见 README）
+npm run package:win    # 生成 Windows 安装包与便携版到 release/（签名通过环境变量注入，不落仓库）
 ```
 
 ### 2. 本地智能体运行时（`apps/agent-runtime`，127.0.0.1:8765）
@@ -194,6 +198,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed）+ 真实连接器（fixture）+ 桌面端真实客户端 `npm run test:integration` |
 | `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
 | `sca-sbom` | 三个 Python 环境许可门禁、桌面端 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
+| `package-windows` | Windows runner：`npm ci` + `npm run package:win`（未签名预览包：NSIS 安装包 + 便携版），上传 artifact |
 
 ## 开发约定
 
@@ -211,4 +216,4 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
 | 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | **P1-A M0–M4** 已完成：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录，28 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟）；`apps/desktop`（登录、学校搜索/切换确认、绑定引导、今天/课表/成绩/考试、ICS/CSV 手工导入、我的；mock/real 双后端；真实模式接控制面 HTTP + Python 连接器 MCP stdio + `BIND_URL` 绑定页移交 + 绑定证明上传；24 项单测 + 真实三端集成测试）；`agent-runtime` 仍为 `/healthz` + `/v1/runtime` 占位 |
+| 业务实现 | **P1-A M0–M4 + 试点准备**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录，28 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟；profile 模板与 `validate_profile.py`）；`apps/desktop`（登录、学校搜索/切换确认、绑定引导、今天/课表/成绩/考试、ICS/CSV 手工导入、我的；mock/real 双后端；24 项单测 + 真实三端集成测试；`electron-builder` 打包配置，本机生成未签名 NSIS 安装包与便携版预览包）；`docs/pilot/` 试点启动清单/学校接入 runbook/fixture 指南；`agent-runtime` 仍为 `/healthz` + `/v1/runtime` 占位 |

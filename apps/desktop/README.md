@@ -73,6 +73,8 @@ npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
 npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（24 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
+npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
+npm run package:win  # Windows 预览包：release/campus-buddy-<version>-<arch>-setup.exe 与 -portable.exe
 ```
 
 演示流程（`npm run dev`）：
@@ -136,9 +138,21 @@ npm run test:integration
 
 集成测试覆盖：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
 
+## 打包与签名（试点准备）
+
+配置见 `electron-builder.yml`（`appId: cn.campusbuddy.desktop`，产品名 `Campus Buddy`，可执行文件 `campus-buddy.exe`）：
+
+- **产物**：`npm run package:win` 生成 `release/campus-buddy-0.1.0-x64-setup.exe`（NSIS，可选安装目录、桌面/开始菜单快捷方式）与 `release/campus-buddy-0.1.0-x64-portable.exe`（便携版）；`npm run package:dir` 仅生成 `release/win-unpacked/`。
+- **运行时**：`electronDist: node_modules/electron/dist` 直接使用本地已安装的 Electron 运行时，打包阶段不再从网络下载 Electron。若本机 `node_modules/electron/dist` 不存在（部分 npm 版本默认不执行安装脚本），先执行 `node node_modules/electron/install.js`，或参考 `apps/desktop/README.md` 在 CI（`package-windows` job 使用 `npm ci`）中验证。
+- **代码签名**：证书不写入仓库，通过环境变量注入（Windows：`CSC_LINK` / `CSC_KEY_PASSWORD`，或 `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`；未配置时 electron-builder 会跳过签名，仅用于内部预览）。正式试点发布前需采购 OV/EV 代码签名证书（建议带时间戳），并在干净 Windows 机器上验证 SmartScreen 与杀毒软件告警。CI `package-windows` 产生的是**未签名预览包**，不得对外分发。
+- **应用图标**：当前未提供自定义图标（使用 Electron 默认图标，构建时有提示）；正式发布前将 `.ico` 放入 `build/` 并在 `electron-builder.yml` 配置 `win.icon`。
+- **连接器运行时**：安装包目前只包含桌面端（默认 mock 后端可离线演示）；真实模式需要本机 Python 连接器（`CAMPUS_DESKTOP_CONNECTOR_PYTHON` 指向 Python 或 `uv` 可用，并按 [docs/pilot/SCHOOL-ONBOARDING.md](../../docs/pilot/SCHOOL-ONBOARDING.md) 配置 profile）。把 Python 连接器打包为侧车（如 PyInstaller 可执行文件放入 `extraResources`）属于试点发布待办，见 [docs/pilot/PILOT-CHECKLIST.md](../../docs/pilot/PILOT-CHECKLIST.md)。
+
+已在本机验证：`npm run package:dir` 与 `npm run package:win` 成功生成 `win-unpacked/`（`app.asar` 含 `out/main`、`out/preload`、`out/renderer`、`node_modules/zod` 与 `package.json`）、NSIS 安装包与便携版 exe（未签名）。
+
 ## 当前限制（M4 范围外）
 
-- 真实学校尚未接入：控制面与连接器仍使用虚构 `example-univ` profile + 匿名化 HTML fixture（无真实学校授权/测试账号）；真实学校接入只需新增 profile（必要时补 kit）并获取书面授权。
+- 真实学校尚未接入：控制面与连接器仍使用虚构 `example-univ` profile + 匿名化 HTML fixture（无真实学校授权/测试账号）；真实学校接入流程与模板见 [docs/pilot/](../../docs/pilot/README.md)，只需新增 profile（必要时补 kit）并获取书面授权。
 - `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
 - 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
 - 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。

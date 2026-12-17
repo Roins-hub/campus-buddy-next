@@ -1,0 +1,102 @@
+# 学校 profile 模板（复制后按真实学校填写；不得包含任何密钥、账号、Cookie 或真实学号）
+# 字段契约：packages/contracts/school-profile/school-profile.schema.json
+# 校验：uv run python scripts/validate_profile.py <本文件路径> [--fixture tests/fixtures/<school-slug>]
+schemaVersion: 1
+profileVersion: "2026.12.1"
+
+school:
+  id: new-univ
+  name: 新示例大学
+  shortName: 新示例大
+  campuses:
+    - id: main
+      name: 主校区
+      code: "01"
+  timezone: Asia/Shanghai
+  locale: zh-CN
+
+adapter:
+  # 当前内置协议族 kit：jwglxt_v9（CAS + 正方 v9 只读）；其他厂商需先补 kit 与测试
+  kit: jwglxt_v9
+  apiVersion: "9.0"
+  minClient: "0.1.0"
+  capabilities:
+    - auth.cas
+    - auth.jw_password
+    - academic.calendar
+    - academic.schedule
+    - academic.grades
+    - academic.exams
+  notes: 接入前请完成试点授权与技术踏勘（docs/pilot/SCHOOL-ONBOARDING.md）。
+
+auth:
+  methods: [cas, jw_password]
+  primary: cas
+  entryUrl: https://ids.new-univ.example.edu/authserver
+  mfa:
+    required: false
+    methods: [none]
+  captcha:
+    type: image
+    interactive: true
+    notes: 验证码/滑块必须由用户在本机 127.0.0.1 页面完成，不得自动绕过。
+  session:
+    maxIdleMinutes: 30
+    maxLifetimeMinutes: 480
+  notes: 学校登录特征以踏勘记录为准；密码错误只允许一次尝试（rateLimit.loginFailureLimit=1）。
+
+systems:
+  academic:
+    baseUrl: https://jw.new-univ.example.edu
+    protocol: jwglxt_v9
+    capabilities: [calendar, schedule, grades, exams]
+    paths:
+      schedule: /jwglxt/kbcx/xskbcx_cxXsKb.html
+      grades: /jwglxt/cjcx/cjcx_cxDgXscj.html
+      exams: /jwglxt/kwgl/kscx_cxXsksxxIndex.html
+    fieldMap: {}
+    termEncoding: {}
+  portal:
+    baseUrl: https://portal.new-univ.example.edu
+    protocol: unknown
+    capabilities: []
+    paths: {}
+
+calendar:
+  terms:
+    - name: 2026-2027 学年第一学期
+      startDate: 2026-09-07
+      endDate: 2027-01-15
+      teachingWeekStart: 1
+      examWeekStart: 17
+  teachingWeekAnchor:
+    date: 2026-09-07
+    week: 1
+  holidays: ["2026-10-01", "2026-10-02", "2026-10-03"]
+  notes: 校历以学校官网公布为准；节假日仅用于课表推算。
+
+# 只列出必须访问的主机；每个主机都必须在学校授权范围内
+egressAllowlist:
+  - ids.new-univ.example.edu
+  - jw.new-univ.example.edu
+
+rateLimit:
+  rps: 1
+  burst: 3
+  concurrency: 1
+  maxRetries: 1
+  backoffMs: 2000
+  loginFailureLimit: 1
+
+legal:
+  readOnly: true
+  authorizationRef: <书面授权/合作备忘编号与日期，不粘贴敏感正文>
+  termsUrl: https://www.new-univ.example.edu/
+  dataProcessing:
+    region: cn
+    retentionDays: 30
+  contact: campus-buddy-pilot@example.com
+
+featureFlags:
+  offlineCache: false
+  allowCloudOrchestration: false

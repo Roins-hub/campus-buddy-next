@@ -1,0 +1,37 @@
+# 桌面端打包配置（M4 试点准备）。
+# - 默认 mock 后端可离线运行；真实模式需要本机可用的 Python 连接器（CAMPUS_DESKTOP_CONNECTOR_PYTHON 或 uv），
+#   连接器运行时（Python 侧车）的打包随试点发布流程另行处理。
+# - 代码签名通过环境变量注入（不写入仓库）：Windows 使用 CSC_LINK / CSC_KEY_PASSWORD（或 WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD）。
+#   未提供证书时 electron-builder 会跳过签名，仅用于本地/CI 预览包。
+appId: cn.campusbuddy.desktop
+productName: Campus Buddy
+executableName: campus-buddy
+copyright: Copyright © 2026 Campus Buddy
+directories:
+  output: release
+# 图标/安装器资源可放在 build/（未放入时使用 Electron 默认图标）；证书不落仓库，只用环境变量注入
+files:
+  - out/**/*
+  - package.json
+  - node_modules/zod/**/*
+asar: true
+npmRebuild: false
+# 使用 node_modules 中已安装的 Electron 运行时，避免打包时再次从网络下载（CI 可移除或指向解压目录）
+electronDist: node_modules/electron/dist
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: campus-buddy-${version}-${arch}-setup.${ext}
+  shortcutName: 校园搭子
+portable:
+  artifactName: campus-buddy-${version}-${arch}-portable.${ext}
+publish: null
