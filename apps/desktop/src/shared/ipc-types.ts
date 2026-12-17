@@ -78,6 +78,23 @@ export interface SchoolListResult {
   items: SchoolItem[]
 }
 
+/** 学校校历配置（P1-E1，10-A2：管理台维护，控制面公共接口读取）。 */
+export interface SchoolTerm {
+  name: string
+  startDate: string
+  endDate: string
+  firstWeekMonday: string
+}
+
+export interface SchoolCalendarConfig {
+  schoolId: string
+  calendarNote: string
+  terms: SchoolTerm[]
+  holidays: string[]
+  updatedAt?: string
+  updatedBy?: string
+}
+
 export interface SchoolSelectResult {
   ok: boolean
   profileVersion?: string

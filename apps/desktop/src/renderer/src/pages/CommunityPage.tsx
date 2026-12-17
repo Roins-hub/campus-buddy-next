@@ -245,7 +245,7 @@ export function CommunityPage({
   const heading = (
     <PageHeading
       title="搭子广场"
-      description={`当前学校：${school.name}。同校发布、先审后发；不展示学号，联系方式默认仅报名通过后可见。`}
+      description={`当前学校：${school.name}。同校发布，默认先审后发（开启先发后审时经机审打码后立即发布并进入人工复核）；不展示学号，联系方式默认仅报名通过后可见。`}
     />
   )
 
@@ -262,6 +262,12 @@ export function CommunityPage({
             )
           }
           onSaved={(post) => {
+            setError(null)
+            setNotice(
+              post.status === 'published'
+                ? '帖子已发布（学校已开启先发后审，将进入人工复核队列）'
+                : '帖子已提交审核，审核通过后将在广场展示'
+            )
             setView({ kind: 'detail', postId: post.id })
             onUnreadChange?.()
           }}
@@ -274,6 +280,11 @@ export function CommunityPage({
     return (
       <div>
         {heading}
+        {notice ? (
+          <div className="mb-4 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            {notice}
+          </div>
+        ) : null}
         <PostDetail
           key={view.postId}
           postId={view.postId}

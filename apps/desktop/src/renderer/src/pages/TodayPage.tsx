@@ -88,13 +88,23 @@ export function TodayPage({
               </p>
               <p className="mt-1 text-3xl font-semibold text-slate-50">{calendar.date}</p>
               <p className="mt-1 text-sm text-slate-300">
-                {calendar.weekdayName ?? WEEKDAY_NAMES[calendar.weekday]} · 第{' '}
-                {calendar.teachingWeek} 教学周
+                {calendar.weekdayName ?? WEEKDAY_NAMES[calendar.weekday]}
+                {typeof calendar.teachingWeek === 'number'
+                  ? ` · 第 ${calendar.teachingWeek} 教学周`
+                  : ''}
               </p>
             </div>
-            <p className="max-w-md text-xs leading-relaxed text-slate-400">
-              {calendar.calendarNote}
-            </p>
+            <div className="flex max-w-md flex-col items-end gap-2">
+              <p className="text-xs leading-relaxed text-slate-400">{calendar.calendarNote}</p>
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={loading}
+                onClick={() => void load()}
+              >
+                {loading ? '刷新中…' : '刷新校历'}
+              </button>
+            </div>
           </div>
         ) : calendarError ? (
           <div className="flex items-center gap-3">

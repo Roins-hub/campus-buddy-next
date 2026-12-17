@@ -118,3 +118,50 @@ export interface AuditLogListResponse {
   items: AuditLog[]
   page: PageMeta
 }
+
+// ---------------------------------------------------------------------------
+// P1-E1 内容配置（校历 / 知识库 / 审核策略）
+// ---------------------------------------------------------------------------
+export interface SchoolTerm {
+  name: string
+  startDate: string
+  endDate: string
+  firstWeekMonday: string
+}
+
+export interface SchoolCalendar {
+  schoolId: string
+  calendarNote: string
+  terms: SchoolTerm[]
+  holidays: string[]
+  updatedAt?: string
+  updatedBy?: string
+}
+
+export interface KnowledgeDocSummary {
+  id: string
+  title: string
+  sourceUrl: string
+  filename?: string
+  contentType?: string
+  status: string
+  chunkCount: number
+  createdAt: string
+}
+
+export interface KnowledgeDocListResponse {
+  items: KnowledgeDocSummary[]
+  page: PageMeta
+}
+
+export type ReviewMode = 'pre' | 'post'
+
+export interface SchoolModerationPolicy {
+  schoolId: string
+  reviewMode: ReviewMode
+  sensitiveWords: string[]
+  postDailyLimit?: number
+  effectivePostDailyLimit: number
+  updatedAt?: string
+  updatedBy?: string
+}

@@ -1,6 +1,6 @@
 # services/control-plane
 
-云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）与 P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.4.0）。
+云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）、P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）与 P1-E1（**管理台内容配置：校历与学期、学校知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限**，见 ADR-0011）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.5.0）。
 
 ## 技术栈
 
@@ -35,18 +35,21 @@ app/
     ├── school/          # 学校搜索/详情/profile 摘要/适配器版本列表
     ├── binding/         # 绑定证明 attest / 列表 / 解绑（跨用户 404）
     ├── consent/         # 同意记录列表 / upsert
-    ├── knowledge/       # 文档/切片模型、切片入库、中文 BM25 检索（按 school_id 严格隔离）、示例文档
+    ├── knowledge/       # 文档/切片模型、切片入库、文本/PDF 提取（extract.py，纯标准库）、中文 BM25 检索（按 school_id 严格隔离）、示例文档
     ├── ai/              # 模型网关：/ai/models、/ai/chat SSE、mock/OpenAI 兼容适配器、滑动窗口限流、ai_usage 用量计量
     ├── community/       # 搭子广场/报名/举报/申诉/展示资料（router.py）、通知（notify_router.py）、
     │                    # 管理端审核队列/批量处置/申诉（admin_router.py）、机审规则（moderation.py）、
-    │                    # 共享服务（service.py：可见性、分页、通知、审计、处置与封禁）
+    │                    # 学校审核策略运行时读取（policy.py：审核模式/学校敏感词/发布上限）、
+    │                    # 共享服务（service.py：可见性、分页、通知、审计、处置与封禁、先发后审发布/复核）
     ├── privacy/         # 隐私中心：导出工单/导出包构建（models/schemas/service）、/privacy/export、下载、/privacy/delete
-    └── admin/           # 管理台：/admin/schools 列表/新建/编辑（含 profile 能力与版本）、/admin/audit-logs 检索与 CSV 导出
-alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai、0003_p1c_community_moderation、0004_p1d_privacy_admin
+    └── admin/           # 管理台：/admin/schools 列表/新建/编辑（含 profile 能力与版本）、/admin/audit-logs 检索与 CSV 导出、
+                         # P1-E1 校历（calendar.py）、知识库文档上传/列表/删除（knowledge.py）、审核策略（policy.py）、模型（models.py）
+alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai、0003_p1c_community_moderation、0004_p1d_privacy_admin、0005_admin_content_config
 alembic.ini
-tests/                   # 65 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
+tests/                   # 80 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
                          # 搭子广场 06-A1～A10、审核/举报 08-A1～A5、通知、管理端鉴权/批量/审计、
-                         # P1-D 隐私导出/下载/过期/限流、注销匿名化与不可登录、到期硬删 CLI、学校管理与审计 CSV
+                         # P1-D 隐私导出/下载/过期/限流、注销匿名化与不可登录、到期硬删 CLI、学校管理与审计 CSV、
+                         # P1-E1 校历读写/校验/公共读取、知识库 txt/md/csv/pdf 上传/去重/删除/隔离、审核策略先发后审/敏感词/发布上限
 ```
 
 ## 本地启动（Windows PowerShell 7）
@@ -132,6 +135,10 @@ uv run pytest -q
 | 管理台（P1-D） | `GET /admin/schools`、`POST /admin/schools`、`PATCH /admin/schools/{id}` | 管理员令牌认证：学校列表（含 profile 版本/能力/策略，支持 q/city/status/cursor 分页）、新建（slug 唯一冲突 409，可初始化 profile 字段）、编辑（名称/简称/城市/域名/校区/策略合并/状态停用启用/profile 能力与版本）；写操作写审计 `school.create` / `school.update`；停用后学校租户接口返回 403 |
 | | `GET /admin/audit-logs` | 审计日志：`schoolId`、`actorType`(user/admin/system)、`actorId`、`action`、`from`/`to`、cursor/limit；返回含 `schoolId`；只记录操作人、动作、对象、理由与摘要，不含正文全文与联系方式 |
 | | `GET /admin/audit-logs/export` | 按相同筛选导出脱敏 CSV（UTF-8 BOM、`Content-Disposition: attachment`、`text/csv; charset=utf-8`，单次最多 5000 条，公式注入防护），列：id,createdAt,schoolId,actorType,actorId,action,target,detail |
+| 校历（P1-E1） | `GET /schools/{slug}/calendar` | 登录用户读取学校校历（未配置返回 404，客户端回退连接器）；返回学期（名称/起止/第 1 周周一）、假期日期与备注 |
+| 管理台内容配置（P1-E1） | `GET/PUT /admin/schools/{id}/calendar` | 管理台读取/保存校历（GET 未配置返回空配置；PUT 整体替换，校验名称唯一、日期范围合法不重叠、假期去重排序，写审计 `school.calendar.update`，仅记数量/备注长度） |
+| | `GET/POST /admin/schools/{id}/knowledge/docs`、`DELETE .../knowledge/docs/{docId}` | 知识库文档列表（q/cursor/limit + 切片数）/ JSON Base64 上传（txt/md/csv/pdf，PDF 纯标准库解析按页提取；解码 ≤2MB、切片 ≤2000、同校同 sha256 409、无文本 422）/ 删除文档与切片（跨校 404）；写审计 `knowledge.doc.upload` / `knowledge.doc.delete`（不落正文）；入库即可被 `/knowledge/search` 按校隔离检索并带标题/来源/页码 |
+| | `GET/PUT /admin/schools/{id}/moderation-policy` | 学校审核策略：GET 未配置返回默认 `reviewMode=pre` + `effectivePostDailyLimit`；PUT 校验模式（pre/post）、学校敏感词（1～24 字、≤200、去重）、发布上限覆盖（0～100 或 null 清除），写审计 `school.moderation_policy.update`（不落词表全文）。post 模式新帖/重提机审打码后直接 `published` 但仍进待复核队列（`content.reviewMode=post`）；学校敏感词追加到内置+全局词库（权重 0.7）；发布上限优先学校覆盖值并统计该用户在该校 24 小时发帖数 |
 
 统一约定：
 
@@ -151,7 +158,7 @@ uv run pytest -q
 - AI 网关**零留存**：不保存对话正文、提示词或模型回复；`ai_usage` 只记录 `userId/deviceId/school_id/model/tokens_in/tokens_out/latency_ms/created_at`。模型密钥只在控制面环境变量中，日志不输出请求体、响应体或密钥。
 - 知识库仅保存学校公开制度/办事指南类文档切片及来源 URL；`embedding` 列预留（P1-B 先中文关键词/BM25，向量检索后续接入）。
 - 搭子广场：联系方式是独立字段（不进入正文）；仅作者本人、`contactPolicy=public` 的同校用户、报名已通过的申请人可见，其余响应省略 `contact`。
-- 机审（`community/moderation.py`）：标题/正文/标签/联系方式全部扫描敏感词与 PII 正则（手机号/学号/身份证），标题/正文/标签中的 PII 自动打码为 `[已打码:规则名]` 后落库；`contact` 允许整段手机号（不视为违规），但学号/身份证/敏感词仍命中；`matched_rules` 仅返回管理台，不向用户回传词库细节；所有新帖固定 `pending_review`，不自动发布。
+- 机审（`community/moderation.py`）：标题/正文/标签/联系方式全部扫描敏感词与 PII 正则（手机号/学号/身份证），标题/正文/标签中的 PII 自动打码为 `[已打码:规则名]` 后落库；`contact` 允许整段手机号（不视为违规），但学号/身份证/敏感词仍命中；`matched_rules` 仅返回管理台，不向用户回传词库细节。默认先审后发（新帖与修改重提进入 `pending_review`）；学校配置 `reviewMode=post`（先发后审）时，机审打码后直接 `published` 并立即可见，同时写入待复核队列（`content.reviewMode=post`）；学校敏感词仅追加到机审词库（权重 0.7）且不通过公开 `/schools` 暴露；单用户 24 小时发布上限优先学校覆盖值（0=不限），统计该用户在该校的发帖数。上传知识库的文件原文/正文只入 `knowledge_doc`/`knowledge_chunk`，不写审计与日志。
 - 审计与通知：`audit_log` 只保存操作人/动作/对象/理由/备注/命中规则与风险分，不保存正文全文与联系方式；通知正文不包含联系方式与敏感正文；举报回执 `report.resolution` 由处置理由/备注生成。
 - 管理端复核快照 `moderation_item.content` 含联系方式与正文，仅管理端接口（管理员令牌）可读，用于人工复审；不得写入日志或审计。
 - 封禁：`app_user.banned_at` 非空即封禁，不能发布/修改/申请/举报/处理报名；封禁用户的历史帖子默认保留（可由举报处置下架）。
@@ -179,14 +186,16 @@ uv run pytest -q
 | `CAMPUS_CP_COMMUNITY_SENSITIVE_WORDS` | 追加敏感词（逗号分隔），与内置最小词库合并（默认权重 0.7） |
 | `CAMPUS_CP_PRIVACY_EXPORT_TTL_HOURS` / `CAMPUS_CP_PRIVACY_EXPORT_DAILY_LIMIT` | 导出包有效期（默认 24 小时）与单账号 24 小时导出次数上限（默认 10） |
 | `CAMPUS_CP_PRIVACY_DELETE_GRACE_DAYS` | 注销后云端残留数据硬删等待天数（默认 30）；到期执行 `uv run python -m app.privacy_purge`（可加 `--dry-run` / `--now`） |
-| `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用（P1-B 知识库入库先用 `python -m app.seed_knowledge` / `app.seed` 的 CLIs，管理台上传入库待后续补契约） |
+| `CAMPUS_CP_KNOWLEDGE_UPLOAD_MAX_BYTES` | 学校知识库上传解码后大小上限（默认 2000000 字节，即 2MB） |
+| `CAMPUS_CP_KNOWLEDGE_UPLOAD_MAX_CHUNKS` | 单文档切片数量上限（默认 2000） |
+| `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用（P1-B 知识库入库先用 `python -m app.seed_knowledge` / `app.seed` 的 CLIs；P1-E1 已提供管理台 HTTP 上传） |
 
 ## 暂未覆盖 / 后续切片
 
 - 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却与发布/举报的 24 小时配额；Redis 速率限制待接入）。
 - PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` / `school_id` 过滤，跨用户/跨校隔离已覆盖；RLS 留待后续切片）。
 - `Idempotency-Key` 重放缓存（当前仅校验格式；重复提交由业务唯一性约束/冲突处理兜底）。
-- 知识库管理后台（文档上传/审核/下架）与向量检索（`embedding` 列与检索接口预留）、真实模型供应商接入（只用 mock 跑通，填 `CAMPUS_CP_AI_*` 即可切换 OpenAI 兼容模型）。
-- 管理端角色模型（school_admin/platform_admin）、双人复核、profile 签名签发与品牌图片管理（后续切片）；知识库后台上传入库与审计全文搜索引擎。
+- 知识库向量检索（`embedding` 列与检索接口预留；P1-E1 已提供管理台上传/删除 txt/md/csv/pdf，不做 PDF OCR/扫描件、docx/xlsx 与在线编辑/版本回滚）、真实模型供应商接入（只用 mock 跑通，填 `CAMPUS_CP_AI_*` 即可切换 OpenAI 兼容模型）。
+- 管理端角色模型（school_admin/platform_admin）、双人复核、profile 签名签发与品牌图片管理（后续切片）；审核策略多套模板/定时生效与审计全文搜索引擎。
 - 异步导出队列/对象存储与邮件发送导出包（当前同步生成 JSON 工单并即时可下载；到期清理为运维 CLI，生产需接入定时任务）。
 - 作者主动删除帖子、申请撤回、评论/点赞、图片上传、活动报名、失物招领/二手、实时 IM（明确不做，见 ADR-0009/0010）。

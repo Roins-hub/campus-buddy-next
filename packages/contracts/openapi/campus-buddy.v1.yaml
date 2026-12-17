@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计。
@@ -258,6 +258,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SchoolProfileSummary" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /schools/{slug}/calendar:
+    get:
+      tags: [Schools]
+      operationId: getSchoolCalendar
+      summary: 获取学校校历与学期配置（客户端刷新或次日生效）
+      description: |
+        返回学校当前校历：学期（名称、起止日期、第 1 周周一）、假期日期与备注。
+        学校尚未配置校历时返回 404（客户端回退连接器/本地校历）。
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+      responses:
+        "200":
+          description: 校历
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolCalendar" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /schools/{slug}/connectors:
@@ -1243,6 +1262,207 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
+  /admin/schools/{id}/calendar:
+    get:
+      tags: [Admin]
+      operationId: adminGetSchoolCalendar
+      summary: 获取学校校历与学期配置（管理端）
+      description: 学校尚未配置校历时返回空配置（terms=[]、holidays=[]、calendarNote 为空，省略 updatedAt/updatedBy）。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 校历配置
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolCalendar" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Admin]
+      operationId: adminPutSchoolCalendar
+      summary: 保存学校校历与学期配置
+      description: |
+        整体替换学期与假期配置并写审计日志（action=school.calendar.update，detail 仅记录学期数量/假期数量/备注长度，
+        不记录全文）。校验：学期名称唯一非空；startDate<=endDate；firstWeekMonday<=endDate；
+        学期日期范围不重叠；假期为 YYYY-MM-DD 去重排序。保存后客户端下次刷新或次日生效（10-A2）。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolCalendarUpdate" }
+      responses:
+        "200":
+          description: 已保存
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolCalendar" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/schools/{id}/knowledge/docs:
+    get:
+      tags: [Admin]
+      operationId: adminListKnowledgeDocs
+      summary: 学校知识库文档列表（含上传文档与切片数）
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 80 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 文档列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeDocList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+    post:
+      tags: [Admin]
+      operationId: adminUploadKnowledgeDoc
+      summary: 上传学校规章/办事指南文档（txt/md/csv/pdf）
+      description: |
+        请求体为 JSON（contentBase64 为文件内容 Base64，避免 multipart 依赖）。
+        按 filename 扩展名解析：
+        - .txt/.md/.csv：UTF-8 文本，按段落切片（page 省略）；
+        - .pdf：解析文本流与 ToUnicode CMaps 按页提取文本（page 为页码；扫描件无文本返回 422）。
+        入库后文档立即可被 POST /knowledge/search 按学校隔离检索，返回 docTitle、sourceUrl 与页码。
+        解码后大小默认上限 2MB（CAMPUS_CP_KNOWLEDGE_UPLOAD_MAX_BYTES）；同一学校下内容 sha256 重复返回 409 CONFLICT。
+        写审计 knowledge.doc.upload（不记录正文）。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeDocUpload" }
+      responses:
+        "201":
+          description: 已入库
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeDocSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/schools/{id}/knowledge/docs/{docId}:
+    delete:
+      tags: [Admin]
+      operationId: adminDeleteKnowledgeDoc
+      summary: 删除学校知识库文档（删除切片，不再可检索）
+      description: 仅可删除属于该学校的文档（跨校返回 404）；写审计 knowledge.doc.delete。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: docId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /admin/schools/{id}/moderation-policy:
+    get:
+      tags: [Admin]
+      operationId: adminGetModerationPolicy
+      summary: 获取学校审核策略（未配置时返回默认先审后发）
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 审核策略
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolModerationPolicy" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Admin]
+      operationId: adminPutModerationPolicy
+      summary: 保存学校审核策略（先审后发/先发后审、敏感词、单用户发布上限）
+      description: |
+        整体更新学校审核策略并写审计 school.moderation_policy.update：
+        - reviewMode=pre（先审后发，默认）：新帖与修改重提进入 pending_review，人工通过后发布；
+        - reviewMode=post（先发后审）：新帖经机审打码后立即 published，但仍进入人工复核队列，
+          管理员可复核通过（关闭队列项）/驳回（转 rejected 并通知作者，可修改重提）/下架/封禁；
+        - sensitiveWords 追加到内置与全局词库（命中记 sensitive_word:<词>），1～24 字符、最多 200 个，去重；
+        - postDailyLimit 覆盖全局 24 小时发布上限（0 表示不限；省略或 null 表示使用全局默认）。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolModerationPolicyUpdate" }
+      responses:
+        "200":
+          description: 已保存
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolModerationPolicy" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
   /admin/audit-logs:
     get:
       tags: [Admin]
@@ -1681,6 +1901,133 @@ components:
           items: { type: string, minLength: 1, maxLength: 64 }
         signatureRequired: { type: boolean }
         downloadUrl: { type: string, format: uri, maxLength: 500 }
+
+    SchoolTerm:
+      type: object
+      additionalProperties: false
+      required: [name, startDate, endDate, firstWeekMonday]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        startDate: { type: string, format: date, description: 学期开始日期（YYYY-MM-DD） }
+        endDate: { type: string, format: date, description: 学期结束日期（YYYY-MM-DD） }
+        firstWeekMonday: { type: string, format: date, description: 第 1 教学周周一（YYYY-MM-DD） }
+
+    SchoolCalendar:
+      type: object
+      additionalProperties: false
+      required: [schoolId, calendarNote, terms, holidays]
+      properties:
+        schoolId: { type: string, format: uuid }
+        calendarNote: { type: string, maxLength: 300, description: 校历备注（展示在客户端「今天」卡片） }
+        terms:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/SchoolTerm" }
+        holidays:
+          type: array
+          maxItems: 200
+          items: { type: string, format: date }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, maxLength: 64 }
+
+    SchoolCalendarUpdate:
+      type: object
+      additionalProperties: false
+      required: [terms, holidays]
+      properties:
+        calendarNote: { type: string, maxLength: 300 }
+        terms:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/SchoolTerm" }
+        holidays:
+          type: array
+          maxItems: 200
+          items: { type: string, format: date }
+
+    KnowledgeDocSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, sourceUrl, status, chunkCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        sourceUrl: { type: string, maxLength: 500 }
+        filename: { type: string, maxLength: 120 }
+        contentType: { type: string, maxLength: 64 }
+        status: { type: string, maxLength: 16 }
+        chunkCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+
+    KnowledgeDocList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/KnowledgeDocSummary" }
+        page: { $ref: "#/components/schemas/PageMeta" }
+
+    KnowledgeDocUpload:
+      type: object
+      additionalProperties: false
+      required: [title, filename, contentBase64]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: 原始文件名（按扩展名 .txt/.md/.csv/.pdf 解析）
+        contentBase64:
+          type: string
+          minLength: 1
+          maxLength: 3000000
+          description: 文件内容 Base64（解码后默认上限 2MB）
+        sourceUrl:
+          type: string
+          maxLength: 500
+          description: 出处链接（可选；省略时记为 upload://<filename>）
+        license: { type: string, maxLength: 64 }
+
+    SchoolModerationPolicy:
+      type: object
+      additionalProperties: false
+      required: [schoolId, reviewMode, sensitiveWords, effectivePostDailyLimit]
+      properties:
+        schoolId: { type: string, format: uuid }
+        reviewMode:
+          enum: [pre, post]
+          description: pre=先审后发（默认）；post=先发后审（立即发布并进入人工复核队列）
+        sensitiveWords:
+          type: array
+          maxItems: 200
+          items: { type: string, maxLength: 24 }
+        postDailyLimit:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: 学校覆盖值（0 表示不限）；省略表示使用全局默认
+        effectivePostDailyLimit: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, maxLength: 64 }
+
+    SchoolModerationPolicyUpdate:
+      type: object
+      additionalProperties: false
+      required: [reviewMode, sensitiveWords]
+      properties:
+        reviewMode: { enum: [pre, post] }
+        sensitiveWords:
+          type: array
+          maxItems: 200
+          items: { type: string, minLength: 1, maxLength: 24 }
+        postDailyLimit:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+          description: 传整数覆盖（0=不限）；传 null 清除覆盖使用全局默认
 
     SchoolProfileSummary:
       type: object

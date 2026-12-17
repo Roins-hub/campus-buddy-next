@@ -43,6 +43,7 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolCalendarConfig,
   SchoolItem,
   SchoolSelectResult,
   UserProfileResult,
@@ -73,6 +74,8 @@ export interface ControlPlaneBackend {
   verifyEmail(email: string, code: string, purpose: EmailPurpose): MaybePromise<EmailVerifyResult>
   listSchools(query?: string): MaybePromise<SchoolItem[]>
   selectSchool(slug: string): MaybePromise<SchoolSelectResult>
+  /** 真实控制面：读取学校校历配置（未配置/404 返回 undefined，由调用方回退连接器） */
+  getSchoolCalendar?(slug: string): Promise<SchoolCalendarConfig | undefined>
   /** 真实控制面：用设备私钥对 canonical 原文签名 */
   signBindingProof?(payload: string): string
   attestBinding?(input: BindingAttestInput): Promise<{ ok: boolean; error?: WireError }>

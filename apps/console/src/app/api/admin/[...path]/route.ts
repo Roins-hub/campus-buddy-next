@@ -12,17 +12,45 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function allowedRoute(method: string, segments: string[]): boolean {
   const path = segments.join('/')
   if (method === 'GET') {
-    return (
+    if (
       path === 'moderation/queue' ||
       path === 'appeals' ||
       path === 'schools' ||
       path === 'audit-logs' ||
       path === 'audit-logs/export'
+    ) {
+      return true
+    }
+    // P1-E1：学校校历 / 知识库文档列表 / 审核策略
+    if (
+      segments.length === 3 &&
+      segments[0] === 'schools' &&
+      UUID_RE.test(segments[1]) &&
+      (segments[2] === 'calendar' || segments[2] === 'moderation-policy')
+    ) {
+      return true
+    }
+    return (
+      segments.length === 4 &&
+      segments[0] === 'schools' &&
+      UUID_RE.test(segments[1]) &&
+      segments[2] === 'knowledge' &&
+      segments[3] === 'docs'
     )
   }
   if (method === 'POST') {
     if (path === 'moderation/batch-decision') return true
     if (path === 'schools') return true
+    // P1-E1：知识库文档上传
+    if (
+      segments.length === 4 &&
+      segments[0] === 'schools' &&
+      UUID_RE.test(segments[1]) &&
+      segments[2] === 'knowledge' &&
+      segments[3] === 'docs'
+    ) {
+      return true
+    }
     if (
       segments.length === 3 &&
       segments[2] === 'decision' &&
@@ -35,6 +63,25 @@ function allowedRoute(method: string, segments: string[]): boolean {
   if (method === 'PATCH') {
     return segments.length === 2 && segments[0] === 'schools' && UUID_RE.test(segments[1])
   }
+  if (method === 'PUT') {
+    return (
+      segments.length === 3 &&
+      segments[0] === 'schools' &&
+      UUID_RE.test(segments[1]) &&
+      (segments[2] === 'calendar' || segments[2] === 'moderation-policy')
+    )
+  }
+  if (method === 'DELETE') {
+    // P1-E1：知识库文档删除
+    return (
+      segments.length === 5 &&
+      segments[0] === 'schools' &&
+      UUID_RE.test(segments[1]) &&
+      segments[2] === 'knowledge' &&
+      segments[3] === 'docs' &&
+      UUID_RE.test(segments[4])
+    )
+  }
   return false
 }
 
@@ -44,7 +91,7 @@ async function handle(
 ): Promise<NextResponse> {
   const { path } = await context.params
   const method = request.method.toUpperCase()
-  if (method !== 'GET' && method !== 'POST' && method !== 'PATCH') {
+  if (!['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
     return NextResponse.json({ kind: 'BAD_REQUEST', message: '不支持的请求方法' }, { status: 405 })
   }
   if (!allowedRoute(method, path)) {
@@ -55,7 +102,7 @@ async function handle(
     return NextResponse.json({ kind: 'UNAUTHORIZED', message: '请先登录管理台' }, { status: 401 })
   }
   let body: unknown
-  if (method === 'POST' || method === 'PATCH') {
+  if (method === 'POST' || method === 'PATCH' || method === 'PUT') {
     try {
       body = await request.json()
     } catch {
@@ -93,11 +140,14 @@ async function handle(
   }
 
   const result = await forwardToControlPlane(`/${path.join('/')}`, {
-    method: method as 'GET' | 'POST' | 'PATCH',
+    method: method as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     token,
     query: method === 'GET' ? query : undefined,
     body
   })
+  if (result.status === 204) {
+    return new NextResponse(null, { status: 204 })
+  }
   return NextResponse.json(result.body, { status: result.status })
 }
 
@@ -116,6 +166,20 @@ export async function POST(
 }
 
 export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ path: string[] }> }
+): Promise<NextResponse> {
+  return handle(request, context)
+}
+
+export async function PUT(
+  request: Request,
+  context: { params: Promise<{ path: string[] }> }
+): Promise<NextResponse> {
+  return handle(request, context)
+}
+
+export async function DELETE(
   request: Request,
   context: { params: Promise<{ path: string[] }> }
 ): Promise<NextResponse> {

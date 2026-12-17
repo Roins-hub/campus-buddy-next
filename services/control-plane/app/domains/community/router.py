@@ -30,6 +30,7 @@ from app.domains.community.models import (
     ModerationItem,
     PostApplication,
 )
+from app.domains.community.policy import effective_post_daily_limit
 from app.domains.community.schemas import (
     AppealCreate,
     AppealOut,
@@ -100,13 +101,21 @@ def _matches_query(post: CommunityPost, needle: str) -> bool:
     return any(needle in item for item in haystack)
 
 
-def _enforce_post_rate_limit(session: Session, user_id: uuid.UUID) -> None:
-    limit = settings.post_daily_limit
+def _enforce_post_rate_limit(
+    session: Session, user_id: uuid.UUID, school_id: uuid.UUID
+) -> None:
+    # 学校覆盖值优先（0=不限），否则使用全局配置；统计该用户在该学校 24 小时内发帖数
+    limit = effective_post_daily_limit(session, school_id)
     if limit <= 0:
         return
     now = utcnow()
     window_start = now - timedelta(hours=24)
-    posts = session.exec(select(CommunityPost).where(CommunityPost.author_id == user_id)).all()
+    posts = session.exec(
+        select(CommunityPost).where(
+            CommunityPost.author_id == user_id,
+            CommunityPost.school_id == school_id,
+        )
+    ).all()
     in_window = [post for post in posts if ensure_utc(post.created_at) >= window_start]
     if len(in_window) < limit:
         return
@@ -209,7 +218,7 @@ def create_post(
     service.ensure_not_banned(ctx.user)
     school = school_ctx.school
     service.ensure_campus(session, school.id, payload.campus_id)
-    _enforce_post_rate_limit(session, ctx.user.id)
+    _enforce_post_rate_limit(session, ctx.user.id, school.id)
     service.get_profile(session, ctx.user.id)
     now = utcnow()
     post = CommunityPost(

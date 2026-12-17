@@ -1,9 +1,9 @@
 # apps/desktop
 
-校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。已实现 **P1-A（账号与校园闭环）**、**P1-B（助手闭环）**、**P1-C（搭子与审核）** 与 **P1-D（隐私中心）**：登录/学校选择/校园绑定/校历课表成绩考试/ICS-CSV 导入、「助手」页（流式问答、工具卡片、引用列表、取消/重试、首次提问 AI 告知、换校/换号清空会话）、「广场」与「通知」页签（同校浏览筛选、发布/修改重提、详情与联系方式可见性、报名与报名管理、移除/关闭、举报、申诉、我的发布/申请/举报、展示资料；通知未读徽标与点击定位），以及「隐私」页签（隐私摘要、用途同意/撤回、一键导出 JSON、删除账号与本机清理、绑定前隐私摘要主动同意门禁）。
+校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。已实现 **P1-A（账号与校园闭环）**、**P1-B（助手闭环）**、**P1-C（搭子与审核）**、**P1-D（隐私中心）** 与 **P1-E1（校历生效与先发后审提示）**：登录/学校选择/校园绑定/校历课表成绩考试/ICS-CSV 导入、「助手」页（流式问答、工具卡片、引用列表、取消/重试、首次提问 AI 告知、换校/换号清空会话）、「广场」与「通知」页签（同校浏览筛选、发布/修改重提、详情与联系方式可见性、报名与报名管理、移除/关闭、举报、申诉、我的发布/申请/举报、展示资料；通知未读徽标与点击定位），「隐私」页签（隐私摘要、用途同意/撤回、一键导出 JSON、删除账号与本机清理、绑定前隐私摘要主动同意门禁），以及 real 模式优先使用控制面校历计算今天/周次/备注与「刷新校历」按钮。
 
-- 默认 `mock` 模式：离线演示，不访问控制面与真实学校系统（内置确定性的 mock 助手 + fixture 连接器 + 内存 mock 社区：命中违规词自动驳回、其余自动通过以模拟人工复核；真实控制面一律先审后发）。
-- `CAMPUS_DESKTOP_BACKEND=real`：桌面主进程 → 本机 agent-runtime（按需拉起，`/v1/runs` SSE）→ 控制面模型网关；教务工具经主进程本机回环 toolBridge 复用已绑定连接器会话；广场与通知直接调用控制面 `/v1/community/**`、`/v1/notifications/**`（携带 `X-School-Id`）。全部使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
+- 默认 `mock` 模式：离线演示，不访问控制面与真实学校系统（内置确定性的 mock 助手 + fixture 连接器 + 内存 mock 社区：命中违规词自动驳回、其余自动通过以模拟人工复核；真实控制面默认先审后发，学校可配置先发后审）。
+- `CAMPUS_DESKTOP_BACKEND=real`：桌面主进程 → 本机 agent-runtime（按需拉起，`/v1/runs` SSE）→ 控制面模型网关；教务工具经主进程本机回环 toolBridge 复用已绑定连接器会话；校历优先读取控制面 `GET /schools/{slug}/calendar`（未配置回退连接器）；广场与通知直接调用控制面 `/v1/community/**`、`/v1/notifications/**`（携带 `X-School-Id`）。全部使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
 
 ## 技术栈
 
@@ -26,7 +26,8 @@ src/
 │   ├── index.ts            # Electron 装配：窗口、安全基线、外链/导航守卫、绑定页模态窗口、mock/real 后端选择、chat 事件转发
 │   ├── ipc.ts              # 全部 IPC 处理器 + senderFrame/zod 校验（统一后端接口，含绑定证明上传/解绑清理、chat:send/cancel、换校/换号/退出清空会话）
 │   ├── backend/types.ts    # ControlPlaneBackend / ConnectorBackend / ChatBackend 接口（mock 与 real 共用）
-│   ├── control-plane/client.ts  # 真实控制面 HTTP 客户端：Ed25519 设备密钥、挑战/JWT、邮箱、学校、绑定证明、safeStorage 编码、getAccessToken、广场/通知（X-School-Id + Idempotency-Key）
+│   ├── control-plane/client.ts  # 真实控制面 HTTP 客户端：Ed25519 设备密钥、挑战/JWT、邮箱、学校、绑定证明、safeStorage 编码、getAccessToken、getSchoolCalendar、广场/通知（X-School-Id + Idempotency-Key）
+│   ├── calendar.ts         # 控制面校历配置 → 今天卡片/课表周次纯函数（学期/第 1 周周一/假期/未开学提示/课表周次覆盖）
 │   ├── chat/
 │   │   ├── tool-bridge.ts      # 本机回环工具桥（127.0.0.1 随机端口 + 每次运行一次性令牌；仅 4 个只读教务工具白名单；复用连接器会话）
 │   │   ├── agent-client.ts     # 本地 agent-runtime 客户端：POST /v1/runs、SSE events 解析、cancel、Problem 映射
@@ -65,7 +66,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 | 登录 | 首次启动由主进程静默注册设备账号（不强制邮箱/手机号）；退出后可用邮箱验证码重新登录（演示环境固定 123456） |
 | 学校选择 | 按名称/简称/城市/域名搜索（IPC 走 `campus:school:list`），展示校区与能力标签；首次选择直接进入，已有学校时切换需在弹窗中二次确认；切换会调用 `connector.logout()` 清空原学校绑定与缓存，并回到未绑定 |
 | 校园绑定 | 未绑定时只展示绑定引导（不展示假数据）；点击绑定由主进程启动 `127.0.0.1` 随机端口的本机绑定页模态窗口（CSP `default-src 'self'`、一次性令牌、同源校验、不在应用界面出现密码框）；成功只回显掩码账号与能力；支持换绑、退出绑定、超时/密码错误/验证码提示 |
-| 今天 | 校历卡（日期/星期/教学周/学期/备注）+ 今日课程；未绑定时展示绑定引导与手工导入提示 |
+| 今天 | 校历卡（日期/星期/教学周/学期/备注）+ 今日课程 +「刷新校历」按钮；real 模式优先按控制面校历计算并展示（假期「假期中」、未开学「学期未开始，X 开学」），未配置回退连接器；未绑定时展示绑定引导与手工导入提示 |
 | 课表 | 今天/明天/本周/下周视图、单双周过滤、来源标注（学校系统 / 手工导入）；未绑定且无导入时给出引导 |
 | 成绩 / 考试 | 绑定后展示；成绩含学分加权 GPA 并标注「仅供参考，以教务处为准」；考试含时间/考场/座位；空态与错误重试 |
 | 导入（`F-ACADEMIC-05`） | ICS/CSV 本地解析（支持中文/英文表头、周一…周日、单双周），按学校隔离保存；导入后「今天/课表」以 `source=manual_import` 展示今日课程；支持清空 |
@@ -100,6 +101,12 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - **绑定前门禁（09-A1）**：渲染层 `App.handleBind` 先查询 `campus:privacy:consents`，未同意当前版本 `privacy_summary` 时弹出隐私摘要确认（同意并继续绑定 / 暂不同意）；主进程 `campus:connector:bind` 同样校验并返回 `CONSENT_REQUIRED`，保证 mock/real 与绕过渲染层时行为一致。
 - **删除本地清理**：`campus:privacy:delete` 成功后依次清除连接器会话、助手记录、当前学校课表缓存、本地设置、云端绑定（尽力）与控制面设备/会话，渲染层展示删除工单与计划硬删时间后回到选校/登录流程。
 
+## P1-E1 校历生效与先发后审提示（10-A2/A4）
+
+- **校历（10-A2）**：real 模式 `campus:academic:calendar` 优先调用 `ControlPlaneClient.getSchoolCalendar(slug)` 读取管理台保存的校历，由 `src/main/calendar.ts` 纯函数按「当前日期 + 学期起止 + 第 1 周周一 + 假期」计算 `term/teachingWeek/calendarNote`；未配置（404）或异常回退连接器校历。每次进入「今天」页或点击「刷新校历」都会重新拉取（手动刷新生效，或下次启动/次日生效）。
+- **课表周次**：real 模式已绑定连接器且当前日期在控制面学期内时，`campus:academic:schedule` 按控制面校历计算目标周次（`week` 传给连接器并覆盖响应的 `term/teachingWeek`）；手工导入课表仍按导入时指定的学期起始周计算。
+- **先发后审文案（10-A4）**：发布/修改表单与广场说明兼容「默认先审后发 / 学校开启先发后审时经机审打码立即发布并进入人工复核」；保存后按返回的帖子状态提示「已发布（进入人工复核队列）」或「已提交审核」。
+
 ## 安全基线
 
 - 主窗口：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`；preload 只暴露具名 `window.campusBuddy` 方法，不暴露 `ipcRenderer`。
@@ -115,7 +122,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区与隐私）、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区（64 项；真实集成默认跳过）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区、隐私与校历）、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、校历计算（67 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
@@ -152,7 +159,7 @@ npm run package:win  # Windows 预览包：release/campus-buddy-<version>-<arch>
 - **账号**：`ControlPlaneClient` 首次启动生成 Ed25519 设备密钥（私钥经 Electron `safeStorage` 加密保存到 `control-plane-session.json`，不可用时退回 `plain:` 编码并仅用于本地开发），调用 `/auth/device/register` → `/auth/device/challenge` → 签名 → `/auth/device/token` 获取短时 JWT；401 自动用设备私钥重新换令牌并重试一次；退出登录置 `loggedOut` 标记，之后可用邮箱验证码登录。
 - **绑定**：`auth_bind` 工具执行期间，Python 连接器向 stderr 输出 `BIND_URL=http://127.0.0.1:<port>/bind?t=...` 事件行；`McpConnectorClient` 解析该行并打开本机绑定页模态窗口；绑定成功后工具返回 `maskedAccount`、`capabilities` 与随机 `subjectRef`，桌面端用设备私钥按契约 canonical 原文签名并调用 `POST /v1/bindings/attest` 上传绑定证明；解绑/切校时调用 `DELETE /v1/bindings/{id}` 尽力清理云端绑定。
 - **MCP 客户端**：`McpConnectorClient` 用 newline-delimited JSON-RPC 2.0 完成 `initialize` / `notifications/initialized` / `tools/list` / `tools/call`；进程崩溃或超时映射为 `UPSTREAM_DOWN`，下次调用自动重启连接器进程。
-- **教务查询**：校历/课表/成绩/考试经 MCP 工具返回；未绑定且无手工导入时返回 `AUTH_REQUIRED`；手工导入（ICS/CSV）仍在桌面端本地解析并按学校隔离存储。
+- **教务查询**：校历优先读控制面校历配置（未配置回退 MCP 连接器）；课表/成绩/考试经 MCP 工具返回，课表周次在控制面已配置校历时以控制面为准；未绑定且无手工导入时返回 `AUTH_REQUIRED`；手工导入（ICS/CSV）仍在桌面端本地解析并按学校隔离存储。
 - **助手**：`RealChatBackend` 通过 `AgentRuntimeSupervisor` 按需拉起本地 agent-runtime（`apps/agent-runtime/.venv` 的 Python 或 `uv run`，`CAMPUS_AGENT_CONTROL_PLANE_URL` 指向当前控制面、`CAMPUS_AGENT_PORT` 取自 runtime URL），运行时工具查询走 `ToolBridgeServer` 回环桥复用已绑定连接器会话；控制面默认 `CAMPUS_CP_AI_PROVIDER=mock` 即可完成真实闭环，配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*` 后切换为真实云端模型（无需改桌面端）。
 
 ### 真实联调本地启动（Windows PowerShell 7）
@@ -191,13 +198,14 @@ $env:CAMPUS_INTEGRATION_ADMIN_TOKEN = "ci-admin-token-0123456789"
 npm run test:integration
 ```
 
-CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 对多轮集成测试偏紧）、`CAMPUS_CP_AI_PROVIDER=mock`（默认）与 `CAMPUS_CP_ADMIN_TOKEN`（与 `CAMPUS_INTEGRATION_ADMIN_TOKEN` 一致）；`app.seed` 同时写入 `example-univ` 策略（演示环境允许云编排）与 3 份示例知识库文档。
+CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 对多轮集成测试偏紧）、`CAMPUS_CP_AI_PROVIDER=mock`（默认）与 `CAMPUS_CP_ADMIN_TOKEN`（与 `CAMPUS_INTEGRATION_ADMIN_TOKEN` 一致）；`app.seed` 同时写入 `example-univ` 策略（演示环境允许云编排）、3 份示例知识库文档与示例校历（2026-2027 两学期）。
 
 集成测试覆盖：
 
 - `tests/integration-real.test.ts`：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
 - `tests/integration-chat.test.ts`（P1-B 验收 05-A1～A9 可自动化部分）：supervisor 拉起真实 agent-runtime → 制度检索带文档名/页码/引用、无结果明说 → 未绑定问课表引导绑定且无示例数据 → 绑定后明天课表与课表页数据源一致（日期/星期/教学周/课程/教室）→ 本周剩余课时剔除已过去课程 → 办事指南含材料/入口说明与不代提交声明 → 换绑账号 + 新会话不引用上一账号内容 → 回答与工具卡片无内部工具名/标识 → 首 token 延迟 < 3s → 事件与回答不含 access token/密码/完整学号、运行结束后 toolBridge 令牌已吊销。
 - `tests/integration-community.test.ts`（P1-C 验收 06-A1～A10、08-A1～A5 可自动化部分）：两个真实桌面客户端 + 管理台 HTTP（管理员令牌）→ 匿名昵称与学院 → 机审打码（敏感词/学号）与待审仅作者可见 → 管理员驳回（必填理由）→ 修改重提生成新待审项 → 通过发布 → 列表/筛选/详情与联系方式默认隐藏 → 重复申请 409、仅作者决定 403、通过后可见联系方式、名额满 409、移除通知 → 联系方式公开/改回 → 关闭终态不可报名 → 举报重复 409/自举报 400、审核台下架、举报回执与作者通知 → 申诉冲突/管理台通过恢复发布 → 举报用户封禁后禁止发帖 → 审计可查且不含正文/联系方式 → 通知已读与全部已读 → 24 小时发布上限 429。
+- `tests/integration-admin-config.test.ts`（P1-E1 验收 10-A2/A3/A4 可自动化部分）：独立新建学校 → 管理端权限 401 → 校历保存/校验/公共读取/桌面 real 客户端读取并按第 1 周周一计算教学周/假期在本学期与修改后刷新生效 → 审计不含备注全文；上传 txt 与两页中文 PDF → `/knowledge/search` 命中并带标题/来源/页码 → 重复 409/不支持 422 → 删除后不可检索 → 审计不含正文；保存先发后审 + 学校敏感词 + 发布上限 1 → 新帖立即可见、进待复核队列、命中自定义词、复核通过保持发布、超限 429 → 复核驳回转 rejected 并通知 → 切回先审后发并清除覆盖恢复默认 → 审计可查。
 - `tests/integration-privacy.test.ts`（P1-D 验收 09-A1/A3/A5、10-A1/A5 可自动化部分）：真实控制面 + 桌面真实客户端 + 管理端 HTTP → 管理端无/错/普通用户令牌 401 → 学校列表（profile 版本/能力）→ 新建学校（重复 slug 409）→ 公开目录可见 → 编辑名称/能力/profile 版本 → 停用后社区租户 403 → 启用 → 学校审计检索与 `school.create/update` 记录 → 同意记录与撤回 → 导出包仅含本人数据且不含 token/设备公钥/他人信息 → 越权下载 404 → 删除账号返回 30 天工单、旧令牌 401、已发布帖关闭且作者显示「已注销用户」、联系方式不可见、待审帖删除、本人申请删除 → 审计 `privacy.delete` 检索与 CSV 导出（BOM/附件头/不含联系方式与帖子标题）与学校维度 CSV 筛选 → 无令牌导出 401。
 
 ## 打包与签名（试点准备）

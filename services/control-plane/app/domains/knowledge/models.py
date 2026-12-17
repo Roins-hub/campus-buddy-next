@@ -19,6 +19,11 @@ class KnowledgeDoc(SQLModel, table=True):
     license: str = Field(default="", max_length=64)
     sha256: str = Field(max_length=64, index=True)
     status: str = Field(default="active", max_length=16)
+    # P1-E1 管理台上传来源（seed=示例/CLI 种子；upload=管理台上传）
+    source_type: str = Field(default="seed", max_length=16)
+    filename: str | None = Field(default=None, max_length=120)
+    content_type: str | None = Field(default=None, max_length=64)
+    uploaded_by: str | None = Field(default=None, max_length=64)
     created_at: datetime = Field(default_factory=utcnow)
 
 

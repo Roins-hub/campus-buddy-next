@@ -13,7 +13,7 @@ export async function readAdminToken(): Promise<string | undefined> {
   return value && value.trim() ? value.trim() : undefined
 }
 
-export type ForwardMethod = 'GET' | 'POST' | 'PATCH'
+export type ForwardMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 
 export interface ForwardResult {
   status: number
@@ -36,11 +36,15 @@ function buildHeaders(
     Accept: accept,
     Authorization: `Bearer ${token}`
   }
-  if (method === 'POST' || method === 'PATCH') {
+  if (method === 'POST' || method === 'PATCH' || method === 'PUT') {
     headers['Content-Type'] = 'application/json'
     headers['Idempotency-Key'] = `console-${crypto.randomUUID()}`
   }
   return headers
+}
+
+function hasJsonBody(method: ForwardMethod): boolean {
+  return method === 'POST' || method === 'PATCH' || method === 'PUT'
 }
 
 /** 服务端注入 Authorization 与 Idempotency-Key；令牌不返回给浏览器。 */
@@ -54,10 +58,7 @@ export async function forwardToControlPlane(
     response = await fetch(`${controlPlaneBaseUrl()}/v1/admin${path}${query}`, {
       method: options.method,
       headers: buildHeaders(options.method, options.token, 'application/json'),
-      body:
-        options.method === 'POST' || options.method === 'PATCH'
-          ? JSON.stringify(options.body ?? {})
-          : undefined,
+      body: hasJsonBody(options.method) ? JSON.stringify(options.body ?? {}) : undefined,
       cache: 'no-store'
     })
   } catch {

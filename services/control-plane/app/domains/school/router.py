@@ -12,6 +12,9 @@ from sqlmodel import Session, select
 from app.api.v1.deps import AuthContext, get_auth_context
 from app.core.db import get_session
 from app.core.errors import ProblemError
+from app.domains.admin.calendar import serialize_calendar
+from app.domains.admin.content_schemas import SchoolCalendarOut
+from app.domains.admin.models import SchoolCalendar
 from app.domains.school.models import Campus, ConnectorRelease, School, SchoolProfile
 from app.domains.school.schemas import (
     CampusOut,
@@ -137,6 +140,23 @@ def get_school_profile(
         signature_required=profile.signature_required,
         download_url=profile.download_url,
     )
+
+
+@router.get(
+    "/{slug}/calendar",
+    response_model=SchoolCalendarOut,
+    response_model_exclude_none=True,
+)
+def get_school_calendar(
+    slug: str,
+    _ctx: AuthContext = Depends(get_auth_context),
+    session: Session = Depends(get_session),
+) -> SchoolCalendarOut:
+    school = _get_school_by_slug(session, slug)
+    row = session.get(SchoolCalendar, school.id)
+    if row is None:
+        raise ProblemError("NOT_FOUND", "学校尚未配置校历")
+    return serialize_calendar(school.id, row)
 
 
 @router.get("/{slug}/connectors", response_model=ConnectorReleaseListResponse)

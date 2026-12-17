@@ -71,9 +71,14 @@ class ModerationResult:
     preview: str
 
 
-def _sensitive_words() -> dict[str, float]:
+def _sensitive_words(extra_words: tuple[str, ...] | list[str] = ()) -> dict[str, float]:
     words = dict(BUILTIN_SENSITIVE_WORDS)
     for raw in settings.community_sensitive_words.split(","):
+        word = raw.strip()
+        if word:
+            words.setdefault(word, EXTRA_SENSITIVE_WORD_WEIGHT)
+    # P1-E1 学校自定义敏感词：追加在全局词库之后（权重 0.7，去重）
+    for raw in extra_words:
         word = raw.strip()
         if word:
             words.setdefault(word, EXTRA_SENSITIVE_WORD_WEIGHT)
@@ -107,9 +112,10 @@ def moderate_post(
     body: str,
     tags: list[str],
     contact: str,
+    extra_words: tuple[str, ...] | list[str] = (),
 ) -> ModerationResult:
     """对帖子字段执行机审并返回打码后的内容、风险分与可解释规则列表。"""
-    words = _sensitive_words()
+    words = _sensitive_words(extra_words)
 
     word_hits: dict[str, float] = {}
     for text in (title, body, *tags, contact):

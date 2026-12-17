@@ -12,6 +12,7 @@
 | [0008](0008-p1b-model-gateway-and-knowledge-retrieval.md) | P1-B 模型接入（云端 AI 网关 + OpenAI 兼容适配器、暂不绑定厂商）与知识库检索（中文 BM25 优先 + 预留向量） | 已接受 |
 | [0009](0009-p1c-community-and-moderation.md) | P1-C 搭子广场与审核：五类帖模型、X-School-Id 租户上下文、先审后发+可解释机审与自动打码、举报/申诉、管理台 BFF 与最小管理台 | 已接受 |
 | [0010](0010-p1d-privacy-and-admin.md) | P1-D 隐私中心（同意/同步导出+下载/立即匿名化删除+30 天硬删 CLI/绑定前同意门禁）与管理台学校管理、审计检索与 CSV 导出 | 已接受 |
+| [0011](0011-admin-calendar-knowledge-moderation-policy.md) | 管理台内容配置（10-A2/A3/A4）：校历与学期、学校知识库上传（txt/md/csv/pdf 标准库解析）、学校审核策略（先审后发/先发后审、敏感词、发布上限） | 已接受 |
 
 ## 何时新增 ADR
 

@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describeError } from '../shared/errors'
+import { isoDateOf } from '../shared/format'
 import { validateRequest, type IpcChannel } from '../shared/ipc-schemas'
 import type {
   AcademicResponse,
@@ -52,6 +53,7 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolCalendarConfig,
   SchoolItem,
   SchoolListResult,
   SchoolSelectResult,
@@ -70,6 +72,11 @@ import type {
   ControlPlaneBackend,
   MaybePromise
 } from './backend/types'
+import {
+  applyCalendarToSchedule,
+  computeCalendarData,
+  scheduleWeekOverride
+} from './calendar'
 import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/store'
 import type { TimetableService } from './timetable/service'
 
@@ -112,6 +119,19 @@ async function resolveScopedSchoolId(services: DesktopServices): Promise<string 
   const school = await services.getSelectedSchool()
   if (!school) return undefined
   return school.id ?? `slug:${school.slug}`
+}
+
+/** 读取控制面校历配置（real 模式；未配置/404/异常返回 undefined 由调用方回退连接器）。 */
+async function loadSchoolCalendar(
+  controlPlane: ControlPlaneBackend,
+  school: SchoolItem
+): Promise<SchoolCalendarConfig | undefined> {
+  if (!controlPlane.getSchoolCalendar) return undefined
+  try {
+    return await controlPlane.getSchoolCalendar(school.slug)
+  } catch {
+    return undefined
+  }
 }
 
 /** 09-A1 门禁：是否已同意当前版本的隐私摘要（未同意不允许绑定校园账号）。 */
@@ -263,6 +283,11 @@ export function createIpcHandlers(
     'campus:academic:calendar': async (): Promise<AcademicResponse<CalendarData>> => {
       const school = await services.getSelectedSchool()
       if (!school) return errorResult('NOT_CONFIGURED')
+      // P1-E1（10-A2）：real 模式优先使用控制面校历；未配置/404 回退连接器校历
+      const calendar = await loadSchoolCalendar(controlPlane, school)
+      if (calendar) {
+        return { ok: true, data: computeCalendarData(calendar, isoDateOf(new Date())) }
+      }
       return await connector.calendar()
     },
 
@@ -273,8 +298,21 @@ export function createIpcHandlers(
       const query = payload as ScheduleQuery
       const status = await connector.getStatus([...school.capabilities])
       if (status.bound) {
+        // 控制面校历优先：传给连接器 week 并覆盖响应的 term/teachingWeek
+        const calendar = await loadSchoolCalendar(controlPlane, school)
+        const override = calendar
+          ? scheduleWeekOverride(calendar, query, isoDateOf(new Date()))
+          : undefined
+        if (override) {
+          const response = await connector.schedule({ ...query, week: override.week })
+          if (response.ok && response.data) {
+            return { ok: true, data: applyCalendarToSchedule(response.data, override) }
+          }
+          return response
+        }
         return await connector.schedule(query)
       }
+      // 手工导入课表仍按导入时指定的学期起始周计算
       const imported = timetable.scheduleFromImport(slug, query)
       if (imported) return { ok: true, data: imported }
       return errorResult('AUTH_REQUIRED')

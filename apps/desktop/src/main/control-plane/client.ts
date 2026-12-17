@@ -51,9 +51,11 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  SchoolCalendarConfig,
   SchoolItem,
   SchoolPolicy,
   SchoolSelectResult,
+  SchoolTerm,
   UserProfile,
   UserProfileResult,
   WireError
@@ -495,6 +497,49 @@ export class ControlPlaneClient implements ControlPlaneBackend {
       }
     } catch (error) {
       return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  /** P1-E1（10-A2）：读取学校校历配置；未配置（404）或网络异常返回 undefined 以便回退连接器。 */
+  async getSchoolCalendar(slug: string): Promise<SchoolCalendarConfig | undefined> {
+    try {
+      await this.ensureAccessToken()
+      const response = await this.raw(
+        'GET',
+        `/schools/${encodeURIComponent(slug)}/calendar`
+      )
+      const raw = response.json
+      if (!Array.isArray(raw.terms) || !Array.isArray(raw.holidays)) return undefined
+      const terms: SchoolTerm[] = []
+      for (const item of raw.terms) {
+        if (!item || typeof item !== 'object') continue
+        const term = item as Record<string, unknown>
+        if (
+          typeof term.name !== 'string' ||
+          typeof term.startDate !== 'string' ||
+          typeof term.endDate !== 'string' ||
+          typeof term.firstWeekMonday !== 'string'
+        ) {
+          continue
+        }
+        terms.push({
+          name: term.name,
+          startDate: term.startDate,
+          endDate: term.endDate,
+          firstWeekMonday: term.firstWeekMonday
+        })
+      }
+      const config: SchoolCalendarConfig = {
+        schoolId: String(raw.schoolId ?? ''),
+        calendarNote: typeof raw.calendarNote === 'string' ? raw.calendarNote : '',
+        terms,
+        holidays: raw.holidays.filter((item: unknown): item is string => typeof item === 'string')
+      }
+      if (typeof raw.updatedAt === 'string') config.updatedAt = raw.updatedAt
+      if (typeof raw.updatedBy === 'string') config.updatedBy = raw.updatedBy
+      return config
+    } catch {
+      return undefined
     }
   }
 
