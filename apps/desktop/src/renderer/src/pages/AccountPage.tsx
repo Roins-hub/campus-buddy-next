@@ -5,6 +5,7 @@ import type {
   AuthStatus,
   ConnectorStatus,
   SchoolItem,
+  UpdateCheckResult,
   WireError
 } from '../../../shared/ipc-types'
 import { Badge, btnDanger, btnPrimary, btnSecondary, capabilityLabels, Card, inputCls, PageHeading } from '../ui'
@@ -44,6 +45,27 @@ export function AccountPage({
   const [verifying, setVerifying] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const [error, setError] = useState<WireError | null>(null)
+  const [updateChannel, setUpdateChannel] = useState<'stable' | 'beta'>('stable')
+  const [updateBusy, setUpdateBusy] = useState(false)
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+  const [updateHint, setUpdateHint] = useState<string | null>(null)
+
+  const checkUpdate = async (): Promise<void> => {
+    setUpdateBusy(true)
+    setUpdateHint(null)
+    setUpdateResult(null)
+    try {
+      const result = await api.update.check({ channel: updateChannel })
+      setUpdateResult(result)
+      if (!result.available) {
+        setUpdateHint('当前已是最新版本，或当前版本未配置更新签名公钥。')
+      }
+    } catch {
+      setUpdateHint('检查更新失败，请稍后重试。')
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
 
   const sendCode = async (): Promise<void> => {
     setError(null)
@@ -210,6 +232,42 @@ export function AccountPage({
         <p>· 在隐私中心可管理用途同意、一键导出数据或删除账号；删除账号会立即清除本机凭据与缓存，云端匿名化并于 30 天后硬删残留。</p>
       </Card>
 
+      <Card className="flex flex-col gap-3 text-sm text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-slate-100">检查更新</h3>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="更新渠道"
+              className={`${inputCls} w-28`}
+              value={updateChannel}
+              onChange={(event) => setUpdateChannel(event.target.value as 'stable' | 'beta')}
+            >
+              <option value="stable">stable</option>
+              <option value="beta">beta</option>
+            </select>
+            <button
+              type="button"
+              className={btnSecondary}
+              disabled={updateBusy}
+              onClick={() => void checkUpdate()}
+            >
+              {updateBusy ? '检查中…' : '检查更新'}
+            </button>
+          </div>
+        </div>
+        {updateResult?.available ? (
+          <p className="text-xs leading-relaxed text-emerald-200">
+            发现{updateResult.direction === 'rollback' ? '回滚版本' : '新版本'} v
+            {updateResult.version}（{updateResult.channel}，sha256 {updateResult.sha256?.slice(0, 12)}…）
+            {updateResult.releaseNotes ? `：${updateResult.releaseNotes}` : ''}
+          </p>
+        ) : null}
+        {updateHint ? <p className="text-xs text-slate-500">{updateHint}</p> : null}
+        <p className="text-xs text-slate-500">
+          更新清单需通过 Ed25519 签名校验后才会提示；未配置签名公钥的环境默认不提示更新。
+        </p>
+      </Card>
+
       <Card className="flex flex-col gap-1 text-xs text-slate-500">
         <h3 className="mb-1 text-sm font-semibold text-slate-100">关于</h3>
         <p>
@@ -219,7 +277,7 @@ export function AccountPage({
             ? ` · Electron ${window.campusBuddy.versions.electron}`
             : ''}
         </p>
-        <p>当前为 P1-A M3 实现：使用本地 mock 控制面与 example-univ fixture 连接器（演示数据），不访问任何真实学校系统。</p>
+        <p>默认 mock 模式使用本地示例数据离线演示；real 模式连接控制面与本机连接器，真实学校接入需书面授权与 profile 配置。</p>
       </Card>
     </div>
   )

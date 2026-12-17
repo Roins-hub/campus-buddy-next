@@ -474,6 +474,12 @@ export interface PrivacyDeleteResult {
 export interface UpdateCheckResult {
   available: boolean
   version?: string
+  channel?: 'stable' | 'beta'
+  direction?: 'upgrade' | 'rollback'
+  downloadUrl?: string
+  sha256?: string
+  releaseNotes?: string
+  publishedAt?: string
 }
 
 /** 助手对话事件（对齐 packages/contracts/ipc/channels.yaml 的 campus:chat:event） */

@@ -13,6 +13,8 @@ from app.domains.consent.router import router as consent_router
 from app.domains.identity.router import router as identity_router
 from app.domains.knowledge.router import router as knowledge_router
 from app.domains.privacy.router import router as privacy_router
+from app.domains.release.admin_router import router as release_admin_router
+from app.domains.release.router import router as release_router
 from app.domains.school.router import router as school_router
 
 # v1 业务路由，接口契约见 packages/contracts/openapi/campus-buddy.v1.yaml
@@ -31,3 +33,5 @@ router.include_router(admin_router)
 router.include_router(admin_calendar_router)
 router.include_router(admin_knowledge_router)
 router.include_router(admin_policy_router)
+router.include_router(release_router)
+router.include_router(release_admin_router)

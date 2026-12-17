@@ -22,7 +22,9 @@
 - [ ] 匿名化 fixture 回归通过：`apps/campus-connector` 的 `pytest`、`mcp_smoke.py --fixture`；桌面端 `npm test` 与真实三端集成测试通过。
 - [ ] 真实模式桌面端验证：`CAMPUS_DESKTOP_BACKEND=real` + `CAMPUS_CONNECTOR_SECRET_BACKEND=keyring` 在 Windows 上完成一次完整绑定/查询/解绑，确认钥匙串条目写入与清除、Cookie 不落盘。
 - [ ] 密码错误、验证码、MFA、学校系统超时/5xx/429、页面改版（`SCHEMA_CHANGED`）、未绑定、断网等降级提示均有人工验证记录。
-- [ ] 桌面打包与签名：Windows 安装包（NSIS/便携版）已用代码签名证书签名并通过 SmartScreen 验证；升级/回滚通道明确（当前打包脚本与签名配置见 `apps/desktop/README.md`）。
+- [ ] 桌面打包与签名：Windows 安装包（NSIS/便携版）已用代码签名证书签名并通过 SmartScreen 验证；使用 `npm run package:win:release`（执行 `release-preflight` 校验签名环境变量与产物）构建，并用 `scripts/release-manifest.mjs` 生成签名清单发布到「发布管理」；灰度/回滚与备份恢复流程见 `docs/ops/RELEASE-RUNBOOK.md`。
+- [ ] 发布与可观测性：控制面生产环境配置 `CAMPUS_CP_METRICS_TOKEN`，`/readyz` 与 `/metrics` 已接入监控，告警规则已按 `docs/ops/prometheus-alerts.example.yml` 配置；桌面端构建配置 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY`，完成一次发布→灰度→回滚演练并留有审计记录。
+- [ ] 法务文本：`docs/legal/PRIVACY-POLICY.md` 与 `docs/legal/USER-AGREEMENT.md` 已由法务定稿、替换占位联系方式并随安装包/官网发布。
 - [ ] 外链白名单：真实学校域名已纳入桌面端外链/导航校验（当前仅 `example-univ` 域名，接入新学校时需更新）。
 - [ ] 学校系统页面结构变更监控：至少保留 fixture 回归入口与 `SCHEMA_CHANGED` 告警/反馈路径。
 

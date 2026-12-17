@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
-    模型网关、搭子广场、内容审核、隐私与审计。
+    模型网关、搭子广场、内容审核、隐私与审计、管理台内容配置与桌面发布通道。
 
     约定：
     - 所有业务接口以 `/v1` 为前缀；本文件 servers 已包含 `/v1`。
@@ -39,6 +39,8 @@ tags:
     description: 匿名遥测
   - name: Admin
     description: 管理台
+  - name: Releases
+    description: 桌面发布与更新通道
 security:
   - bearerAuth: []
 paths:
@@ -310,6 +312,43 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/ConnectorRelease" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /releases/desktop:
+    get:
+      tags: [Releases]
+      operationId: checkDesktopUpdate
+      summary: 查询桌面端可用更新（stable/beta 分渠道 + 灰度 + 回滚）
+      description: |
+        按平台、架构、渠道与当前版本查询可用发布：
+        - 仅考虑 status=active 且 rolloutPercent>0 的发布；
+        - 灰度按 `sha256("<deviceId>:<releaseId>")` 的确定性分桶（< rolloutPercent 放量），deviceId 取自当前登录设备；
+        - 目标版本为满足灰度条件的最高版本；目标版本高于当前版本 direction=upgrade，低于当前版本 direction=rollback，
+          相等或无可用版本返回 available=false；
+        - 返回 release 含 downloadUrl、sha256、signature（Ed25519 base64）等字段，桌面端必须校验签名后才能提示更新。
+      parameters:
+        - name: platform
+          in: query
+          required: true
+          schema: { enum: [win32, darwin, linux] }
+        - name: arch
+          in: query
+          required: true
+          schema: { enum: [x64, arm64] }
+        - name: channel
+          in: query
+          schema: { enum: [stable, beta], default: stable }
+        - name: currentVersion
+          in: query
+          required: true
+          schema: { type: string, minLength: 5, maxLength: 32, pattern: "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" }
+      responses:
+        "200":
+          description: 更新检查结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesktopUpdateCheck" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /bindings/attest:
     post:
@@ -1463,6 +1502,123 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
+  /admin/desktop-releases:
+    get:
+      tags: [Admin]
+      operationId: adminListDesktopReleases
+      summary: 桌面端发布记录列表
+      security:
+        - adminAuth: []
+      parameters:
+        - name: platform
+          in: query
+          schema: { enum: [win32, darwin, linux] }
+        - name: arch
+          in: query
+          schema: { enum: [x64, arm64] }
+        - name: channel
+          in: query
+          schema: { enum: [stable, beta] }
+        - name: status
+          in: query
+          schema: { enum: [active, revoked] }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 发布记录列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesktopReleaseList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+    post:
+      tags: [Admin]
+      operationId: adminCreateDesktopRelease
+      summary: 发布桌面端版本（签名清单）
+      description: |
+        登记一条桌面端发布记录并写审计 release.desktop.publish（仅记录版本/平台/架构/渠道/灰度/哈希）。
+        校验：版本为 semver（≤32 字符）、sha256 为 64 位小写十六进制、signature 为 base64、downloadUrl 必须为 https；
+        同一 platform+arch+channel+version 重复发布返回 409 CONFLICT。
+      security:
+        - adminAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DesktopReleaseCreate" }
+      responses:
+        "201":
+          description: 已发布
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesktopRelease" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/desktop-releases/{id}:
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateDesktopRelease
+      summary: 调整发布灰度比例、状态或说明
+      description: 至少提供一个字段；写审计 release.desktop.update。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DesktopReleaseUpdate" }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesktopRelease" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/desktop-releases/{id}/rollback:
+    post:
+      tags: [Admin]
+      operationId: adminRollbackDesktopRelease
+      summary: 回滚桌面端发布（撤销该版本）
+      description: 将发布状态置为 revoked 并写审计 release.desktop.rollback；客户端下次检查更新会回退到较低的有效版本。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 已回滚
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesktopRelease" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /admin/audit-logs:
     get:
       tags: [Admin]
@@ -2028,6 +2184,114 @@ components:
           minimum: 0
           maximum: 100
           description: 传整数覆盖（0=不限）；传 null 清除覆盖使用全局默认
+
+    DesktopRelease:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - platform
+        - arch
+        - channel
+        - version
+        - downloadUrl
+        - sha256
+        - signature
+        - rolloutPercent
+        - status
+        - publishedAt
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        channel: { enum: [stable, beta] }
+        version: { type: string, maxLength: 32 }
+        downloadUrl: { type: string, format: uri, maxLength: 500 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        signature: { type: string, maxLength: 512, description: Ed25519 签名（base64），签名原文见 ADR-0012 }
+        sizeBytes: { type: integer, minimum: 1 }
+        rolloutPercent: { type: integer, minimum: 0, maximum: 100 }
+        status: { enum: [active, revoked] }
+        releaseNotes: { type: string, maxLength: 500 }
+        publishedBy: { type: string, maxLength: 64 }
+        publishedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    DesktopReleaseCreate:
+      type: object
+      additionalProperties: false
+      required: [platform, arch, channel, version, downloadUrl, sha256, signature]
+      properties:
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        channel: { enum: [stable, beta] }
+        version: { type: string, minLength: 5, maxLength: 32 }
+        downloadUrl: { type: string, format: uri, maxLength: 500 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        signature: { type: string, minLength: 16, maxLength: 512 }
+        sizeBytes: { type: integer, minimum: 1 }
+        rolloutPercent: { type: integer, minimum: 0, maximum: 100, default: 100 }
+        releaseNotes: { type: string, maxLength: 500 }
+
+    DesktopReleaseUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        rolloutPercent: { type: integer, minimum: 0, maximum: 100 }
+        status: { enum: [active, revoked] }
+        releaseNotes: { type: [string, "null"], maxLength: 500 }
+
+    DesktopReleaseList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DesktopRelease" }
+        page: { $ref: "#/components/schemas/PageMeta" }
+
+    DesktopUpdateRelease:
+      type: object
+      additionalProperties: false
+      required:
+        - releaseId
+        - version
+        - channel
+        - platform
+        - arch
+        - downloadUrl
+        - sha256
+        - signature
+        - publishedAt
+        - direction
+        - rolloutPercent
+      properties:
+        releaseId: { type: string, format: uuid }
+        version: { type: string, maxLength: 32 }
+        channel: { enum: [stable, beta] }
+        platform: { enum: [win32, darwin, linux] }
+        arch: { enum: [x64, arm64] }
+        downloadUrl: { type: string, format: uri, maxLength: 500 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        signature: { type: string, maxLength: 512 }
+        sizeBytes: { type: integer, minimum: 1 }
+        releaseNotes: { type: string, maxLength: 500 }
+        publishedAt: { type: string, format: date-time }
+        direction: { enum: [upgrade, rollback] }
+        rolloutPercent: { type: integer, minimum: 0, maximum: 100 }
+
+    DesktopUpdateCheck:
+      type: object
+      additionalProperties: false
+      required: [available, currentVersion, channel]
+      properties:
+        available: { type: boolean }
+        currentVersion: { type: string }
+        channel: { enum: [stable, beta] }
+        release: { $ref: "#/components/schemas/DesktopUpdateRelease" }
 
     SchoolProfileSummary:
       type: object

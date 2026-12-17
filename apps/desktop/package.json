@@ -15,9 +15,12 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "test:integration": "vitest run tests/integration-real.test.ts tests/integration-chat.test.ts tests/integration-community.test.ts tests/integration-privacy.test.ts tests/integration-admin-config.test.ts",
+    "test:integration": "vitest run tests/integration-real.test.ts tests/integration-chat.test.ts tests/integration-community.test.ts tests/integration-privacy.test.ts tests/integration-admin-config.test.ts tests/integration-release.test.ts",
     "package:dir": "npm run build && electron-builder --win --x64 --dir --publish never",
-    "package:win": "npm run build && electron-builder --win nsis portable --x64 --publish never"
+    "package:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
+    "package:win:release": "npm run package:win && node scripts/release-preflight.mjs --require-signing --require-artifacts",
+    "release:preflight": "node scripts/release-preflight.mjs --require-signing",
+    "release:manifest": "node scripts/release-manifest.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,8 +1,8 @@
 # 校园搭子管理台（console）
 
-最小 Next.js 管理台（ADR-0005 / ADR-0009 / ADR-0010 / ADR-0011）：承载 P1-C 的 **审核队列、举报处置、申诉处置**、
-P1-D 的 **学校管理、审计日志检索与 CSV 导出** 与 P1-E1 的 **校历、学校知识库上传管理、审核策略配置**（10-A2/A3/A4），
-以及对应 BFF；不直连数据库、不保存正文、不承载学生端功能。
+最小 Next.js 管理台（ADR-0005 / ADR-0009 / ADR-0010 / ADR-0011 / ADR-0012）：承载 P1-C 的 **审核队列、举报处置、申诉处置**、
+P1-D 的 **学校管理、审计日志检索与 CSV 导出**、P1-E1 的 **校历、学校知识库上传管理、审核策略配置**（10-A2/A3/A4）与
+P1-E 的 **桌面发布管理**（发布记录、灰度调整、回滚），以及对应 BFF；不直连数据库、不保存正文、不承载学生端功能。
 
 ## 功能
 
@@ -30,6 +30,9 @@ P1-D 的 **学校管理、审计日志检索与 CSV 导出** 与 P1-E1 的 **校
 - 审核策略（P1-E1，10-A4）：选择学校后切换审核模式（先审后发/先发后审）、编辑学校自定义敏感词（每行/逗号分隔，
   自动去重）、设置单用户 24 小时发布上限（留空=跟随全局，0=不限），展示当前生效上限与更新信息；
   保存后立即生效并写审计（只记录模式/词数量/覆盖值）；审核队列快照中标识 `reviewMode` 便于复核先发后审帖子。
+- 发布管理（P1-E，ADR-0012）：按平台/架构/渠道/状态筛选与分页查看桌面发布记录；发布新版本（semver 版本、
+  https 下载地址、64 位小写 sha256、base64 Ed25519 签名、安装包大小、灰度 0～100、更新说明）；调整灰度比例、撤销/重新启用、
+  回滚（二次确认，置为 revoked）；发布/调整/回滚均写审计，不记录签名私钥。真实签名证书与安装包构建见 `docs/ops/RELEASE-RUNBOOK.md`。
 
 ## 本地运行
 
@@ -71,7 +74,8 @@ npm run dev   # http://127.0.0.1:3100
   `POST moderation/{id}/decision`、`POST appeals/{id}/decision`、`GET/POST schools`、`PATCH schools/{uuid}`、
   `GET audit-logs`、`GET audit-logs/export`（CSV 原样透传）、P1-E1 的 `GET/PUT schools/{uuid}/calendar`、
   `GET/POST schools/{uuid}/knowledge/docs`、`DELETE schools/{uuid}/knowledge/docs/{uuid}`、
-  `GET/PUT schools/{uuid}/moderation-policy`，不会成为任意管理端代理；PUT/POST/PATCH 由 BFF 注入 `Idempotency-Key`，
+  `GET/PUT schools/{uuid}/moderation-policy`、P1-E 的 `GET/POST desktop-releases`、`PATCH desktop-releases/{uuid}`、
+  `POST desktop-releases/{uuid}/rollback`，不会成为任意管理端代理；PUT/POST/PATCH 由 BFF 注入 `Idempotency-Key`，
   DELETE 返回 204 空响应体。
 - 管理员令牌不写入前端状态、日志或 URL；浏览器端不保存正文；审计日志由控制面写入，不含正文全文与联系方式，
   CSV 导出同样不含正文/联系方式/凭据并做公式注入转义。
@@ -79,6 +83,8 @@ npm run dev   # http://127.0.0.1:3100
 - 校历/知识库/审核策略配置均需管理员令牌（经 BFF 服务端 Cookie 注入），普通用户令牌 401；知识库仅支持
   `.txt/.md/.csv/.pdf`（PDF 由控制面纯标准库解析文本，扫描件无文本返回 422），同校同内容 sha256 去重；
   学校敏感词仅管理端可见，不通过公开学校目录返回。
+- 发布管理不接触签名私钥与证书（私钥只在发布流水线环境变量）；控制面仅校验签名格式并存储公开清单字段，
+  桌面端自行用构建期公钥校验清单签名后才提示更新；发布回滚写审计，不影响已发布客户端的数据与登录状态。
 
 ## 脚本与 CI
 

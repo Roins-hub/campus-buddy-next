@@ -589,3 +589,36 @@ python scripts\validate_contracts.py
   广场与审核、隐私与管理台、管理台内容配置）本地 5/5 通过；CI 9/9 全绿后合并 main。
 - **下一步**：管理端角色/双人复核、审计全文检索、异步导出队列与定时清理任务；随后 P1-E 发布硬化（正式签名、自动更新、
   侧车打包）与真实学校/真实模型接入。
+
+## 16. P1-E 发布硬化落地进展（2026-12-17 更新）
+
+- **范围与拍板**：落实 HANDOVER §6 P1-E 中可自动化部分：桌面发布通道（stable/beta、灰度、回滚）、Ed25519 签名更新清单校验、
+  管理台发布管理、`/readyz` 就绪探针与 Prometheus `/metrics`、发布预检/签名清单脚本、法务草案与发布/备份恢复/告警运维文档；
+  真实 Windows EV 证书、Apple 公证、Linux 包签名、ICP/等保/算法备案与生产监控后端作为组织外部依赖由环境变量与
+  `docs/ops/RELEASE-RUNBOOK.md` 承接，不落仓库。不引入 electron-updater/Prometheus 客户端等第三方依赖；不做自动静默安装与真实崩溃上报后端。
+  计划见 `docs/handover/P1-E2-PLAN.md`，架构决策见 `docs/adr/0012-release-hardening.md`。
+- **契约（E0）**：OpenAPI 升至 0.6.0：新增 `GET /v1/releases/desktop`、管理端 `GET/POST /v1/admin/desktop-releases`、
+  `PATCH /v1/admin/desktop-releases/{id}`、`POST /v1/admin/desktop-releases/{id}/rollback` 及
+  `DesktopRelease/DesktopReleaseCreate/DesktopReleaseUpdate/DesktopReleaseList/DesktopUpdateRelease/DesktopUpdateCheck` schema；
+  `capabilities.yaml` 新增 `CAP-RELEASE`；`ipc/channels.yaml` 扩展 `campus:update:check` 响应字段；契约校验 21 checks、交叉引用 248 checks。
+- **控制面（E1）**：新增 `desktop_release` 表与迁移 `0006_release_hardening`；`app/domains/release/` 实现 semver 比较、
+  确定性灰度分桶 `sha256("<deviceId>:<releaseId>") % 100 < rolloutPercent`、最高 active 版本选择（高于当前 `upgrade`、
+  低于当前 `rollback`）、发布/调整/回滚与审计 `release.desktop.publish/update/rollback`（不落签名私钥）；
+  `app/core/metrics.py` 零依赖进程内指标 + 中间件按路由模板聚合；`/readyz` 数据库探针（503 degraded 不泄露细节）；
+  `/metrics` 支持 `CAMPUS_CP_METRICS_TOKEN`（未配置仅 local/dev/test 可访问）；**86 pytest**（ruff 通过），新增
+  `test_release.py`、`test_ops_metrics.py`。
+- **管理台（E2）**：新增「发布管理」页签（筛选/分页、发布表单、调整灰度、撤销/启用、回滚二次确认），BFF 白名单扩展
+  desktop-releases 路径，审计动作下拉补充；`typecheck`/`build` 通过，并用真实控制面 + `next start` 实测 BFF 登录 Cookie、
+  发布记录创建/列表/调灰度/回滚（回滚请求携带 JSON 空体以通过 BFF 解析）。
+- **桌面端（E3）**：`shared/ipc-types.ts` 扩展 `UpdateCheckResult`；新增 `main/update.ts`（semver 比较、签名规范原文、
+  Ed25519 验签 fail closed、平台/渠道/方向一致性校验）；`ControlPlaneClient.checkDesktopUpdate`；`campus:update:check` 真实实现；
+  「我的」页新增「检查更新」卡片（stable/beta、版本/回滚/说明展示）；新增 `scripts/release-manifest.mjs`（生成签名清单）
+  与 `scripts/release-preflight.mjs`（版本/Windows 签名环境变量/产物预检），`package:win:release` 强制预检；
+  electron-builder 补充 mac/linux 目标占位与签名/公证说明；**73 vitest**（含 `update.test.ts`、客户端更新用例与脚本自测；typecheck/build 通过）。
+- **验收（E4）**：新增 `tests/integration-release.test.ts`（发布灰度 0→100 → 桌面 real 客户端读取并验签 → 高版本发布后回滚得到
+  rollback → beta 渠道隔离 → 审计不含签名 → `/readyz` `/metrics` 抓取）；`npm run test:integration` 六组（三端闭环、助手闭环、
+  广场与审核、隐私与管理台、管理台内容配置、发布硬化）本地 6/6 通过；新增 `docs/legal/PRIVACY-POLICY.md`、
+  `docs/legal/USER-AGREEMENT.md`、`docs/ops/RELEASE-RUNBOOK.md`、`docs/ops/prometheus-alerts.example.yml`；
+  根 README、控制面/管理台/桌面端 README、`.env.example` 与试点检查单已更新；CI 9/9 全绿后合并 main。
+- **下一步**：管理端角色/双人复核、审计全文检索、异步导出队列与定时清理任务；真实证书签名/公证/备案与生产监控后端接入；
+  自动静默更新安装器、真实崩溃上报与 Python 侧车分发的正式方案；真实学校授权与真实模型接入。
