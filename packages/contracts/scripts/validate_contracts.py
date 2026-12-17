@@ -84,14 +84,14 @@ def main() -> int:
     for path in sorted(ROOT.glob("errors/*.yaml")) + sorted(ROOT.glob("ipc/*.yaml")):
         check(isinstance(load_yaml(path), dict), f"yaml root object: {path}")
 
-    openapi_path = ROOT / "openapi/campus-buddy.v1.yaml"
-    spec = load_yaml(openapi_path)
-    global CHECKED
-    CHECKED += 1
-    try:
-        validate_openapi(spec)
-    except Exception as exc:  # noqa: BLE001 - 校验器异常类型不稳定
-        ERRORS.append(f"OpenAPI: {openapi_path}: {exc}")
+    for openapi_path in sorted(ROOT.glob("openapi/*.yaml")):
+        spec = load_yaml(openapi_path)
+        global CHECKED
+        CHECKED += 1
+        try:
+            validate_openapi(spec)
+        except Exception as exc:  # noqa: BLE001 - 校验器异常类型不稳定
+            ERRORS.append(f"OpenAPI: {openapi_path}: {exc}")
 
     if ERRORS:
         print(f"FAILED ({len(ERRORS)} error(s), {CHECKED} check(s))")

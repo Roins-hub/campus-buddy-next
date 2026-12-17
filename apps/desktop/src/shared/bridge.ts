@@ -5,6 +5,10 @@ import type {
   AppInfo,
   AuthStatus,
   CalendarData,
+  ChatCancelResult,
+  ChatEventPayload,
+  ChatSendRequest,
+  ChatSendResult,
   CommunityListResult,
   ConnectorBindResult,
   ConnectorStatus,
@@ -81,5 +85,11 @@ export interface CampusBuddyBridge {
   }
   notify: {
     list: () => Promise<NotificationListResult>
+  }
+  chat: {
+    send: (payload: ChatSendRequest) => Promise<ChatSendResult>
+    cancel: (payload: { runId: string }) => Promise<ChatCancelResult>
+    /** 订阅主进程推送的对话事件；返回取消订阅函数 */
+    onEvent: (callback: (payload: ChatEventPayload) => void) => () => void
   }
 }

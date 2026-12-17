@@ -481,3 +481,10 @@ python scripts\validate_contracts.py
 - **核对清单**：`docs/handover/TAKEOVER-CHECKLIST.md`（收件、验仓、复跑验证、路径差异、契约与产品差异）；**P1-A 计划**：`docs/handover/P1-A-PLAN.md`。
 - **启动与验证命令**已更新到根 `README.md`（Windows PowerShell 7）。
 - **仍待处理**：§7 风险表全部有效；其中 P1-A 开工前需先补契约（手机号/邮箱登录端点、设备挑战端点、绑定签名原文、学校搜索字段、绑定页错误回传），见 `P1-A-PLAN.md` §3。
+
+## 12. P1-A / P1-B 落地进展（2026-12-17 更新）
+
+- **P1-A（账号与校园闭环）完成**：控制面 M1（设备优先账号、邮箱可选、学校目录、绑定证明、同意记录）、连接器 M2（fixture 基线：profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析、7 个 MCP 工具）、桌面端 M3–M4（mock 离线闭环 + 真实三端联调：`BIND_URL` 绑定页、绑定证明签名上传、解绑）；试点准备（`docs/pilot/`、profile 模板与 `validate_profile.py`、`electron-builder` 打包与 CI `package-windows`）。计划与状态见 `docs/handover/P1-A-PLAN.md`。
+- **P1-B（助手闭环）完成**：按 ADR-0008 实现「控制面云端 AI 网关 + OpenAI 兼容适配器 + 暂不绑定厂商 + 中文 BM25 知识库优先 + 本地单 Agent 工具循环 + 桌面 toolBridge」：控制面知识库（入库/检索/引用）与 AI 网关（mock/OpenAI 兼容、零留存用量、限流、学校策略）、`agent-runtime`（`/v1/runs` SSE、取消、会话隔离、脱敏）、桌面端「助手」页与主进程链路（首次 AI 告知、流式、工具卡片、引用、取消/重试、换校/换号清空会话、mock/real 双后端）。CI `integration` 覆盖 05-A1～A9 可自动化验收（真实控制面 mock 模型 + 真实 agent-runtime + fixture 连接器 + 桌面真实客户端）。计划、验收对照见 `docs/handover/P1-B-PLAN.md`。
+- **验证基线**：控制面 39 pytest、agent-runtime 32 pytest、连接器 42 pytest、桌面端 49 vitest（真实集成默认跳过、CI 运行）、契约校验/漂移/文档链接/许可门禁全绿；`integration` job 同时运行三端闭环与助手闭环集成测试。
+- **下一步**：P1-C 搭子与审核（待产品确认）、P1-D 管理台/隐私/知识库后台上传入库、P1-E 发布硬化（正式签名、自动更新、侧车打包）；真实学校授权与真实模型接入见根 `README.md` 当前状态。

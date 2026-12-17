@@ -1,6 +1,6 @@
 # services/control-plane
 
-云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：当前实现 P1-A M1 最小切片 —— **设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`。
+云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）与 P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`。
 
 ## 技术栈
 
@@ -15,7 +15,8 @@
 ```
 app/
 ├── main.py              # FastAPI 装配（中间件 / 异常处理 / 路由）
-├── seed.py              # python -m app.seed：写入虚构示例学校 example-univ
+├── seed.py              # python -m app.seed：写入虚构示例学校 example-univ + 示例知识库文档
+├── seed_knowledge.py    # python -m app.seed_knowledge：单独入库/刷新示例知识库
 ├── models.py            # 汇总 ORM 模型（供 SQLModel.metadata / Alembic 使用）
 ├── api/
 │   ├── health.py        # /healthz（不依赖数据库）
@@ -32,10 +33,12 @@ app/
     ├── identity/        # 设备注册/挑战/令牌、refresh 轮换、logout、email 验证码、/auth/me
     ├── school/          # 学校搜索/详情/profile 摘要/适配器版本列表
     ├── binding/         # 绑定证明 attest / 列表 / 解绑（跨用户 404）
-    └── consent/         # 同意记录列表 / upsert
-alembic/                 # 迁移环境与 0001_initial
+    ├── consent/         # 同意记录列表 / upsert
+    ├── knowledge/       # 文档/切片模型、切片入库、中文 BM25 检索（按 school_id 严格隔离）、示例文档
+    └── ai/              # 模型网关：/ai/models、/ai/chat SSE、mock/OpenAI 兼容适配器、滑动窗口限流、ai_usage 用量计量
+alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai
 alembic.ini
-tests/                   # 28 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移
+tests/                   # 39 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关
 ```
 
 ## 本地启动（Windows PowerShell 7）
@@ -48,7 +51,7 @@ Copy-Item .env.example .env
 $env:CAMPUS_CP_DATABASE_URL = "sqlite:///./campus-dev.db"
 $env:CAMPUS_CP_ENVIRONMENT = "local"
 uv sync
-uv run python -m app.seed            # 建表（开发便捷）并写入虚构示例学校 example-univ
+uv run python -m app.seed            # 建表（开发便捷）并写入虚构示例学校 example-univ 与示例知识库文档
 uv run uvicorn app.main:app --reload --port 8000
 # 另开窗口：
 curl.exe http://127.0.0.1:8000/healthz
@@ -99,6 +102,9 @@ uv run pytest -q
 | | `GET /bindings` | 当前用户绑定列表 |
 | | `DELETE /bindings/{id}` | 解绑（软删除为 `revoked`）；非本人绑定返回 404 |
 | 同意 | `GET /consents` / `POST /consents` | 按 `purpose + policyVersion` 记录授权/撤回 |
+| 知识库（P1-B） | `POST /knowledge/search` | 校内制度/办事指南中文 BM25 检索：请求 `{schoolId, query, topK(1..10，默认 5), filters?}`；返回 `{chunks:[{docId, docTitle, page?, snippet, sourceUrl, score}], tookMs}`；严格按 `school_id` 与 `status=active` 过滤，无跨校结果 |
+| 模型网关（P1-B） | `GET /ai/models` | 模型列表；可选 `schoolId` 应用学校策略（`allowCloudOrchestration`、`modelAllowlist`）后返回 `allowed` |
+| | `POST /ai/chat` | OpenAI 兼容对话补全（SSE，`stream: true`）；支持 `tools` 工具名与 assistant `toolCalls`/tool `toolCallId` 消息；`ai_provider=mock` 为确定性回放，`openai_compatible` 透传云端模型；按 `userId:deviceId` 滑动窗口限流（超限 429 `RATE_LIMITED_API` + `Retry-After`）；**零留存**：只写 `ai_usage`（模型、token 数、延迟、学校，无正文） |
 
 统一约定：
 
@@ -113,6 +119,8 @@ uv run pytest -q
 - 验证码只存 HMAC 摘要，一次性使用、有有效期与尝试次数上限；`email_mode=console` 仅允许 `local/dev/test` 环境（日志中邮箱为掩码），生产环境需接入 SMTP（后续切片）。
 - 绑定记录只保存随机 `subjectRef`、`maskedSubject`、`adapterId`、`verifiedAt`；`subjectRef` 随机生成，不得由学号推导。
 - 设备公钥明文可存；设备注册接口不接收任何校园账号/密码。
+- AI 网关**零留存**：不保存对话正文、提示词或模型回复；`ai_usage` 只记录 `userId/deviceId/school_id/model/tokens_in/tokens_out/latency_ms/created_at`。模型密钥只在控制面环境变量中，日志不输出请求体、响应体或密钥。
+- 知识库仅保存学校公开制度/办事指南类文档切片及来源 URL；`embedding` 列预留（P1-B 先中文关键词/BM25，向量检索后续接入）。
 
 ## 配置（`CAMPUS_CP_` 前缀，详见 `.env.example`）
 
@@ -125,11 +133,17 @@ uv run pytest -q
 | `CAMPUS_CP_EMAIL_MODE` | `console`（仅 local/dev/test；验证码输出到 `campus.email` 日志即 uvicorn stderr，响应不回传验证码；生产需 SMTP，后续实现） |
 | `CAMPUS_CP_EMAIL_CODE_TTL_SECONDS` / `..._COOLDOWN_SECONDS` / `..._MAX_ATTEMPTS` | 验证码有效期/冷却/最大尝试 |
 | `CAMPUS_CP_SEED_DEMO_SCHOOL` | 是否允许 seed 写入 `example-univ` |
-| `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用 |
+| `CAMPUS_CP_AI_PROVIDER` | `mock`（默认，本地/CI 确定性回放，不访问外网）或 `openai_compatible` |
+| `CAMPUS_CP_AI_BASE_URL` / `CAMPUS_CP_AI_API_KEY` | OpenAI 兼容上游地址与密钥（仅 `openai_compatible` 使用；密钥只在控制面环境变量，不落仓库/日志） |
+| `CAMPUS_CP_AI_MODELS` / `CAMPUS_CP_AI_DEFAULT_MODEL` | 可用模型列表（逗号分隔）/ 默认模型 |
+| `CAMPUS_CP_AI_TIMEOUT_SECONDS` | 上游模型超时（默认 30s） |
+| `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE` | 按 `userId:deviceId` 的每分钟对话请求上限（默认 30） |
+| `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用（P1-B 知识库入库先用 `python -m app.seed_knowledge` / `app.seed` 的 CLIs，管理台上传入库待 P1-D 补契约） |
 
-## M1 暂未覆盖（后续切片）
+## P1-B 暂未覆盖 / 后续切片
 
 - 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却；Redis 速率限制待接入）。
-- PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` 过滤，跨用户/跨租户 404 已覆盖；RLS 与跨校租户隔离在 P1-D/M2 补齐）。
+- PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` / `school_id` 过滤，跨用户/跨校隔离已覆盖；RLS 在 P1-D 补齐）。
 - `Idempotency-Key` 重放缓存（当前仅校验格式；重复提交由业务唯一性约束/冲突处理兜底）。
-- 管理台/知识库/搭子/审核/隐私导出删除等接口（P1-B 之后）。
+- 知识库管理后台（文档上传/审核/下架）与向量检索（`embedding` 列与检索接口预留）、真实模型供应商接入（只用 mock 跑通，填 `CAMPUS_CP_AI_*` 即可切换 OpenAI 兼容模型）。
+- 搭子广场/审核、管理台、隐私导出删除等接口（P1-C / P1-D）。

@@ -6,23 +6,25 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）M0–M4 已完成，并完成试点准备的可交付部分：`docs/pilot/`（试点启动清单、学校接入 runbook、匿名化 fixture 指南）、学校 profile 模板与校验脚本、桌面端 `electron-builder` 打包配置（Windows NSIS 安装包 + 便携版预览包，CI `package-windows` 验证）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture，**不访问真实学校系统**。下一步：真实学校书面授权/测试账号、按真实页面扩展 kit/fixture、正式代码签名证书与 SmartScreen 验证、连接器 Python 侧车打包。详见 [docs/pilot/README.md](docs/pilot/README.md) 与 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。`apps/agent-runtime` 仍为占位。
+> **当前状态**：P1-A（账号与校园闭环）M0–M4 + 试点准备、**P1-B（助手闭环）B0–B5** 已完成：控制面校内制度 BM25 检索 + AI 模型网关（mock 回放 / OpenAI 兼容适配器、零留存、限流、学校策略）、本地 `agent-runtime` 单 Agent 工具循环与 SSE 事件、桌面端「助手」页（流式回答、工具卡片、引用列表、取消/重试、首次提问告知、换校/换号清空会话）、桌面本机回环 toolBridge 复用已绑定连接器会话；`integration` CI 覆盖 05-A1～A9 可自动化验收。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：P1-C 搭子与审核（待产品确认）、P1-D 管理台/隐私/知识库后台上传、真实学校授权与真实模型接入、正式签名与侧车打包。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
 
 ## 架构定位
 
 ```
 ┌────────────────────────────────────────────────────┐
 │ apps/desktop（Electron 45 + React 19 + Vite 8）    │
-│ 界面外壳、窗口、IPC；监管本地侧车（规划中）        │
+│ 界面外壳、窗口、IPC、助手页；按需拉起本地侧车      │
+│ 主进程持有已绑定连接器会话 + 本机 toolBridge       │
 └──────────┬────────────────────────┬────────────────┘
            │ HTTP / SSE             │ HTTPS
 ┌──────────▼─────────────┐   ┌──────▼─────────────────────────────┐
 │ apps/agent-runtime     │   │ services/control-plane             │
 │ Python 3.12 + FastAPI  │   │ Python 3.12 + FastAPI              │
-│ 本地智能体编排         │   │ 账号/学校/绑定证明/知识库/         │
-│ （camel-ai，规划中）   │   │ 模型网关/搭子广场/审核/审计        │
-└──────────┬─────────────┘   │ PostgreSQL 15 · Valkey · 对象存储  │
-           │ MCP stdio       └────────────────────────────────────┘
+│ 本地智能体运行时       │   │ 账号/学校/绑定证明/知识库/         │
+│ 单 Agent 工具循环+SSE  │   │ 模型网关/搭子广场/审核/审计        │
+│ （camel-ai 预留依赖）  │   │ PostgreSQL 15 · Valkey · 对象存储  │
+└──────────┬─────────────┘   └────────────────────────────────────┘
+           │ 只读工具：桌面 toolBridge（复用连接器会话）或 MCP stdio
 ┌──────────▼─────────────┐
 │ apps/campus-connector  │
 │ Python 3.12 + MCP stdio│
@@ -45,19 +47,19 @@
 ```
 .
 ├── apps/
-│   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4
-│   ├── agent-runtime/      # Python 3.12 + FastAPI（camel-ai 规划中）
-│   └── campus-connector/   # Python 3.12 + MCP stdio（契约 7 个工具的占位实现）
+│   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4（助手页、toolBridge、IPC）
+│   ├── agent-runtime/      # Python 3.12 + FastAPI（/v1/runs SSE、单 Agent 工具循环、控制面客户端）
+│   └── campus-connector/   # Python 3.12 + MCP stdio（7 个只读契约工具，fixture 基线）
 ├── services/
-│   └── control-plane/      # Python 3.12 + FastAPI + docker compose（Postgres / Valkey / MinIO）
+│   └── control-plane/      # Python 3.12 + FastAPI + docker compose（身份/学校/绑定/知识库/AI 网关）
 ├── packages/
-│   └── contracts/          # 契约真相源：OpenAPI / 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
+│   └── contracts/          # 契约真相源：OpenAPI（控制面 + agent-runtime）/ 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
 ├── docs/
 │   ├── architecture/       # 总体架构
-│   ├── adr/                # 架构决策记录（6 份 + 索引）
+│   ├── adr/                # 架构决策记录（8 份 + 索引）
 │   ├── product/           # 产品范围文档、MVP 能力映射
 │   ├── pilot/             # 试点准备：启动清单、学校接入 runbook、fixture 指南
-│   └── handover/           # 交接文档、接手核对清单、P1-A 计划
+│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B 计划
 ├── scripts/                # 契约/文档/许可门禁等仓库级脚本
 └── .github/workflows/      # CI
 ```
@@ -69,12 +71,13 @@
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
 | [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
-| [ADR 索引](docs/adr/README.md) | 6 份架构决策记录 |
+| [ADR 索引](docs/adr/README.md) | 8 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索） |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
 | [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |
 | [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md) | 收件/验仓/复跑验证结果、路径与契约差异 |
 | [P1-A 详细计划](docs/handover/P1-A-PLAN.md) | 账号与校园闭环的目标、范围、任务拆分、契约补充与验收 |
+| [P1-B 详细计划](docs/handover/P1-B-PLAN.md) | 助手闭环的目标、方案决策、B0–B5 交付、05-A1～A9 验收对照与后续 |
 
 ## 环境要求
 
@@ -96,7 +99,7 @@
 cd apps\desktop
 npm install
 npm run typecheck
-npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析（19 项）
+npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析/助手链路与事件归约（49 项）
 npm run build          # 产物输出到 apps/desktop/out/
 npm run dev            # 启动 Vite + Electron 开发窗口（默认 mock；真实模式见 apps/desktop/README.md）
 npm run package:dir    # 生成未打包目录 release/win-unpacked/（需先具备 Electron 运行时，见 README）
@@ -108,10 +111,13 @@ npm run package:win    # 生成 Windows 安装包与便携版到 release/（签�
 ```powershell
 cd apps\agent-runtime
 uv sync
-uv run python -m campus_buddy_agent_runtime      # 或：uv run campus-agent-runtime
+$env:CAMPUS_AGENT_CONTROL_PLANE_URL = "http://127.0.0.1:8000"
+uv run python -m campus_buddy_agent_runtime      # 或：uv run campus-agent-runtime（桌面 real 模式会按需自动拉起，无需手动启动）
 # 另开一个窗口：
 curl.exe http://127.0.0.1:8765/healthz
 ```
+
+运行时接口与配置见 [apps/agent-runtime/README.md](apps/agent-runtime/README.md)：`POST /v1/runs`、`GET /v1/runs/{run_id}/events`（SSE）、`POST /v1/runs/{run_id}/cancel`；桌面 real 模式通过本机回环 toolBridge 复用已绑定连接器会话，独立运行时可用 `CAMPUS_AGENT_CONNECTOR_COMMAND` 直连 MCP 连接器。
 
 ### 3. 校园连接器（`apps/campus-connector`，MCP stdio，无固定端口）
 
@@ -151,7 +157,7 @@ cd packages\contracts
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-python scripts\validate_contracts.py        # schema/示例/OpenAPI 合法性（20 项检查）
+python scripts\validate_contracts.py        # schema/示例/OpenAPI（控制面 + agent-runtime）合法性检查
 python scripts\check_contract_refs.py       # 能力目录 ↔ OpenAPI ↔ 工具 ↔ IPC ↔ 错误码 ↔ 功能映射
 ```
 
@@ -195,7 +201,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | --- | --- |
 | `contracts` | `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py` |
 | `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm test`、`npm run build` |
-| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed）+ 真实连接器（fixture）+ 桌面端真实客户端 `npm run test:integration` |
+| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed 学校与知识库 + mock 模型）+ 真实连接器（fixture）+ 真实 agent-runtime（测试内 supervisor 拉起）+ 桌面端真实客户端/工具桥/事件归约 `npm run test:integration`（三端闭环 + 助手 05-A1～A9） |
 | `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
 | `sca-sbom` | 三个 Python 环境许可门禁、桌面端 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
 | `package-windows` | Windows runner：`npm ci` + `npm run package:win`（未签名预览包：NSIS 安装包 + 便携版），上传 artifact |
@@ -214,6 +220,6 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 项 | 状态 |
 | --- | --- |
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
-| 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
-| CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | **P1-A M0–M4 + 试点准备**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录，28 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟；profile 模板与 `validate_profile.py`）；`apps/desktop`（登录、学校搜索/切换确认、绑定引导、今天/课表/成绩/考试、ICS/CSV 手工导入、我的；mock/real 双后端；24 项单测 + 真实三端集成测试；`electron-builder` 打包配置，本机生成未签名 NSIS 安装包与便携版预览包）；`docs/pilot/` 试点启动清单/学校接入 runbook/fixture 指南；`agent-runtime` 仍为 `/healthz` + `/v1/runtime` 占位 |
+| 契约与文档 | 完整契约包（控制面 OpenAPI + `agent-runtime.v1.yaml` + `check_contract_refs.py`）、8 份 ADR、架构/产品/MVP 映射/交接文档/P1-A 与 P1-B 计划已入仓；`validate_contracts.py` 与 `check_contract_refs.py` 全部通过 |
+| CI | 契约校验、桌面端 typecheck/test/build、Python lint/test、真实端到端集成（含助手 05-A1～A9）、SCA 许可门禁、SBOM、Windows 预览包 |
+| 业务实现 | **P1-A + P1-B 完成**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录 + 校内知识库 BM25 检索 + AI 网关 mock/OpenAI 兼容适配器、零留存、限流，39 项测试）；`apps/agent-runtime`（`/v1/runs` SSE、单 Agent 工具循环、toolBridge/MCP 双工具来源、知识库检索与引用、取消/会话隔离/脱敏，32 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟；profile 模板与 `validate_profile.py`）；`apps/desktop`（登录、选校、绑定、今天/课表/成绩/考试、ICS/CSV 导入、我的 + 助手页与 toolBridge/agent 客户端/事件归约；mock/real 双后端；49 项单测（另有默认跳过的真实集成测试）；`electron-builder` 打包配置，本机生成未签名 NSIS 安装包与便携版预览包）；`docs/pilot/` 试点启动清单/学校接入 runbook/fixture 指南 |

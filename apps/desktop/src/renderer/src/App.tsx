@@ -8,6 +8,7 @@ import type {
   SchoolItem
 } from '../../shared/ipc-types'
 import { AccountPage } from './pages/AccountPage'
+import { ChatPage } from './pages/ChatPage'
 import { ExamsPage, GradesPage } from './pages/GradesExamsPage'
 import { ImportPage } from './pages/ImportPage'
 import { LoginPage } from './pages/LoginPage'
@@ -16,9 +17,10 @@ import { SchoolSelect } from './pages/SchoolSelect'
 import { TodayPage } from './pages/TodayPage'
 import { btnPrimary } from './ui'
 
-type Tab = 'today' | 'schedule' | 'grades' | 'exams' | 'import' | 'me'
+type Tab = 'assistant' | 'today' | 'schedule' | 'grades' | 'exams' | 'import' | 'me'
 
 const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'assistant', label: '助手' },
   { id: 'today', label: '今天' },
   { id: 'schedule', label: '课表' },
   { id: 'grades', label: '成绩' },
@@ -40,7 +42,8 @@ function App(): JSX.Element {
   const [connector, setConnector] = useState<ConnectorStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [fatal, setFatal] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTab] = useState<Tab>('assistant')
+  const [chatResetToken, setChatResetToken] = useState(0)
   const [bindBusy, setBindBusy] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const [showSwitch, setShowSwitch] = useState(false)
@@ -92,7 +95,8 @@ function App(): JSX.Element {
     setSelectedSlug(slug)
     setConnector(null)
     setShowSwitch(false)
-    setTab('today')
+    setTab('assistant')
+    setChatResetToken((value) => value + 1)
     setReloadToken((value) => value + 1)
   }
 
@@ -103,6 +107,7 @@ function App(): JSX.Element {
       const result = await window.campusBuddy.connector.bind({ switchAccount })
       if (result.ok) {
         setNotice({ tone: 'ok', text: `绑定成功：${result.maskedAccount ?? ''}` })
+        setChatResetToken((value) => value + 1)
         await refreshConnector()
         setReloadToken((value) => value + 1)
       } else {
@@ -118,6 +123,7 @@ function App(): JSX.Element {
   const handleLogoutBind = async (): Promise<void> => {
     await window.campusBuddy.connector.logout()
     setNotice({ tone: 'ok', text: '已退出校园绑定，本机会话已清除' })
+    setChatResetToken((value) => value + 1)
     await refreshConnector()
     setReloadToken((value) => value + 1)
   }
@@ -127,10 +133,12 @@ function App(): JSX.Element {
     setAuth({ signedIn: false })
     setConnector(null)
     setNotice(null)
+    setChatResetToken((value) => value + 1)
   }
 
   const handleLoggedIn = async (status: AuthStatus): Promise<void> => {
     setAuth(status)
+    setChatResetToken((value) => value + 1)
     await refreshConnector()
     setReloadToken((value) => value + 1)
   }
@@ -278,6 +286,14 @@ function App(): JSX.Element {
       <main className="flex-1 overflow-y-auto px-8 py-8">
         <div className="mx-auto max-w-4xl">
           {noticeBar}
+          {/* 助手页常驻挂载（仅切换可见性）：切换标签不丢消息与流式状态，换校/换号由 resetToken 清空 */}
+          <div className={tab === 'assistant' ? '' : 'hidden'}>
+            <ChatPage
+              school={selectedSchool}
+              connector={effectiveConnector}
+              resetToken={chatResetToken}
+            />
+          </div>
           {tab === 'today' ? (
             <TodayPage
               school={selectedSchool}

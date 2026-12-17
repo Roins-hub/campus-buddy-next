@@ -10,16 +10,19 @@ import {
   type DesktopServices,
   type IpcMainLike
 } from '../src/main/ipc'
+import { MockChatBackend } from '../src/main/mock/mock-chat'
 import { MockConnector } from '../src/main/mock/mock-connector'
 import { MockControlPlane, type ControlPlaneState } from '../src/main/mock/mock-control-plane'
 import { EXAMPLE_UNIV, type SchoolFixture } from '../src/main/mock/fixture-data'
 import { JsonStore, type SettingsState } from '../src/main/state/store'
 import { TimetableService } from '../src/main/timetable/service'
+import type { ChatEventPayload } from '../src/shared/ipc-types'
 
 interface Harness {
   invoke: (channel: string, payload?: unknown, trusted?: boolean) => Promise<any>
   bindUrls: string[]
   openedExternal: string[]
+  chatEvents: ChatEventPayload[]
   cleanup: () => void
 }
 
@@ -45,6 +48,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
   controlPlane.bootstrap()
   const bindUrls: string[] = []
   const openedExternal: string[] = []
+  const chatEvents: ChatEventPayload[] = []
   const connector = new MockConnector({
     todayProvider: () => '2026-12-17',
     bindTimeoutMs: 4000,
@@ -59,10 +63,22 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     term: EXAMPLE_UNIV.terms[0].name,
     todayProvider: () => '2026-12-17'
   })
+  const getSelectedSchool = async () => {
+    const slug = settingsStore.read().values.selectedSchoolSlug
+    if (typeof slug !== 'string') return undefined
+    return controlPlane.listSchools().find((item) => item.slug === slug)
+  }
+  const chat = new MockChatBackend({
+    connector,
+    getSelectedSchool,
+    now: () => new Date('2026-12-17T10:00:00'),
+    delayMs: 0
+  })
   const services: DesktopServices = {
     info: () => ({ version: '0.1.0', platform: 'win32', arch: 'x64', locale: 'zh-CN' }),
     controlPlane,
     connector,
+    chat,
     timetable,
     settingsStore,
     getSelectedSchoolSlug: () => {
@@ -72,11 +88,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     setSelectedSchoolSlug: (slug) => {
       settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
     },
-    getSelectedSchool: async () => {
-      const slug = settingsStore.read().values.selectedSchoolSlug
-      if (typeof slug !== 'string') return undefined
-      return controlPlane.listSchools().find((item) => item.slug === slug)
-    }
+    getSelectedSchool
   }
   const handlers = createIpcHandlers(services, {
     openExternal: async (url) => {
@@ -92,6 +104,9 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
       } catch {
         return false
       }
+    },
+    emitChatEvent: (payload) => {
+      chatEvents.push(payload)
     }
   })
   const registered = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>()
@@ -115,7 +130,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     if (!listener) throw new Error(`未注册处理器: ${channel}`)
     return listener(trusted ? trustedEvent : { senderFrame: 'child-frame' }, payload)
   }
-  return { invoke, bindUrls, openedExternal, cleanup }
+  return { invoke, bindUrls, openedExternal, chatEvents, cleanup }
 }
 
 async function waitFor<T>(getter: () => T | undefined, timeoutMs = 3000): Promise<T> {
@@ -361,5 +376,107 @@ describe('账号、邮箱、设置与外链', () => {
     expect(
       await harness.invoke('campus:shell:openExternal', { url: 'https://evil.example.com/x' })
     ).toEqual({ ok: false })
+  })
+})
+
+describe('助手对话 IPC（mock 后端）', () => {
+  it('校验入参，未选学校失败，未绑定给引导，绑定后回答课表并返回制度引用', async () => {
+    const harness = makeHarness()
+    await expect(
+      harness.invoke('campus:chat:send', { conversationId: 'conv-12345678', text: '' })
+    ).rejects.toThrow('参数校验失败')
+    await expect(
+      harness.invoke('campus:chat:send', {
+        conversationId: 'conv-12345678',
+        text: '你好',
+        extra: 1
+      })
+    ).rejects.toThrow('参数校验失败')
+
+    const noSchool = await harness.invoke('campus:chat:send', {
+      conversationId: 'conv-12345678',
+      text: '明天有什么课？'
+    })
+    expect(noSchool.runId).toBeTruthy()
+    const noSchoolFailed = await waitFor(() =>
+      harness.chatEvents.find(
+        (item) => item.runId === noSchool.runId && item.event === 'run.failed'
+      )
+    )
+    expect(noSchoolFailed.data?.kind).toBe('NOT_CONFIGURED')
+
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    harness.chatEvents.length = 0
+
+    const unbound = await harness.invoke('campus:chat:send', {
+      conversationId: 'conv-12345678',
+      text: '明天有什么课？'
+    })
+    await waitFor(() =>
+      harness.chatEvents.find(
+        (item) => item.runId === unbound.runId && item.event === 'run.completed'
+      )
+    )
+    const unboundEvents = harness.chatEvents.filter((item) => item.runId === unbound.runId)
+    const unboundResult = unboundEvents.find((item) => item.event === 'tool.result')
+    expect(unboundResult?.data).toMatchObject({
+      ok: false,
+      summary: '查询失败（AUTH_REQUIRED）'
+    })
+    const unboundCompleted = unboundEvents[unboundEvents.length - 1].data ?? {}
+    expect(String(unboundCompleted.content)).toContain('绑定校园账号')
+    expect(String(unboundCompleted.content)).not.toContain('线性代数')
+
+    const bindPromise = harness.invoke('campus:connector:bind', {})
+    const bindUrl = await waitFor(() => harness.bindUrls[0])
+    const parsed = new URL(bindUrl)
+    const response = await fetch(`${parsed.origin}/bind/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: parsed.origin },
+      body: new URLSearchParams({
+        t: parsed.searchParams.get('t') ?? '',
+        username: '20230134',
+        password: 'demo-password',
+        captcha: '7+3'
+      })
+    })
+    expect(response.status).toBe(200)
+    expect((await bindPromise).ok).toBe(true)
+    harness.chatEvents.length = 0
+
+    const bound = await harness.invoke('campus:chat:send', {
+      conversationId: 'conv-12345678',
+      text: '明天有什么课？'
+    })
+    await waitFor(() =>
+      harness.chatEvents.find(
+        (item) => item.runId === bound.runId && item.event === 'run.completed'
+      )
+    )
+    const boundEvents = harness.chatEvents.filter((item) => item.runId === bound.runId)
+    const boundContent = String(boundEvents[boundEvents.length - 1].data?.content)
+    expect(boundContent).toContain('明天（2026-12-18，周五）')
+    expect(boundContent).toContain('线性代数')
+    expect(boundContent).toContain('A202')
+
+    harness.chatEvents.length = 0
+    const knowledge = await harness.invoke('campus:chat:send', {
+      conversationId: 'conv-12345678',
+      text: '补考怎么申请？'
+    })
+    await waitFor(() =>
+      harness.chatEvents.find(
+        (item) => item.runId === knowledge.runId && item.event === 'run.completed'
+      )
+    )
+    const knowledgeEvents = harness.chatEvents.filter((item) => item.runId === knowledge.runId)
+    const completed = knowledgeEvents[knowledgeEvents.length - 1].data ?? {}
+    const citations = completed.citations as Array<Record<string, unknown>>
+    expect(citations.map((item) => item.docTitle)).toContain('补考申请指南')
+    expect(String(completed.content)).toContain('我不能代为提交')
+
+    expect(await harness.invoke('campus:chat:cancel', { runId: 'no-such-run' })).toEqual({
+      ok: false
+    })
   })
 })

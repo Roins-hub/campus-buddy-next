@@ -76,6 +76,13 @@ export const ipcSchemas = {
     })
     .strict(),
   'campus:timetable:clear': empty,
+  'campus:chat:send': z
+    .object({
+      conversationId: z.string().min(8).max(64),
+      text: z.string().min(1).max(4000)
+    })
+    .strict(),
+  'campus:chat:cancel': z.object({ runId: z.string().min(1).max(64) }).strict(),
   'campus:settings:get': z.object({ key: z.string().min(1).max(64) }).strict(),
   'campus:settings:set': z
     .object({ key: z.string().min(1).max(64), value: z.unknown() })

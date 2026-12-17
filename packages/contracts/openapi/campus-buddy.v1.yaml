@@ -413,6 +413,12 @@ paths:
       tags: [AI]
       operationId: listModels
       summary: 当前学校可用模型
+      parameters:
+        - name: schoolId
+          in: query
+          required: false
+          schema: { type: string }
+          description: 学校 UUID；提供时按该校 policy.allowCloudOrchestration 与 modelAllowlist 计算 allowed
       responses:
         "200":
           description: 模型列表
@@ -425,6 +431,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/Model" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /ai/chat:
@@ -1260,6 +1267,23 @@ components:
         role: { enum: [system, user, assistant, tool] }
         content: { type: string, maxLength: 20000 }
         toolCallId: { type: string }
+        toolCalls:
+          type: array
+          description: assistant 消息中的工具调用请求（OpenAI 兼容字段的 camelCase 形式）
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, type, function]
+            properties:
+              id: { type: string }
+              type: { const: function }
+              function:
+                type: object
+                additionalProperties: false
+                required: [name, arguments]
+                properties:
+                  name: { type: string }
+                  arguments: { type: string }
 
     ChatRequest:
       type: object

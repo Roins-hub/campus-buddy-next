@@ -9,6 +9,7 @@
 | [0005](0005-nextjs-console-only.md) | Next.js 仅做管理台与 BFF | 已接受 |
 | [0006](0006-no-mote-code.md) | 不复制原型 server/ 代码，创作工作台移出 MVP | 已接受（法务待签字） |
 | [0007](0007-generic-onboarding-and-manual-import.md) | 通用接入：设备优先账号 + 示例学校 fixture + ICS/CSV 手工导入兜底 | 已接受 |
+| [0008](0008-p1b-model-gateway-and-knowledge-retrieval.md) | P1-B 模型接入（云端 AI 网关 + OpenAI 兼容适配器、暂不绑定厂商）与知识库检索（中文 BM25 优先 + 预留向量） | 已接受 |
 
 ## 何时新增 ADR
 
