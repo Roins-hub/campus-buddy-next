@@ -488,3 +488,30 @@ python scripts\validate_contracts.py
 - **P1-B（助手闭环）完成**：按 ADR-0008 实现「控制面云端 AI 网关 + OpenAI 兼容适配器 + 暂不绑定厂商 + 中文 BM25 知识库优先 + 本地单 Agent 工具循环 + 桌面 toolBridge」：控制面知识库（入库/检索/引用）与 AI 网关（mock/OpenAI 兼容、零留存用量、限流、学校策略）、`agent-runtime`（`/v1/runs` SSE、取消、会话隔离、脱敏）、桌面端「助手」页与主进程链路（首次 AI 告知、流式、工具卡片、引用、取消/重试、换校/换号清空会话、mock/real 双后端）。CI `integration` 覆盖 05-A1～A9 可自动化验收（真实控制面 mock 模型 + 真实 agent-runtime + fixture 连接器 + 桌面真实客户端）。计划、验收对照见 `docs/handover/P1-B-PLAN.md`。
 - **验证基线**：控制面 39 pytest、agent-runtime 32 pytest、连接器 42 pytest、桌面端 49 vitest（真实集成默认跳过、CI 运行）、契约校验/漂移/文档链接/许可门禁全绿；`integration` job 同时运行三端闭环与助手闭环集成测试。
 - **下一步**：P1-C 搭子与审核（待产品确认）、P1-D 管理台/隐私/知识库后台上传入库、P1-E 发布硬化（正式签名、自动更新、侧车打包）；真实学校授权与真实模型接入见根 `README.md` 当前状态。
+
+## 13. P1-C 搭子与审核落地进展（2026-12-17 更新）
+
+- **范围与拍板**：按产品 `06-A1～A10`、`08-A1～A5` 落地 `F-SOCIAL-01..04`、`F-CONTENT-01..04`、`F-NOTIFY-01`、`F-ADMIN-02`；
+  用户拍板四项全部采用推荐项（先扩展契约并写 ADR-0009；管理台 = Admin API + 轻量 Next.js `apps/console`；匿名昵称
+  「同学-XXXX」+ 自填学院 + 联系方式默认仅报名通过后可见/可公开/可改回；帖子类型五类 `study/sport/team/activity/help`）。
+  计划与验收对照见 `docs/handover/P1-C-PLAN.md`，架构决策见 `docs/adr/0009-p1c-community-and-moderation.md`。
+- **契约（C0）**：OpenAPI 升至 0.3.0：五类帖模型与时间/地点/校区/人数/联系方式可见性字段、`X-School-Id` 租户头、
+  我的发布/申请、报名列表/移除、关闭、申诉、举报回执、展示资料、通知全部已读、管理端队列筛选/批量处置/申诉/审计；
+  `ipc/channels.yaml` 新增 20 个通道；能力目录与工具描述符同步。契约校验 21 checks、交叉引用 227 checks、文档链接全绿。
+- **控制面（C1）**：新领域 `app/domains/community/`（机审纯函数：敏感词 + 手机号/学号/身份证正则 + 自动打码 + 可解释
+  `matched_rules`/`riskScore`；所有新帖固定先审后发；人工审核通过/驳回（必填理由）/下架/封禁/批量；举报防重复与
+  24h 配额；申诉；通知；审计不含正文全文与联系方式；发布 24h 默认 5 条限额；管理端 `CAMPUS_CP_ADMIN_TOKEN` 仅
+  local/dev/test）+ 迁移 `0003_p1c_community_moderation`；**54 pytest**（ruff 通过）。
+- **管理台（C2）**：新增 `apps/console`（Next.js 16 + TypeScript，无额外 UI/状态库）：登录、审核队列筛选与批量处置、
+  举报处置、申诉处置；BFF 白名单代理 Admin API，管理员令牌保存于服务端 `httpOnly + SameSite=Strict` Cookie；
+  已通过 `typecheck`/`build` 与 npm 许可门禁；CI 新增 `console` job 并在 `sca-sbom` 增加 console 许可门禁。
+  许可：Next.js 可选依赖 sharp/libvips 的 `LGPL-3.0-or-later` 已在 `license_policy.json` 列为逐案审查提示（管理台未使用
+  `next/image`、运行时不加载，需法务书面确认）。
+- **桌面端（C3）**：新增「广场」「通知」页签：同校列表（类型/时间/校区/关键词/分页）、发布/修改重提表单、详情
+  （匿名昵称+学院、已报名/剩余名额、联系方式可见性、报名按钮状态）、作者报名列表/同意拒绝/移除/关闭、举报与申诉、
+  我的发布/申请/举报/资料、通知未读徽标/点击定位/全部已读；mock（内存社区 + 模拟机审）与 real（控制面 HTTP +
+  `X-School-Id` + 幂等键）双后端；切换学校重置广场上下文。**58 vitest**（typecheck/build 通过）。
+- **验收（C4）**：新增 `tests/integration-community.test.ts`（真实控制面 + 两个桌面客户端 + 管理端 HTTP），与三端闭环、
+  助手闭环一起在本地真实集成 3/3 通过；CI `integration` 注入 `CAMPUS_CP_ADMIN_TOKEN` / `CAMPUS_INTEGRATION_ADMIN_TOKEN`。
+- **下一步**：P1-D 管理端学校/profile（F-ADMIN-01）与审计检索界面（F-ADMIN-03）、隐私导出/删除、知识库后台上传、
+  角色与双人复核、学校成员校验策略；随后 P1-E 发布硬化（正式签名、自动更新、侧车打包）与真实学校/模型接入。

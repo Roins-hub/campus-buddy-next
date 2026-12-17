@@ -13,6 +13,7 @@ os.environ["CAMPUS_CP_EMAIL_MODE"] = "console"
 os.environ["CAMPUS_CP_EMAIL_CODE_COOLDOWN_SECONDS"] = "0"
 os.environ["CAMPUS_CP_JWT_SECRET"] = "test-jwt-secret-0123456789-0123456789"
 os.environ["CAMPUS_CP_EMAIL_HMAC_SECRET"] = "test-email-hmac-secret-0123456789-0123456789"
+os.environ["CAMPUS_CP_ADMIN_TOKEN"] = "test-admin-token-0123456789"
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,3 +59,11 @@ def make_device(client: TestClient):
         return DeviceClient(client)
 
     return _make
+
+
+@pytest.fixture
+def demo_school(client: TestClient, device: DeviceClient) -> dict:
+    response = client.get("/v1/schools", headers=device.headers)
+    assert response.status_code == 200, response.text
+    items = response.json()["items"]
+    return next(item for item in items if item["slug"] == "example-univ")

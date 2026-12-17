@@ -4,14 +4,25 @@ import { describeError } from '../shared/errors'
 import { validateRequest, type IpcChannel } from '../shared/ipc-schemas'
 import type {
   AcademicResponse,
+  AppealResult,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
   AppInfo,
   AuthStatus,
   CalendarData,
   ChatCancelResult,
   ChatEventPayload,
   ChatSendResult,
+  CommunityListQuery,
+  CommunityListResult,
+  CommunityMineQuery,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
   ConnectorBindResult,
   ConnectorStatus,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
@@ -20,14 +31,25 @@ import type {
   GradesQuery,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplicationListResult,
+  NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   ScheduleData,
   ScheduleQuery,
   SchoolItem,
   SchoolListResult,
   SchoolSelectResult,
   TimetableImportRequest,
-  TimetableImportResult
+  TimetableImportResult,
+  UserProfileResult,
+  WireError
 } from '../shared/ipc-types'
 import type {
   ChatBackend,
@@ -64,6 +86,17 @@ function errorResult<T>(kind: string): T {
     ok: false,
     error: { kind, message: describeError({ kind }), retryable: false }
   } as unknown as T
+}
+
+function wireErrorOf(kind: string): WireError {
+  return { kind, message: describeError({ kind }), retryable: false }
+}
+
+/** 解析当前所选学校上下文：真实学校用控制面 UUID，mock 学校无 id 时用 slug 占位。 */
+async function resolveScopedSchoolId(services: DesktopServices): Promise<string | undefined> {
+  const school = await services.getSelectedSchool()
+  if (!school) return undefined
+  return school.id ?? `slug:${school.slug}`
 }
 
 /** 退出校园绑定：先清本地连接器，再尽力删除控制面上的该学校绑定记录；同时清空助手会话。 */
@@ -264,9 +297,218 @@ export function createIpcHandlers(
 
     'campus:update:check': async () => ({ available: false }),
 
-    'campus:community:list': async () => ({ items: [] }),
+    'campus:community:list': async (payload): Promise<CommunityListResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, items: [], error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityList) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityList(schoolId, payload as CommunityListQuery)
+    },
 
-    'campus:notify:list': async () => ({ items: [], unread: 0 })
+    'campus:community:mine': async (payload): Promise<CommunityListResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, items: [], error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityMine) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityMine(schoolId, payload as CommunityMineQuery)
+    },
+
+    'campus:community:get': async (payload): Promise<CommunityPostResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityGet) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      return await controlPlane.communityGet(schoolId, (payload as { id: string }).id)
+    },
+
+    'campus:community:create': async (payload): Promise<CommunityPostResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityCreate) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityCreate(schoolId, payload as CommunityPostInput)
+    },
+
+    'campus:community:update': async (payload): Promise<CommunityPostResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityUpdate) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityUpdate(schoolId, payload as CommunityPostUpdateInput)
+    },
+
+    'campus:community:setContactPolicy': async (payload): Promise<CommunityPostResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communitySetContactPolicy) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { id, contactPolicy } = payload as { id: string; contactPolicy: ContactPolicy }
+      return await controlPlane.communitySetContactPolicy(schoolId, id, contactPolicy)
+    },
+
+    'campus:community:close': async (payload): Promise<CommunityPostResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityClose) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityClose(schoolId, (payload as { id: string }).id)
+    },
+
+    'campus:community:appeal': async (payload): Promise<AppealResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityAppeal) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { id, reason } = payload as { id: string; reason: string }
+      return await controlPlane.communityAppeal(schoolId, id, reason)
+    },
+
+    'campus:community:applications': async (payload): Promise<ApplicationListResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, items: [], error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityApplications) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { postId, ...query } = payload as {
+        postId: string
+        status?: ApplicationStatus
+        cursor?: string
+        limit?: number
+      }
+      return await controlPlane.communityApplications(schoolId, postId, query)
+    },
+
+    'campus:community:apply': async (payload): Promise<ApplicationResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityApply) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { postId, message } = payload as { postId: string; message: string }
+      return await controlPlane.communityApply(schoolId, postId, message)
+    },
+
+    'campus:community:decideApplication': async (payload): Promise<ApplicationResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityDecideApplication) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { applicationId, decision, note } = payload as {
+        applicationId: string
+        decision: 'accept' | 'reject'
+        note?: string
+      }
+      return await controlPlane.communityDecideApplication(
+        schoolId,
+        applicationId,
+        decision,
+        note
+      )
+    },
+
+    'campus:community:removeApplicant': async (payload): Promise<OkErrorResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityRemoveApplicant) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { postId, applicationId } = payload as { postId: string; applicationId: string }
+      return await controlPlane.communityRemoveApplicant(schoolId, postId, applicationId)
+    },
+
+    'campus:community:myApplications': async (payload): Promise<MyApplicationListResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, items: [], error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityMyApplications) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityMyApplications(
+        schoolId,
+        payload as { cursor?: string; limit?: number }
+      )
+    },
+
+    'campus:community:report': async (payload): Promise<ReportResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityReport) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityReport(
+        schoolId,
+        payload as {
+          targetType: ReportTargetType
+          targetId: string
+          reason: ReportReason
+          detail?: string
+        }
+      )
+    },
+
+    'campus:community:myReports': async (payload): Promise<ReportListResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, items: [], error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityMyReports) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityMyReports(
+        schoolId,
+        payload as { cursor?: string; limit?: number }
+      )
+    },
+
+    'campus:community:getProfile': async (): Promise<UserProfileResult> => {
+      if (!controlPlane.communityGetProfile) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityGetProfile()
+    },
+
+    'campus:community:updateProfile': async (payload): Promise<UserProfileResult> => {
+      if (!controlPlane.communityUpdateProfile) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityUpdateProfile(
+        payload as { nickname?: string; college?: string }
+      )
+    },
+
+    'campus:community:getUser': async (payload): Promise<PublicUserResult> => {
+      const schoolId = await resolveScopedSchoolId(services)
+      if (!schoolId) return { ok: false, error: wireErrorOf('NOT_CONFIGURED') }
+      if (!controlPlane.communityGetUser) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.communityGetUser(schoolId, (payload as { userId: string }).userId)
+    },
+
+    'campus:notify:list': async (payload): Promise<NotificationListResult> => {
+      if (!controlPlane.notifyList) {
+        return { ok: false, items: [], unread: 0, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.notifyList(
+        payload as { unreadOnly?: boolean; cursor?: string; limit?: number }
+      )
+    },
+
+    'campus:notify:markRead': async (payload): Promise<OkErrorResult> => {
+      if (!controlPlane.notifyMarkRead) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      return await controlPlane.notifyMarkRead((payload as { id: string }).id)
+    },
+
+    'campus:notify:markAllRead': async (): Promise<MarkAllReadResult> => {
+      if (!controlPlane.notifyMarkAllRead) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.notifyMarkAllRead()
+    }
   }
 }
 

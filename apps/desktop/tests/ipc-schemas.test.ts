@@ -61,6 +61,50 @@ describe('IPC zod 入参校验', () => {
     })
   })
 
+  it('校验搭子广场与通知通道参数', () => {
+    const base = {
+      type: 'study',
+      title: '找搭子',
+      body: '一起去图书馆复习',
+      startsAt: '2026-12-18T11:00:00.000Z',
+      location: '图书馆 3 楼',
+      capacity: 3,
+      contact: '13800138000'
+    }
+    expect(validateRequest('campus:community:create', base)).toMatchObject({
+      type: 'study',
+      capacity: 3
+    })
+    expect(() => validateRequest('campus:community:create', { ...base, type: 'meal' })).toThrow()
+    expect(() => validateRequest('campus:community:create', { ...base, capacity: 0 })).toThrow()
+    expect(() =>
+      validateRequest('campus:community:create', { ...base, tags: ['a', 'b', 'c', 'd', 'e', 'f'] })
+    ).toThrow()
+    expect(() => validateRequest('campus:community:create', { ...base, contact: 'x' })).toThrow()
+    expect(
+      validateRequest('campus:community:list', { type: 'help', time: 'this_week', q: '高数' })
+    ).toMatchObject({ type: 'help', time: 'this_week' })
+    expect(() => validateRequest('campus:community:list', { type: 'travel' })).toThrow()
+    const uuid = '0b9a6f0e-2f5e-4f5e-9d6e-1c2b3a4d5e6f'
+    expect(
+      validateRequest('campus:community:report', {
+        targetType: 'post',
+        targetId: uuid,
+        reason: 'fraud'
+      })
+    ).toMatchObject({ reason: 'fraud' })
+    expect(() =>
+      validateRequest('campus:community:report', { targetType: 'post', targetId: 'bad', reason: 'fraud' })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:community:appeal', { id: uuid, reason: '太短' })
+    ).toThrow()
+    expect(validateRequest('campus:notify:list', { unreadOnly: true, limit: 10 })).toEqual({
+      unreadOnly: true,
+      limit: 10
+    })
+  })
+
   it('校验助手对话通道参数', () => {
     expect(
       validateRequest('campus:chat:send', { conversationId: 'conv-12345678', text: '明天有课吗' })

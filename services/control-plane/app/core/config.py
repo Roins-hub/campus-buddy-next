@@ -58,5 +58,16 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 30.0
     ai_rate_limit_per_minute: int = 30
 
+    # P1-C 社区与审核（见 ADR-0009）
+    # 管理台 Bearer token：仅 local/dev/test 环境生效；为空时管理端接口返回 403
+    admin_token: str = ""
+    # 活动时间筛选（今天/本周）使用的服务器时区
+    community_timezone: str = "Asia/Shanghai"
+    # 同一账号 24 小时内发布帖子上限（06-A8）与举报上限（防刷）
+    post_daily_limit: int = 5
+    report_daily_limit: int = 20
+    # 额外敏感词（逗号分隔），与内置最小词库合并
+    community_sensitive_words: str = ""
+
 
 settings = Settings()

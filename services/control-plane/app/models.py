@@ -2,6 +2,16 @@
 
 from app.domains.ai.models import AiUsage
 from app.domains.binding.models import CampusBinding
+from app.domains.community.models import (
+    AuditLog,
+    CommunityAppeal,
+    CommunityPost,
+    CommunityReport,
+    CommunityUserProfile,
+    ModerationItem,
+    Notification,
+    PostApplication,
+)
 from app.domains.consent.models import ConsentRecord
 from app.domains.identity.models import (
     AppUser,
@@ -17,9 +27,14 @@ from app.domains.school.models import Campus, ConnectorRelease, School, SchoolPr
 __all__ = [
     "AiUsage",
     "AppUser",
+    "AuditLog",
     "AuthSession",
     "Campus",
     "CampusBinding",
+    "CommunityAppeal",
+    "CommunityPost",
+    "CommunityReport",
+    "CommunityUserProfile",
     "ConnectorRelease",
     "ConsentRecord",
     "Device",
@@ -27,6 +42,9 @@ __all__ = [
     "EmailCode",
     "KnowledgeChunk",
     "KnowledgeDoc",
+    "ModerationItem",
+    "Notification",
+    "PostApplication",
     "School",
     "SchoolProfile",
     "UserIdentity",

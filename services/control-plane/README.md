@@ -1,6 +1,6 @@
 # services/control-plane
 
-云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）与 P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`。
+云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）与 P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.3.0）。
 
 ## 技术栈
 
@@ -21,7 +21,7 @@ app/
 ├── api/
 │   ├── health.py        # /healthz（不依赖数据库）
 │   ├── v1/router.py     # v1 路由挂载
-│   └── v1/deps.py       # 认证上下文（Bearer JWT + 会话/设备校验）与 Idempotency-Key 校验
+│   └── v1/deps.py       # 认证上下文（Bearer JWT + 会话/设备校验）、学校租户上下文（X-School-Id）、管理端 Token 认证与 Idempotency-Key 校验
 ├── core/
 │   ├── config.py        # 配置（CAMPUS_CP_* 环境变量）
 │   ├── db.py            # 引擎 / 会话（导入时不连接数据库）
@@ -35,10 +35,14 @@ app/
     ├── binding/         # 绑定证明 attest / 列表 / 解绑（跨用户 404）
     ├── consent/         # 同意记录列表 / upsert
     ├── knowledge/       # 文档/切片模型、切片入库、中文 BM25 检索（按 school_id 严格隔离）、示例文档
-    └── ai/              # 模型网关：/ai/models、/ai/chat SSE、mock/OpenAI 兼容适配器、滑动窗口限流、ai_usage 用量计量
-alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai
+    ├── ai/              # 模型网关：/ai/models、/ai/chat SSE、mock/OpenAI 兼容适配器、滑动窗口限流、ai_usage 用量计量
+    └── community/       # 搭子广场/报名/举报/申诉/展示资料（router.py）、通知（notify_router.py）、
+                         # 管理端审核队列/批量处置/申诉/审计（admin_router.py）、机审规则（moderation.py）、
+                         # 共享服务（service.py：可见性、分页、通知、审计、处置与封禁）
+alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai、0003_p1c_community_moderation
 alembic.ini
-tests/                   # 39 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关
+tests/                   # 54 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
+                         # 搭子广场 06-A1～A10、审核/举报 08-A1～A5、通知、管理端鉴权/批量/审计
 ```
 
 ## 本地启动（Windows PowerShell 7）
@@ -105,13 +109,30 @@ uv run pytest -q
 | 知识库（P1-B） | `POST /knowledge/search` | 校内制度/办事指南中文 BM25 检索：请求 `{schoolId, query, topK(1..10，默认 5), filters?}`；返回 `{chunks:[{docId, docTitle, page?, snippet, sourceUrl, score}], tookMs}`；严格按 `school_id` 与 `status=active` 过滤，无跨校结果 |
 | 模型网关（P1-B） | `GET /ai/models` | 模型列表；可选 `schoolId` 应用学校策略（`allowCloudOrchestration`、`modelAllowlist`）后返回 `allowed` |
 | | `POST /ai/chat` | OpenAI 兼容对话补全（SSE，`stream: true`）；支持 `tools` 工具名与 assistant `toolCalls`/tool `toolCallId` 消息；`ai_provider=mock` 为确定性回放，`openai_compatible` 透传云端模型；按 `userId:deviceId` 滑动窗口限流（超限 429 `RATE_LIMITED_API` + `Retry-After`）；**零留存**：只写 `ai_usage`（模型、token 数、延迟、学校，无正文） |
+| 搭子广场（P1-C） | `GET /community/posts` | 同校已通过审核帖子列表（published/closed）；支持 `type`（study/sport/team/activity/help）、`q`、`time`（all/today/this_week，按 `CAMPUS_CP_COMMUNITY_TIMEZONE`）、`campusId`、cursor/limit；**必须带 `X-School-Id`** |
+| | `POST /community/posts` | 发布搭子帖（必填 type/title/body/startsAt/location/capacity/contact；`contactPolicy` 默认 `on_accept`）；固定 `pending_review` + 机审打码 + 写入审核队列；24 小时超默认 5 条返回 429 |
+| | `GET /community/posts/mine` | 我的发布（含全部状态、驳回理由、申诉状态） |
+| | `GET/PATCH /community/posts/{id}` | 详情（非作者访问未公开状态返回 404，按可见性返回 contact）；作者修改并重新提交审核（仅 pending_review/rejected，重跑机审并生成新待审项） |
+| | `PATCH /community/posts/{id}/contact-policy` | 作者随时切换联系方式可见性（on_accept/public） |
+| | `POST /community/posts/{id}/close`、`POST /community/posts/{id}/appeal` | 作者关闭帖子（pending 自动拒绝、通知相关申请人）；对被驳回/下架帖子申诉 |
+| | `GET/POST /community/posts/{id}/applications`、`DELETE .../applications/{applicationId}` | 作者查看报名列表；用户申请（不可重复、不可自申请、满员/结束 409）；作者移除报名者（幂等 204） |
+| | `GET /community/applications/mine`、`POST /community/applications/{id}/decision` | 我的申请（含帖子摘要）；作者同意/拒绝（仅 pending，同意校验名额） |
+| | `POST /community/reports`、`GET /community/reports/mine` | 举报帖子/用户/申请（不可自举报、同目标重复举报 409、24 小时限流 429），进入审核队列；我的举报与处理回执 |
+| | `GET/PATCH /community/me/profile`、`GET /community/users/{id}` | 匿名昵称（自动生成「同学-XXXX」）与自填学院；同校公开资料（不展示学号/邮箱） |
+| 通知（P1-C） | `GET /notifications`、`POST /notifications/{id}/read`、`POST /notifications/read-all` | 站内通知列表（`unreadOnly`/cursor/limit/未读数）、单条已读、全部已读；通知不含联系方式与敏感正文 |
+| 管理端（P1-C） | `GET /admin/moderation/queue` | 审核队列（需 `Authorization: Bearer <CAMPUS_CP_ADMIN_TOKEN>`）：按 `schoolId`、`targetType`（post/application/report）、`type`（五类帖）、`status`、`minRisk`、`from`/`to` 筛选；返回脱敏 preview、riskScore、matchedRules 与复核快照 `content`（含 contact，仅管理台可见） |
+| | `POST /admin/moderation/{id}/decision`、`POST /admin/moderation/batch-decision` | 通过/驳回（必填理由）/下架/封禁；批量最多 50 条逐条返回成功项与失败原因；所有处置写审计并通知用户 |
+| | `GET /admin/appeals`、`POST /admin/appeals/{id}/decision` | 申诉队列与处置（accept 恢复发布并通知作者 / reject 维持原处置） |
+| | `GET /admin/audit-logs` | 审计日志（schoolId/action/from/to/cursor/limit）；只记录操作人、动作、对象、理由与命中规则摘要，不含正文全文与联系方式 |
 
 统一约定：
 
 - 错误为 `application/problem+json`：`{code, kind, message, retryable, traceId, details?}`，`kind` 对齐 `packages/contracts/errors/error-codes.yaml`；校验错误为 422 `VALIDATION_FAILED`。
-- 写接口（`/bindings/attest`、`/consents`）要求 `Idempotency-Key`（8–128 字符），缺失返回 400 `BAD_REQUEST`。
+- 写接口（`/bindings/attest`、`/consents`、P1-C 创建/修改/关闭/申诉/申请/决定/举报）要求 `Idempotency-Key`（8–128 字符），缺失返回 400 `BAD_REQUEST`。
 - 所有响应带 `X-Trace-Id`；访问日志只记录 method/path/status/duration_ms/trace_id。
-- 认证：`Authorization: Bearer <accessToken>`，JWT 含 `sub/sid/did`，每次请求校验会话未撤销、设备未撤销、账号 active。
+- 认证：`Authorization: Bearer <accessToken>`，JWT 含 `sub/sid/did`，每次请求校验会话未撤销、设备未撤销、账号 active；被封禁账号（`banned_at` 非空）不能发帖/申请/举报/处理报名（403）。
+- 租户上下文：`/community/**` 要求 `X-School-Id`（学校 UUID；缺失 400、不存在 404、学校停用 403）；跨校资源访问返回 404。
+- 管理端认证：`Authorization: Bearer <CAMPUS_CP_ADMIN_TOKEN>`，仅 `local/dev/test` 环境且配置了令牌时启用；未启用返回 403，令牌缺失/错误返回 401。常量时间比较。
 
 ## 凭据与隐私边界（M1 已落实）
 
@@ -121,6 +142,11 @@ uv run pytest -q
 - 设备公钥明文可存；设备注册接口不接收任何校园账号/密码。
 - AI 网关**零留存**：不保存对话正文、提示词或模型回复；`ai_usage` 只记录 `userId/deviceId/school_id/model/tokens_in/tokens_out/latency_ms/created_at`。模型密钥只在控制面环境变量中，日志不输出请求体、响应体或密钥。
 - 知识库仅保存学校公开制度/办事指南类文档切片及来源 URL；`embedding` 列预留（P1-B 先中文关键词/BM25，向量检索后续接入）。
+- 搭子广场：联系方式是独立字段（不进入正文）；仅作者本人、`contactPolicy=public` 的同校用户、报名已通过的申请人可见，其余响应省略 `contact`。
+- 机审（`community/moderation.py`）：标题/正文/标签/联系方式全部扫描敏感词与 PII 正则（手机号/学号/身份证），标题/正文/标签中的 PII 自动打码为 `[已打码:规则名]` 后落库；`contact` 允许整段手机号（不视为违规），但学号/身份证/敏感词仍命中；`matched_rules` 仅返回管理台，不向用户回传词库细节；所有新帖固定 `pending_review`，不自动发布。
+- 审计与通知：`audit_log` 只保存操作人/动作/对象/理由/备注/命中规则与风险分，不保存正文全文与联系方式；通知正文不包含联系方式与敏感正文；举报回执 `report.resolution` 由处置理由/备注生成。
+- 管理端复核快照 `moderation_item.content` 含联系方式与正文，仅管理端接口（管理员令牌）可读，用于人工复审；不得写入日志或审计。
+- 封禁：`app_user.banned_at` 非空即封禁，不能发布/修改/申请/举报/处理报名；封禁用户的历史帖子默认保留（可由举报处置下架）。
 
 ## 配置（`CAMPUS_CP_` 前缀，详见 `.env.example`）
 
@@ -138,12 +164,17 @@ uv run pytest -q
 | `CAMPUS_CP_AI_MODELS` / `CAMPUS_CP_AI_DEFAULT_MODEL` | 可用模型列表（逗号分隔）/ 默认模型 |
 | `CAMPUS_CP_AI_TIMEOUT_SECONDS` | 上游模型超时（默认 30s） |
 | `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE` | 按 `userId:deviceId` 的每分钟对话请求上限（默认 30） |
+| `CAMPUS_CP_ADMIN_TOKEN` | 管理端 Bearer Token（仅 `local/dev/test` 生效；为空时管理端接口返回 403；生产环境需走正式管理员认证，后续切片） |
+| `CAMPUS_CP_COMMUNITY_TIMEZONE` | 广场 `time=today/this_week` 筛选所用时区（默认 `Asia/Shanghai`） |
+| `CAMPUS_CP_POST_DAILY_LIMIT` / `CAMPUS_CP_REPORT_DAILY_LIMIT` | 单账号 24 小时发布帖子上限（默认 5）与举报上限（默认 20）；0 表示不限制 |
+| `CAMPUS_CP_COMMUNITY_SENSITIVE_WORDS` | 追加敏感词（逗号分隔），与内置最小词库合并（默认权重 0.7） |
 | `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用（P1-B 知识库入库先用 `python -m app.seed_knowledge` / `app.seed` 的 CLIs，管理台上传入库待 P1-D 补契约） |
 
-## P1-B 暂未覆盖 / 后续切片
+## 暂未覆盖 / 后续切片
 
-- 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却；Redis 速率限制待接入）。
+- 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却与发布/举报的 24 小时配额；Redis 速率限制待接入）。
 - PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` / `school_id` 过滤，跨用户/跨校隔离已覆盖；RLS 在 P1-D 补齐）。
 - `Idempotency-Key` 重放缓存（当前仅校验格式；重复提交由业务唯一性约束/冲突处理兜底）。
 - 知识库管理后台（文档上传/审核/下架）与向量检索（`embedding` 列与检索接口预留）、真实模型供应商接入（只用 mock 跑通，填 `CAMPUS_CP_AI_*` 即可切换 OpenAI 兼容模型）。
-- 搭子广场/审核、管理台、隐私导出删除等接口（P1-C / P1-D）。
+- 管理端角色模型（school_admin/platform_admin）与学校/profile 管理接口 `GET/POST /admin/schools`、审计检索界面（F-ADMIN-01/03，P1-D）；PRIVACY 导出/删除接口（契约已有占位，P1-D）。
+- 作者主动删除帖子、申请撤回、评论/点赞、图片上传、活动报名、失物招领/二手、实时 IM（明确不做，见 ADR-0009）。

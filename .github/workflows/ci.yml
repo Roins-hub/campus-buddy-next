@@ -50,6 +50,23 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  console:
+    name: console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/console/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
   python:
     name: python (${{ matrix.project }})
     runs-on: ubuntu-latest
@@ -105,7 +122,9 @@ jobs:
           CAMPUS_CP_EMAIL_MODE: console
           CAMPUS_CP_SEED_DEMO_SCHOOL: "true"
           CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE: "120"
+          CAMPUS_CP_ADMIN_TOKEN: "ci-admin-token-0123456789"
           CAMPUS_DESKTOP_AGENT_RUNTIME_URL: http://127.0.0.1:18765
+          CAMPUS_INTEGRATION_ADMIN_TOKEN: "ci-admin-token-0123456789"
         run: |
           rm -f /tmp/campus-cp-integration.db /tmp/cp.out.log /tmp/cp.err.log
           uv run --directory ../../services/control-plane python -m app.seed
@@ -187,8 +206,13 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: npm ci --ignore-scripts
-      - name: npm license gate
+      - name: npm license gate (desktop)
         run: node scripts/check_npm_licenses.mjs apps/desktop
+      - name: Install console dependencies (skip postinstall scripts)
+        working-directory: apps/console
+        run: npm ci --ignore-scripts
+      - name: npm license gate (console)
+        run: node scripts/check_npm_licenses.mjs apps/console
       - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:

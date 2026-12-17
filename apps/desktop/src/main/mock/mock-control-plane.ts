@@ -9,18 +9,40 @@ import { randomUUID } from 'node:crypto'
 import { describeError } from '../../shared/errors'
 import { maskEmail } from '../../shared/format'
 import type {
+  AppealResult,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
   AuthStatus,
+  CommunityListQuery,
+  CommunityListResult,
+  CommunityMineQuery,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplicationListResult,
+  NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   SchoolItem,
-  SchoolSelectResult
+  SchoolSelectResult,
+  UserProfileResult
 } from '../../shared/ipc-types'
 import { JsonStore } from '../state/store'
 import { DEMO_EMAIL_CODE, EXAMPLE_UNIV, type SchoolFixture } from './fixture-data'
+import { MockCommunityBackend } from './mock-community'
 
 export interface ControlPlaneState {
   initialized: boolean
@@ -36,10 +58,16 @@ const DEFAULT_STATE: ControlPlaneState = {
 }
 
 export class MockControlPlane {
+  private readonly communityBackend: MockCommunityBackend
+
   constructor(
     private readonly store: JsonStore<ControlPlaneState>,
     private readonly schoolsProvider: () => SchoolFixture[] = () => [EXAMPLE_UNIV]
-  ) {}
+  ) {
+    this.communityBackend = new MockCommunityBackend(
+      () => this.store.read().userId || 'mock-user'
+    )
+  }
 
   /** 首次启动静默注册设备账号（设备优先，不强制邮箱）。 */
   bootstrap(): ControlPlaneState {
@@ -181,5 +209,136 @@ export class MockControlPlane {
 
   describe(error: unknown): string {
     return describeError(error as { kind?: string; message?: string })
+  }
+
+  // ---- P1-C 搭子广场与通知（委托 MockCommunityBackend） ----
+  communityList(schoolId: string, query: CommunityListQuery): Promise<CommunityListResult> {
+    return this.communityBackend.communityList(schoolId, query)
+  }
+
+  communityMine(schoolId: string, query: CommunityMineQuery): Promise<CommunityListResult> {
+    return this.communityBackend.communityMine(schoolId, query)
+  }
+
+  communityGet(schoolId: string, id: string): Promise<CommunityPostResult> {
+    return this.communityBackend.communityGet(schoolId, id)
+  }
+
+  communityCreate(schoolId: string, input: CommunityPostInput): Promise<CommunityPostResult> {
+    return this.communityBackend.communityCreate(schoolId, input)
+  }
+
+  communityUpdate(
+    schoolId: string,
+    input: CommunityPostUpdateInput
+  ): Promise<CommunityPostResult> {
+    return this.communityBackend.communityUpdate(schoolId, input)
+  }
+
+  communitySetContactPolicy(
+    schoolId: string,
+    id: string,
+    contactPolicy: ContactPolicy
+  ): Promise<CommunityPostResult> {
+    return this.communityBackend.communitySetContactPolicy(schoolId, id, contactPolicy)
+  }
+
+  communityClose(schoolId: string, id: string): Promise<CommunityPostResult> {
+    return this.communityBackend.communityClose(schoolId, id)
+  }
+
+  communityAppeal(schoolId: string, id: string, reason: string): Promise<AppealResult> {
+    return this.communityBackend.communityAppeal(schoolId, id, reason)
+  }
+
+  communityApplications(
+    schoolId: string,
+    postId: string,
+    query: { status?: ApplicationStatus; cursor?: string; limit?: number }
+  ): Promise<ApplicationListResult> {
+    return this.communityBackend.communityApplications(schoolId, postId, query)
+  }
+
+  communityApply(schoolId: string, postId: string, message: string): Promise<ApplicationResult> {
+    return this.communityBackend.communityApply(schoolId, postId, message)
+  }
+
+  communityDecideApplication(
+    schoolId: string,
+    applicationId: string,
+    decision: 'accept' | 'reject',
+    note?: string
+  ): Promise<ApplicationResult> {
+    return this.communityBackend.communityDecideApplication(
+      schoolId,
+      applicationId,
+      decision,
+      note
+    )
+  }
+
+  communityRemoveApplicant(
+    schoolId: string,
+    postId: string,
+    applicationId: string
+  ): Promise<OkErrorResult> {
+    return this.communityBackend.communityRemoveApplicant(schoolId, postId, applicationId)
+  }
+
+  communityMyApplications(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<MyApplicationListResult> {
+    return this.communityBackend.communityMyApplications(schoolId, query)
+  }
+
+  communityReport(
+    schoolId: string,
+    input: {
+      targetType: ReportTargetType
+      targetId: string
+      reason: ReportReason
+      detail?: string
+    }
+  ): Promise<ReportResult> {
+    return this.communityBackend.communityReport(schoolId, input)
+  }
+
+  communityMyReports(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<ReportListResult> {
+    return this.communityBackend.communityMyReports(schoolId, query)
+  }
+
+  communityGetProfile(): Promise<UserProfileResult> {
+    return this.communityBackend.communityGetProfile()
+  }
+
+  communityUpdateProfile(input: {
+    nickname?: string
+    college?: string
+  }): Promise<UserProfileResult> {
+    return this.communityBackend.communityUpdateProfile(input)
+  }
+
+  communityGetUser(schoolId: string, userId: string): Promise<PublicUserResult> {
+    return this.communityBackend.communityGetUser(schoolId, userId)
+  }
+
+  notifyList(query: {
+    unreadOnly?: boolean
+    cursor?: string
+    limit?: number
+  }): Promise<NotificationListResult> {
+    return this.communityBackend.notifyList(query)
+  }
+
+  notifyMarkRead(id: string): Promise<OkErrorResult> {
+    return this.communityBackend.notifyMarkRead(id)
+  }
+
+  notifyMarkAllRead(): Promise<MarkAllReadResult> {
+    return this.communityBackend.notifyMarkAllRead()
   }
 }

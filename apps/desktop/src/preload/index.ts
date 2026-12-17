@@ -3,6 +3,10 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { CampusBuddyBridge } from '../shared/bridge'
 import type {
   AcademicResponse,
+  AppealResult,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
   AppInfo,
   AuthStatus,
   CalendarData,
@@ -10,9 +14,15 @@ import type {
   ChatEventPayload,
   ChatSendRequest,
   ChatSendResult,
+  CommunityListQuery,
   CommunityListResult,
+  CommunityMineQuery,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
   ConnectorBindResult,
   ConnectorStatus,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
@@ -21,15 +31,24 @@ import type {
   GradesQuery,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplicationListResult,
   NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   ScheduleData,
   ScheduleQuery,
   SchoolListResult,
   SchoolSelectResult,
   TimetableImportRequest,
   TimetableImportResult,
-  UpdateCheckResult
+  UpdateCheckResult,
+  UserProfileResult
 } from '../shared/ipc-types'
 
 // 只暴露具名方法，不暴露通用 ipcRenderer；所有通道名与 packages/contracts/ipc/channels.yaml 对齐
@@ -94,11 +113,58 @@ const campusBuddy: CampusBuddyBridge = {
       invoke<UpdateCheckResult>('campus:update:check', payload)
   },
   community: {
-    list: (payload?: Record<string, unknown>) =>
-      invoke<CommunityListResult>('campus:community:list', payload)
+    list: (payload?: CommunityListQuery) =>
+      invoke<CommunityListResult>('campus:community:list', payload),
+    mine: (payload?: CommunityMineQuery) =>
+      invoke<CommunityListResult>('campus:community:mine', payload),
+    get: (payload: { id: string }) => invoke<CommunityPostResult>('campus:community:get', payload),
+    create: (payload: CommunityPostInput) =>
+      invoke<CommunityPostResult>('campus:community:create', payload),
+    update: (payload: CommunityPostUpdateInput) =>
+      invoke<CommunityPostResult>('campus:community:update', payload),
+    setContactPolicy: (payload: { id: string; contactPolicy: ContactPolicy }) =>
+      invoke<CommunityPostResult>('campus:community:setContactPolicy', payload),
+    close: (payload: { id: string }) =>
+      invoke<CommunityPostResult>('campus:community:close', payload),
+    appeal: (payload: { id: string; reason: string }) =>
+      invoke<AppealResult>('campus:community:appeal', payload),
+    applications: (payload: {
+      postId: string
+      status?: ApplicationStatus
+      cursor?: string
+      limit?: number
+    }) => invoke<ApplicationListResult>('campus:community:applications', payload),
+    apply: (payload: { postId: string; message: string }) =>
+      invoke<ApplicationResult>('campus:community:apply', payload),
+    decideApplication: (payload: {
+      applicationId: string
+      decision: 'accept' | 'reject'
+      note?: string
+    }) => invoke<ApplicationResult>('campus:community:decideApplication', payload),
+    removeApplicant: (payload: { postId: string; applicationId: string }) =>
+      invoke<OkErrorResult>('campus:community:removeApplicant', payload),
+    myApplications: (payload?: { cursor?: string; limit?: number }) =>
+      invoke<MyApplicationListResult>('campus:community:myApplications', payload),
+    report: (payload: {
+      targetType: ReportTargetType
+      targetId: string
+      reason: ReportReason
+      detail?: string
+    }) => invoke<ReportResult>('campus:community:report', payload),
+    myReports: (payload?: { cursor?: string; limit?: number }) =>
+      invoke<ReportListResult>('campus:community:myReports', payload),
+    getProfile: () => invoke<UserProfileResult>('campus:community:getProfile'),
+    updateProfile: (payload: { nickname?: string; college?: string }) =>
+      invoke<UserProfileResult>('campus:community:updateProfile', payload),
+    getUser: (payload: { userId: string }) =>
+      invoke<PublicUserResult>('campus:community:getUser', payload)
   },
   notify: {
-    list: () => invoke<NotificationListResult>('campus:notify:list')
+    list: (payload?: { unreadOnly?: boolean; cursor?: string; limit?: number }) =>
+      invoke<NotificationListResult>('campus:notify:list', payload),
+    markRead: (payload: { id: string }) =>
+      invoke<OkErrorResult>('campus:notify:markRead', payload),
+    markAllRead: () => invoke<MarkAllReadResult>('campus:notify:markAllRead')
   },
   chat: {
     send: (payload: ChatSendRequest) => invoke<ChatSendResult>('campus:chat:send', payload),

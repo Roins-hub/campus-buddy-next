@@ -4,7 +4,8 @@
   "review": {
     "MPL-2.0": "文件级弱著佐权；当前用于 certifi（三端）与 lightningcss（桌面端构建依赖），需法务书面确认。",
     "LGPL-3.0-only": "psycopg / psycopg-binary 动态链接使用；需法务书面确认并保持不修改库代码。",
-    "CC-BY-4.0": "caniuse-lite 浏览器兼容数据（桌面端构建期）；需保留署名。",
+    "LGPL-3.0-or-later": "Next.js 可选图片优化依赖 sharp 的 libvips 预编译包（@img/sharp-libvips-* 等，仅存在于 apps/console 锁文件；管理台不使用 next/image，运行时不加载）；动态链接使用、不修改库代码；需法务书面确认。",
+    "CC-BY-4.0": "caniuse-lite 浏览器兼容数据（桌面端/管理台构建期）；需保留署名。",
     "WTFPL": "sanitize-filename / truncate-utf8-bytes / utf8-byte-length（electron-builder 打包期传递依赖，宽松许可）；需法务确认，仅构建期使用、不随应用分发。",
     "CC0-1.0": "type-fest@0.13（electron-builder 打包期传递依赖，公共领域贡献）；需法务确认，仅构建期使用、不随应用分发。"
   },

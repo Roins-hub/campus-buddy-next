@@ -12,16 +12,46 @@ import {
 
 import { maskEmail } from '../../shared/format'
 import type {
+  AppealResult,
+  Application,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
+  ApplicationWithApplicant,
   AuthStatus,
+  CommunityAppeal,
+  CommunityListQuery,
+  CommunityListResult,
+  CommunityMineQuery,
+  CommunityPost,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
+  CommunityReportItem,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplication,
+  MyApplicationListResult,
+  NotificationItem,
+  NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserProfile,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   SchoolItem,
   SchoolPolicy,
   SchoolSelectResult,
+  UserProfile,
+  UserProfileResult,
   WireError
 } from '../../shared/ipc-types'
 import type {
@@ -509,6 +539,363 @@ export class ControlPlaneClient implements ControlPlaneBackend {
       }
     } catch {
       // 本地解绑成功后云端清理尽力而为
+    }
+  }
+
+  // ---- P1-C 搭子广场与通知（Bearer + X-School-Id 租户上下文） ----
+  private scopedHeaders(schoolId: string, idempotent = false): Record<string, string> {
+    const headers: Record<string, string> = { 'X-School-Id': schoolId }
+    if (idempotent) headers['Idempotency-Key'] = `desktop-${randomUUID()}`
+    return headers
+  }
+
+  private toPostList(json: Record<string, any>): CommunityListResult {
+    const items = Array.isArray(json.items) ? (json.items as CommunityPost[]) : []
+    const nextCursor = typeof json.page?.nextCursor === 'string' ? json.page.nextCursor : undefined
+    return nextCursor ? { ok: true, items, nextCursor } : { ok: true, items }
+  }
+
+  async communityList(schoolId: string, query: CommunityListQuery): Promise<CommunityListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.type) params.set('type', query.type)
+      if (query.q?.trim()) params.set('q', query.q.trim())
+      if (query.time) params.set('time', query.time)
+      if (query.campusId) params.set('campusId', query.campusId)
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw('GET', `/community/posts${suffix}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      return this.toPostList(response.json)
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async communityMine(schoolId: string, query: CommunityMineQuery): Promise<CommunityListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.status) params.set('status', query.status)
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw('GET', `/community/posts/mine${suffix}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      return this.toPostList(response.json)
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async communityGet(schoolId: string, id: string): Promise<CommunityPostResult> {
+    try {
+      const response = await this.raw('GET', `/community/posts/${encodeURIComponent(id)}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      return { ok: true, post: response.json as unknown as CommunityPost }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityCreate(schoolId: string, input: CommunityPostInput): Promise<CommunityPostResult> {
+    try {
+      const response = await this.raw('POST', '/community/posts', {
+        body: input,
+        headers: this.scopedHeaders(schoolId, true)
+      })
+      return { ok: true, post: response.json as unknown as CommunityPost }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityUpdate(
+    schoolId: string,
+    input: CommunityPostUpdateInput
+  ): Promise<CommunityPostResult> {
+    try {
+      const body: Record<string, unknown> = { ...input }
+      delete body.id
+      if (body.campusId === '') body.campusId = null
+      const response = await this.raw(
+        'PATCH',
+        `/community/posts/${encodeURIComponent(input.id)}`,
+        { body, headers: this.scopedHeaders(schoolId, true) }
+      )
+      return { ok: true, post: response.json as unknown as CommunityPost }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communitySetContactPolicy(
+    schoolId: string,
+    id: string,
+    contactPolicy: ContactPolicy
+  ): Promise<CommunityPostResult> {
+    try {
+      const response = await this.raw(
+        'PATCH',
+        `/community/posts/${encodeURIComponent(id)}/contact-policy`,
+        { body: { contactPolicy }, headers: this.scopedHeaders(schoolId) }
+      )
+      return { ok: true, post: response.json as unknown as CommunityPost }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityClose(schoolId: string, id: string): Promise<CommunityPostResult> {
+    try {
+      const response = await this.raw(
+        'POST',
+        `/community/posts/${encodeURIComponent(id)}/close`,
+        { headers: this.scopedHeaders(schoolId, true) }
+      )
+      return { ok: true, post: response.json as unknown as CommunityPost }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityAppeal(schoolId: string, id: string, reason: string): Promise<AppealResult> {
+    try {
+      const response = await this.raw(
+        'POST',
+        `/community/posts/${encodeURIComponent(id)}/appeal`,
+        { body: { reason }, headers: this.scopedHeaders(schoolId, true) }
+      )
+      return { ok: true, appeal: response.json as unknown as CommunityAppeal }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityApplications(
+    schoolId: string,
+    postId: string,
+    query: { status?: ApplicationStatus; cursor?: string; limit?: number }
+  ): Promise<ApplicationListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.status) params.set('status', query.status)
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw(
+        'GET',
+        `/community/posts/${encodeURIComponent(postId)}/applications${suffix}`,
+        { headers: this.scopedHeaders(schoolId) }
+      )
+      const items = Array.isArray(response.json.items)
+        ? (response.json.items as ApplicationWithApplicant[])
+        : []
+      const nextCursor =
+        typeof response.json.page?.nextCursor === 'string' ? response.json.page.nextCursor : undefined
+      return nextCursor ? { ok: true, items, nextCursor } : { ok: true, items }
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async communityApply(
+    schoolId: string,
+    postId: string,
+    message: string
+  ): Promise<ApplicationResult> {
+    try {
+      const response = await this.raw(
+        'POST',
+        `/community/posts/${encodeURIComponent(postId)}/applications`,
+        { body: { message }, headers: this.scopedHeaders(schoolId, true) }
+      )
+      return { ok: true, application: response.json as unknown as Application }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityDecideApplication(
+    schoolId: string,
+    applicationId: string,
+    decision: 'accept' | 'reject',
+    note?: string
+  ): Promise<ApplicationResult> {
+    try {
+      const response = await this.raw(
+        'POST',
+        `/community/applications/${encodeURIComponent(applicationId)}/decision`,
+        {
+          body: { decision, note: note?.trim() || undefined },
+          headers: this.scopedHeaders(schoolId, true)
+        }
+      )
+      return { ok: true, application: response.json as unknown as Application }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityRemoveApplicant(
+    schoolId: string,
+    postId: string,
+    applicationId: string
+  ): Promise<OkErrorResult> {
+    try {
+      await this.raw(
+        'DELETE',
+        `/community/posts/${encodeURIComponent(postId)}/applications/${encodeURIComponent(applicationId)}`,
+        { headers: this.scopedHeaders(schoolId) }
+      )
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityMyApplications(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<MyApplicationListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw('GET', `/community/applications/mine${suffix}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      const items = Array.isArray(response.json.items)
+        ? (response.json.items as MyApplication[])
+        : []
+      const nextCursor =
+        typeof response.json.page?.nextCursor === 'string' ? response.json.page.nextCursor : undefined
+      return nextCursor ? { ok: true, items, nextCursor } : { ok: true, items }
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async communityReport(
+    schoolId: string,
+    input: {
+      targetType: ReportTargetType
+      targetId: string
+      reason: ReportReason
+      detail?: string
+    }
+  ): Promise<ReportResult> {
+    try {
+      const response = await this.raw('POST', '/community/reports', {
+        body: input,
+        headers: this.scopedHeaders(schoolId, true)
+      })
+      return { ok: true, report: response.json as unknown as CommunityReportItem }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityMyReports(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<ReportListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw('GET', `/community/reports/mine${suffix}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      const items = Array.isArray(response.json.items)
+        ? (response.json.items as CommunityReportItem[])
+        : []
+      const nextCursor =
+        typeof response.json.page?.nextCursor === 'string' ? response.json.page.nextCursor : undefined
+      return nextCursor ? { ok: true, items, nextCursor } : { ok: true, items }
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async communityGetProfile(): Promise<UserProfileResult> {
+    try {
+      const response = await this.raw('GET', '/community/me/profile')
+      return { ok: true, profile: response.json as unknown as UserProfile }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityUpdateProfile(input: {
+    nickname?: string
+    college?: string
+  }): Promise<UserProfileResult> {
+    try {
+      const response = await this.raw('PATCH', '/community/me/profile', { body: input })
+      return { ok: true, profile: response.json as unknown as UserProfile }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async communityGetUser(schoolId: string, userId: string): Promise<PublicUserResult> {
+    try {
+      const response = await this.raw('GET', `/community/users/${encodeURIComponent(userId)}`, {
+        headers: this.scopedHeaders(schoolId)
+      })
+      return { ok: true, user: response.json as unknown as PublicUserProfile }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async notifyList(query: {
+    unreadOnly?: boolean
+    cursor?: string
+    limit?: number
+  }): Promise<NotificationListResult> {
+    try {
+      const params = new URLSearchParams()
+      if (query.unreadOnly) params.set('unreadOnly', 'true')
+      if (query.cursor) params.set('cursor', query.cursor)
+      if (query.limit) params.set('limit', String(query.limit))
+      const suffix = params.toString() ? `?${params.toString()}` : ''
+      const response = await this.raw('GET', `/notifications${suffix}`)
+      const items = Array.isArray(response.json.items)
+        ? (response.json.items as NotificationItem[])
+        : []
+      const unread = Number(response.json.unread ?? 0)
+      const nextCursor =
+        typeof response.json.page?.nextCursor === 'string' ? response.json.page.nextCursor : undefined
+      return nextCursor
+        ? { ok: true, items, unread, nextCursor }
+        : { ok: true, items, unread }
+    } catch (error) {
+      return { ok: false, items: [], unread: 0, error: this.wireOf(error) }
+    }
+  }
+
+  async notifyMarkRead(id: string): Promise<OkErrorResult> {
+    try {
+      await this.raw('POST', `/notifications/${encodeURIComponent(id)}/read`)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async notifyMarkAllRead(): Promise<MarkAllReadResult> {
+    try {
+      const response = await this.raw('POST', '/notifications/read-all')
+      return { ok: true, updated: Number(response.json.updated ?? 0) }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
     }
   }
 

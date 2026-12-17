@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计。
@@ -462,14 +462,25 @@ paths:
     get:
       tags: [Community]
       operationId: listCommunityPosts
-      summary: 搭子广场列表（仅同校、已发布）
+      summary: 搭子广场列表（仅同校、已通过审核）
+      description: |
+        只返回 X-School-Id 指定学校且状态为 published / closed 的帖子；待审、驳回、下架帖子不出现。
+        time=today 按服务器时区（默认 Asia/Shanghai）的今天筛选活动时间；
+        time=this_week 按本周（周一 00:00 至下周一 00:00）筛选活动时间。
       parameters:
+        - $ref: "#/components/parameters/SchoolContext"
         - name: type
           in: query
-          schema: { enum: [study, sport, meal, entertainment, travel, other] }
+          schema: { enum: [study, sport, team, activity, help] }
         - name: q
           in: query
           schema: { type: string, maxLength: 40 }
+        - name: time
+          in: query
+          schema: { enum: [all, today, this_week], default: all }
+        - name: campusId
+          in: query
+          schema: { type: string, maxLength: 32 }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -478,12 +489,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CommunityPostList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Community]
       operationId: createCommunityPost
       summary: 发布搭子帖（进入先审后发）
+      description: |
+        新帖状态固定为 pending_review（仅作者可见），同时同步执行敏感词/正则机审并进入人工审核队列。
+        同一账号 24 小时内发布超过上限（默认 5 条）返回 429。
       parameters:
+        - $ref: "#/components/parameters/SchoolContext"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -498,15 +515,41 @@ paths:
               schema: { $ref: "#/components/schemas/CommunityPost" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /community/posts/mine:
+    get:
+      tags: [Community]
+      operationId: listMyCommunityPosts
+      summary: 我的发布（含待审/驳回/已发布/已下架/已结束）
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: status
+          in: query
+          schema: { enum: [pending_review, published, rejected, removed, closed] }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 我的发布列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPostList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /community/posts/{id}:
     get:
       tags: [Community]
       operationId: getCommunityPost
-      summary: 帖子详情（作者可见待审/驳回）
+      summary: 帖子详情（作者可见待审/驳回/下架）
+      description: 非作者只能查看同校 published / closed 的帖子；其余情况返回 404，避免泄露存在性。
       parameters:
+        - $ref: "#/components/parameters/SchoolContext"
         - name: id
           in: path
           required: true
@@ -517,14 +560,159 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CommunityPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Community]
+      operationId: updateCommunityPost
+      summary: 修改帖子并重新提交审核（仅作者，驳回/待审状态）
+      description: |
+        仅允许作者在 pending_review / rejected 状态下修改；修改后状态回到 pending_review，
+        重新执行机审并生成新的审核队列项。已发布帖子需调整联系方式可见性请用 contact-policy 接口。
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommunityPostUpdate" }
+      responses:
+        "200":
+          description: 已重新提交
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /community/posts/{id}/contact-policy:
+    patch:
+      tags: [Community]
+      operationId: updateCommunityPostContactPolicy
+      summary: 修改联系方式可见性（仅作者，可随时改回仅报名后可见）
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactPolicyUpdate" }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /community/posts/{id}/close:
+    post:
+      tags: [Community]
+      operationId: closeCommunityPost
+      summary: 关闭帖子（仅作者；已结束不可再报名）
+      description: 关闭后帖子状态变为 closed，广场列表仍展示并标记“已结束”；待处理申请自动拒绝并通知申请人，已通过者收到帖子结束通知。
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: 已关闭
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommunityPost" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /community/posts/{id}/appeal:
+    post:
+      tags: [Community]
+      operationId: createPostAppeal
+      summary: 对被驳回/下架的帖子提交申诉（仅作者）
+      description: 仅 rejected / removed 状态可申诉；同一帖子存在待处理申诉或已申诉通过时返回 409。
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppealCreate" }
+      responses:
+        "201":
+          description: 申诉已提交
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Appeal" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /community/posts/{id}/applications:
+    get:
+      tags: [Community]
+      operationId: listPostApplications
+      summary: 报名列表（仅帖子作者）
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { enum: [pending, accepted, rejected, withdrawn, removed] }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 报名列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PostApplicationList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [Community]
       operationId: applyToPost
       summary: 申请加入搭子
+      description: |
+        仅同校 published 帖子可申请；不可申请自己的帖子；不可重复申请；名额已满或帖子已结束时返回 409。
       parameters:
+        - $ref: "#/components/parameters/SchoolContext"
         - name: id
           in: path
           required: true
@@ -543,14 +731,60 @@ paths:
               schema: { $ref: "#/components/schemas/Application" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /community/posts/{id}/applications/{applicationId}:
+    delete:
+      tags: [Community]
+      operationId: removePostApplicant
+      summary: 移除报名者（仅帖子作者）
+      description: 将 pending / accepted 的申请置为 removed，并通知申请人；重复移除返回 204。
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: applicationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: 已移除 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /community/applications/mine:
+    get:
+      tags: [Community]
+      operationId: listMyApplications
+      summary: 我的申请（含帖子摘要与状态）
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 我的申请列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyApplicationList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /community/applications/{id}/decision:
     post:
       tags: [Community]
       operationId: decideApplication
       summary: 同意/拒绝申请（仅帖子作者）
+      description: 仅 pending 状态可决定；同意时校验名额上限；帖子已关闭/下架时返回 409。
       parameters:
         - name: id
           in: path
@@ -568,6 +802,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Application" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -577,8 +812,12 @@ paths:
     post:
       tags: [Community]
       operationId: createReport
-      summary: 举报帖子/用户
+      summary: 举报帖子/用户/申请
+      description: |
+        同校目标才可举报；不可举报自己；同一举报人对同一目标已有 open/accepted 举报时返回 409；
+        单账号 24 小时内举报次数超限返回 429。举报进入审核队列（targetType=report），处理结果回执举报人。
       parameters:
+        - $ref: "#/components/parameters/SchoolContext"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -593,7 +832,81 @@ paths:
               schema: { $ref: "#/components/schemas/Report" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /community/reports/mine:
+    get:
+      tags: [Community]
+      operationId: listMyReports
+      summary: 我的举报与处理结果回执
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 我的举报列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /community/me/profile:
+    get:
+      tags: [Community]
+      operationId: getMyCommunityProfile
+      summary: 我的展示资料（匿名昵称与自填学院）
+      description: 首次访问时自动生成匿名昵称（形如「同学-A1B2」）；学院可空，由用户自填。
+      responses:
+        "200":
+          description: 当前账号展示资料
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Community]
+      operationId: updateMyCommunityProfile
+      summary: 修改我的展示资料（昵称与学院）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserProfileUpdate" }
+      responses:
+        "200":
+          description: 更新后的展示资料
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /community/users/{id}:
+    get:
+      tags: [Community]
+      operationId: getCommunityUser
+      summary: 同校用户展示资料（公开昵称与学院，不含学号/联系方式）
+      parameters:
+        - $ref: "#/components/parameters/SchoolContext"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 用户展示资料
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicUserProfile" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /notifications:
     get:
@@ -637,23 +950,54 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      summary: 全部标记已读
+      responses:
+        "200":
+          description: 更新条数
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [updated]
+                properties:
+                  updated: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /admin/moderation/queue:
     get:
       tags: [Admin]
       operationId: listModerationQueue
-      summary: 审核队列
+      summary: 审核队列（按学校、目标类型、帖子类型、时间、风险分筛选）
       security:
         - adminAuth: []
       parameters:
         - name: schoolId
           in: query
           schema: { type: string }
+        - name: targetType
+          in: query
+          schema: { enum: [post, application, report] }
+        - name: type
+          in: query
+          description: 按帖子类型筛选（仅 targetType=post 时生效）
+          schema: { enum: [study, sport, team, activity, help] }
         - name: status
           in: query
           schema: { enum: [pending, approved, rejected, takedown], default: pending }
         - name: minRisk
           in: query
           schema: { type: number, minimum: 0, maximum: 1 }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -671,12 +1015,45 @@ paths:
                   page: { $ref: "#/components/schemas/PageMeta" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/moderation/batch-decision:
+    post:
+      tags: [Admin]
+      operationId: batchDecideModeration
+      summary: 批量审核处置（逐条返回成功项与失败原因）
+      security:
+        - adminAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModerationBatchDecision" }
+      responses:
+        "200":
+          description: 批量处置结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModerationBatchResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /admin/moderation/{id}/decision:
     post:
       tags: [Admin]
       operationId: decideModeration
       summary: 审核处置
+      description: |
+        - targetType=post：approve=通过并发布；reject=驳回（必填理由，作者可见并可修改重提）；
+          takedown=下架；ban=下架并封禁作者。
+        - targetType=report：approve=受理举报（不改动内容）；reject=驳回举报；
+          takedown=受理并下架被举报内容（举报目标为用户时等同受理+警告）；
+          ban=受理并封禁被举报用户（举报目标为帖子时同时下架帖子）。
+        所有处置写入审计日志，并通知相关用户。
       security:
         - adminAuth: []
       parameters:
@@ -696,6 +1073,70 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModerationItem" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/appeals:
+    get:
+      tags: [Admin]
+      operationId: listAppeals
+      summary: 申诉队列
+      security:
+        - adminAuth: []
+      parameters:
+        - name: schoolId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { enum: [pending, accepted, rejected], default: pending }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 申诉列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Appeal" }
+                  page: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/appeals/{id}/decision:
+    post:
+      tags: [Admin]
+      operationId: decideAppeal
+      summary: 申诉处置（accept=恢复发布并通知作者；reject=维持原处置）
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppealDecision" }
+      responses:
+        "200":
+          description: 处置结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Appeal" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -867,10 +1308,18 @@ components:
     adminAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
-      description: 管理员 token；需角色 school_admin 或 platform_admin
+      bearerFormat: opaque
+      description: |
+        管理员 token（MVP）：控制面配置 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test 环境可启用），
+        管理台 BFF 服务端注入；生产环境未配置时管理端接口返回 503。角色模型（school_admin/platform_admin）后续切片补齐。
 
   parameters:
+    SchoolContext:
+      name: X-School-Id
+      in: header
+      required: true
+      description: 当前学校 ID（UUID）。搭子广场所有接口按该学校做租户隔离；缺失或学校不存在时返回 400/404。
+      schema: { type: string, format: uuid }
     SchoolSlug:
       name: slug
       in: path
@@ -1314,48 +1763,111 @@ components:
           type: object
           additionalProperties: true
 
+    CommunityAuthor:
+      type: object
+      additionalProperties: false
+      required: [id, nickname]
+      properties:
+        id: { type: string, format: uuid }
+        nickname: { type: string, maxLength: 24 }
+        college: { type: string, maxLength: 40 }
+        avatarUrl: { type: string, format: uri }
+
     CommunityPost:
       type: object
       additionalProperties: false
-      required: [id, schoolId, type, title, body, status, createdAt]
+      required:
+        - id
+        - schoolId
+        - author
+        - type
+        - title
+        - body
+        - startsAt
+        - location
+        - capacity
+        - acceptedCount
+        - applicationCount
+        - contactPolicy
+        - status
+        - myApplicationStatus
+        - createdAt
+        - updatedAt
       properties:
         id: { type: string, format: uuid }
         schoolId: { type: string }
-        author:
-          type: object
-          additionalProperties: false
-          required: [id, nickname]
-          properties:
-            id: { type: string }
-            nickname: { type: string }
-            avatarUrl: { type: string, format: uri }
-        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        author: { $ref: "#/components/schemas/CommunityAuthor" }
+        type: { enum: [study, sport, team, activity, help] }
         title: { type: string, maxLength: 60 }
         body: { type: string, maxLength: 1000 }
         tags:
           type: array
           maxItems: 5
           items: { type: string, maxLength: 16 }
+        startsAt: { type: string, format: date-time, description: 活动时间 }
+        location: { type: string, maxLength: 80, description: 地点或校区（自由文本） }
+        campusId: { type: [string, "null"], maxLength: 32, description: 校区 ID（可选，取自学校 campuses） }
+        capacity: { type: integer, minimum: 1, maximum: 100 }
+        acceptedCount: { type: integer, minimum: 0, description: 已通过报名的名额数（已报名人数） }
+        applicationCount: { type: integer, minimum: 0, description: 申请总数（含待处理） }
+        contactPolicy:
+          enum: [on_accept, public]
+          description: on_accept=仅作者与报名通过者可见；public=同校用户可见
+        contact:
+          type: string
+          maxLength: 80
+          description: 联系方式；仅作者本人、public 策略下的同校用户、或报名通过者可见，其余情况省略该字段
         status: { enum: [pending_review, published, rejected, removed, closed] }
-        applicationCount: { type: integer, minimum: 0 }
-        myApplicationStatus: { enum: [none, pending, accepted, rejected] }
+        rejectionReason: { type: string, maxLength: 300, description: 仅作者可见；rejected 时为管理员驳回理由 }
+        appealStatus: { enum: [pending, accepted, rejected], description: 仅作者本人帖子且已提交申诉时返回最近一次申诉状态 }
+        myApplicationStatus: { enum: [none, pending, accepted, rejected, removed] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
     CommunityPostCreate:
       type: object
       additionalProperties: false
-      required: [type, title, body]
+      required: [type, title, body, startsAt, location, capacity, contact]
       properties:
-        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        type: { enum: [study, sport, team, activity, help] }
         title: { type: string, minLength: 2, maxLength: 60 }
         body: { type: string, minLength: 4, maxLength: 1000 }
         tags:
           type: array
           maxItems: 5
-          items: { type: string, maxLength: 16 }
-        contactPolicy: { enum: [on_accept], default: on_accept }
-        expiresAt: { type: string, format: date-time }
+          items: { type: string, minLength: 1, maxLength: 16 }
+        startsAt: { type: string, format: date-time }
+        location: { type: string, minLength: 1, maxLength: 80 }
+        campusId: { type: [string, "null"], maxLength: 32 }
+        capacity: { type: integer, minimum: 1, maximum: 100 }
+        contact: { type: string, minLength: 2, maxLength: 80 }
+        contactPolicy: { enum: [on_accept, public], default: on_accept }
+
+    CommunityPostUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        type: { enum: [study, sport, team, activity, help] }
+        title: { type: string, minLength: 2, maxLength: 60 }
+        body: { type: string, minLength: 4, maxLength: 1000 }
+        tags:
+          type: array
+          maxItems: 5
+          items: { type: string, minLength: 1, maxLength: 16 }
+        startsAt: { type: string, format: date-time }
+        location: { type: string, minLength: 1, maxLength: 80 }
+        campusId: { type: [string, "null"], maxLength: 32 }
+        capacity: { type: integer, minimum: 1, maximum: 100 }
+        contact: { type: string, minLength: 2, maxLength: 80 }
+        contactPolicy: { enum: [on_accept, public] }
+
+    ContactPolicyUpdate:
+      type: object
+      additionalProperties: false
+      required: [contactPolicy]
+      properties:
+        contactPolicy: { enum: [on_accept, public] }
 
     CommunityPostList:
       type: object
@@ -1381,11 +1893,63 @@ components:
       properties:
         id: { type: string, format: uuid }
         postId: { type: string, format: uuid }
-        applicantId: { type: string }
+        applicantId: { type: string, format: uuid }
         message: { type: string, maxLength: 200 }
-        status: { enum: [pending, accepted, rejected, withdrawn] }
+        status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+        note: { type: string, maxLength: 200, description: 作者决定时的备注 }
         createdAt: { type: string, format: date-time }
         decidedAt: { type: string, format: date-time }
+
+    ApplicationWithApplicant:
+      type: object
+      additionalProperties: false
+      required: [id, postId, applicantId, applicantNickname, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        postId: { type: string, format: uuid }
+        applicantId: { type: string, format: uuid }
+        applicantNickname: { type: string, maxLength: 24 }
+        applicantCollege: { type: string, maxLength: 40 }
+        message: { type: string, maxLength: 200 }
+        status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+        note: { type: string, maxLength: 200 }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    PostApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ApplicationWithApplicant" }
+        page: { $ref: "#/components/schemas/PageMeta" }
+
+    MyApplication:
+      type: object
+      additionalProperties: false
+      required: [id, postId, applicantId, status, createdAt, post]
+      properties:
+        id: { type: string, format: uuid }
+        postId: { type: string, format: uuid }
+        applicantId: { type: string, format: uuid }
+        message: { type: string, maxLength: 200 }
+        status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+        note: { type: string, maxLength: 200 }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+        post: { $ref: "#/components/schemas/CommunityPost" }
+
+    MyApplicationList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MyApplication" }
+        page: { $ref: "#/components/schemas/PageMeta" }
 
     ApplicationDecision:
       type: object
@@ -1394,6 +1958,64 @@ components:
       properties:
         decision: { enum: [accept, reject] }
         note: { type: string, maxLength: 200 }
+
+    AppealCreate:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 4, maxLength: 300 }
+
+    Appeal:
+      type: object
+      additionalProperties: false
+      required: [id, postId, schoolId, userId, reason, status, postTitle, postStatus, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        postId: { type: string, format: uuid }
+        schoolId: { type: string }
+        userId: { type: string, format: uuid }
+        reason: { type: string, maxLength: 300 }
+        status: { enum: [pending, accepted, rejected] }
+        postTitle: { type: string, maxLength: 60 }
+        postStatus: { enum: [pending_review, published, rejected, removed, closed] }
+        note: { type: string, maxLength: 300 }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    AppealDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { enum: [accept, reject] }
+        note: { type: string, maxLength: 300 }
+
+    UserProfile:
+      type: object
+      additionalProperties: false
+      required: [userId, nickname]
+      properties:
+        userId: { type: string, format: uuid }
+        nickname: { type: string, maxLength: 24 }
+        college: { type: string, maxLength: 40 }
+
+    UserProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nickname: { type: string, minLength: 2, maxLength: 16 }
+        college: { type: string, maxLength: 40, description: 空字符串表示清空学院 }
+
+    PublicUserProfile:
+      type: object
+      additionalProperties: false
+      required: [id, nickname]
+      properties:
+        id: { type: string, format: uuid }
+        nickname: { type: string, maxLength: 24 }
+        college: { type: string, maxLength: 40 }
 
     ReportCreate:
       type: object
@@ -1415,7 +2037,19 @@ components:
         targetId: { type: string, format: uuid }
         reason: { enum: [spam, abuse, fraud, privacy, inappropriate, other] }
         status: { enum: [open, accepted, rejected, closed] }
+        resolution: { type: string, maxLength: 200, description: 处理结果回执（举报人可见） }
         createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    ReportList:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Report" }
+        page: { $ref: "#/components/schemas/PageMeta" }
 
     Notification:
       type: object
@@ -1427,9 +2061,13 @@ components:
           enum:
             - application_created
             - application_decided
+            - application_removed
             - post_approved
             - post_rejected
+            - post_takedown
+            - post_closed
             - report_decided
+            - appeal_decided
         title: { type: string, maxLength: 80 }
         body: { type: string, maxLength: 300 }
         read: { type: boolean }
@@ -1439,7 +2077,7 @@ components:
     ModerationItem:
       type: object
       additionalProperties: false
-      required: [id, targetType, targetId, schoolId, riskScore, status, createdAt]
+      required: [id, targetType, targetId, schoolId, riskScore, matchedRules, status, createdAt]
       properties:
         id: { type: string, format: uuid }
         targetType: { enum: [post, application, report] }
@@ -1449,8 +2087,21 @@ components:
         matchedRules:
           type: array
           items: { type: string }
+          description: 可解释的命中规则，如 sensitive_word:代考、pii.phone、pii.student_id、report.reason:fraud
         status: { enum: [pending, approved, rejected, takedown] }
-        preview: { type: string, maxLength: 200 }
+        preview: { type: string, maxLength: 200, description: 脱敏预览（不含联系方式） }
+        content:
+          type: object
+          additionalProperties: true
+          description: |
+            管理台复核快照（仅管理台接口返回，列表与详情均附带）：
+            - targetType=post：type/title/body/tags/startsAt/location/campusId/capacity/contact/contactPolicy/authorId/authorNickname/authorCollege/postStatus
+            - targetType=report：reason/detail/reporterId/targetType/targetId/targetPreview
+        decision: { enum: [approve, reject, takedown, ban] }
+        decisionReason: { type: string, maxLength: 200 }
+        decisionNote: { type: string, maxLength: 300 }
+        decidedBy: { type: string, maxLength: 64 }
+        decidedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
 
     ModerationDecision:
@@ -1459,8 +2110,43 @@ components:
       required: [decision, reason]
       properties:
         decision: { enum: [approve, reject, takedown, ban] }
-        reason: { type: string, maxLength: 200 }
+        reason: { type: string, minLength: 1, maxLength: 200 }
         note: { type: string, maxLength: 300 }
+
+    ModerationBatchDecision:
+      type: object
+      additionalProperties: false
+      required: [ids, decision, reason]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { type: string, format: uuid }
+        decision: { enum: [approve, reject, takedown, ban] }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+        note: { type: string, maxLength: 300 }
+
+    ModerationBatchError:
+      type: object
+      additionalProperties: false
+      required: [id, kind, message]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, maxLength: 64 }
+        message: { type: string, maxLength: 300 }
+
+    ModerationBatchResult:
+      type: object
+      additionalProperties: false
+      required: [items, errors]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ModerationItem" }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/ModerationBatchError" }
 
     AuditLog:
       type: object

@@ -2,6 +2,10 @@
 
 import type {
   AcademicResponse,
+  AppealResult,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
   AppInfo,
   AuthStatus,
   CalendarData,
@@ -9,9 +13,15 @@ import type {
   ChatEventPayload,
   ChatSendRequest,
   ChatSendResult,
+  CommunityListQuery,
   CommunityListResult,
+  CommunityMineQuery,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
   ConnectorBindResult,
   ConnectorStatus,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
@@ -20,15 +30,24 @@ import type {
   GradesQuery,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplicationListResult,
   NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   ScheduleData,
   ScheduleQuery,
   SchoolListResult,
   SchoolSelectResult,
   TimetableImportRequest,
   TimetableImportResult,
-  UpdateCheckResult
+  UpdateCheckResult,
+  UserProfileResult
 } from './ipc-types'
 
 export interface CampusBuddyBridge {
@@ -81,10 +100,59 @@ export interface CampusBuddyBridge {
     check: (payload?: { channel?: 'stable' | 'beta' }) => Promise<UpdateCheckResult>
   }
   community: {
-    list: (payload?: Record<string, unknown>) => Promise<CommunityListResult>
+    list: (payload?: CommunityListQuery) => Promise<CommunityListResult>
+    mine: (payload?: CommunityMineQuery) => Promise<CommunityListResult>
+    get: (payload: { id: string }) => Promise<CommunityPostResult>
+    create: (payload: CommunityPostInput) => Promise<CommunityPostResult>
+    update: (payload: CommunityPostUpdateInput) => Promise<CommunityPostResult>
+    setContactPolicy: (payload: {
+      id: string
+      contactPolicy: ContactPolicy
+    }) => Promise<CommunityPostResult>
+    close: (payload: { id: string }) => Promise<CommunityPostResult>
+    appeal: (payload: { id: string; reason: string }) => Promise<AppealResult>
+    applications: (payload: {
+      postId: string
+      status?: ApplicationStatus
+      cursor?: string
+      limit?: number
+    }) => Promise<ApplicationListResult>
+    apply: (payload: { postId: string; message: string }) => Promise<ApplicationResult>
+    decideApplication: (payload: {
+      applicationId: string
+      decision: 'accept' | 'reject'
+      note?: string
+    }) => Promise<ApplicationResult>
+    removeApplicant: (payload: {
+      postId: string
+      applicationId: string
+    }) => Promise<OkErrorResult>
+    myApplications: (payload?: {
+      cursor?: string
+      limit?: number
+    }) => Promise<MyApplicationListResult>
+    report: (payload: {
+      targetType: ReportTargetType
+      targetId: string
+      reason: ReportReason
+      detail?: string
+    }) => Promise<ReportResult>
+    myReports: (payload?: { cursor?: string; limit?: number }) => Promise<ReportListResult>
+    getProfile: () => Promise<UserProfileResult>
+    updateProfile: (payload: {
+      nickname?: string
+      college?: string
+    }) => Promise<UserProfileResult>
+    getUser: (payload: { userId: string }) => Promise<PublicUserResult>
   }
   notify: {
-    list: () => Promise<NotificationListResult>
+    list: (payload?: {
+      unreadOnly?: boolean
+      cursor?: string
+      limit?: number
+    }) => Promise<NotificationListResult>
+    markRead: (payload: { id: string }) => Promise<OkErrorResult>
+    markAllRead: () => Promise<MarkAllReadResult>
   }
   chat: {
     send: (payload: ChatSendRequest) => Promise<ChatSendResult>

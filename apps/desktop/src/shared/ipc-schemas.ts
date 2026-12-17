@@ -29,6 +29,31 @@ const gradesQuerySchema = z.object({ term: termSchema.optional() }).strict()
 
 const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD')
 
+const postTypeSchema = z.enum(['study', 'sport', 'team', 'activity', 'help'])
+const contactPolicySchema = z.enum(['on_accept', 'public'])
+const postStatusSchema = z.enum(['pending_review', 'published', 'rejected', 'removed', 'closed'])
+const applicationStatusSchema = z.enum(['pending', 'accepted', 'rejected', 'withdrawn', 'removed'])
+const reportTargetSchema = z.enum(['post', 'user', 'application'])
+const reportReasonSchema = z.enum(['spam', 'abuse', 'fraud', 'privacy', 'inappropriate', 'other'])
+const uuidSchema = z.string().uuid()
+const startsAtSchema = z.string().min(10).max(40)
+const tagsSchema = z.array(z.string().min(1).max(16)).max(5)
+const cursorSchema = z.string().max(128).optional()
+const limitSchema = z.number().int().min(1).max(50).optional()
+
+const communityPostFields = {
+  type: postTypeSchema,
+  title: z.string().min(2).max(60),
+  body: z.string().min(4).max(1000),
+  tags: tagsSchema.optional(),
+  startsAt: startsAtSchema,
+  location: z.string().min(1).max(80),
+  campusId: z.string().max(32).optional(),
+  capacity: z.number().int().min(1).max(100),
+  contact: z.string().min(2).max(80),
+  contactPolicy: contactPolicySchema.optional()
+}
+
 export const ipcSchemas = {
   'campus:app:info': empty,
   'campus:auth:status': empty,
@@ -93,12 +118,93 @@ export const ipcSchemas = {
     .strict(),
   'campus:community:list': z
     .object({
-      type: z.enum(['study', 'sport', 'meal', 'entertainment', 'travel', 'other']).optional(),
+      type: postTypeSchema.optional(),
       q: z.string().max(40).optional(),
-      cursor: z.string().max(128).optional()
+      time: z.enum(['all', 'today', 'this_week']).optional(),
+      campusId: z.string().max(32).optional(),
+      cursor: cursorSchema,
+      limit: limitSchema
     })
     .strict(),
-  'campus:notify:list': empty
+  'campus:community:mine': z
+    .object({ status: postStatusSchema.optional(), cursor: cursorSchema, limit: limitSchema })
+    .strict(),
+  'campus:community:get': z.object({ id: uuidSchema }).strict(),
+  'campus:community:create': z.object(communityPostFields).strict(),
+  'campus:community:update': z
+    .object({
+      id: uuidSchema,
+      type: postTypeSchema.optional(),
+      title: z.string().min(2).max(60).optional(),
+      body: z.string().min(4).max(1000).optional(),
+      tags: tagsSchema.optional(),
+      startsAt: startsAtSchema.optional(),
+      location: z.string().min(1).max(80).optional(),
+      campusId: z.string().max(32).optional(),
+      capacity: z.number().int().min(1).max(100).optional(),
+      contact: z.string().min(2).max(80).optional(),
+      contactPolicy: contactPolicySchema.optional()
+    })
+    .strict(),
+  'campus:community:setContactPolicy': z
+    .object({ id: uuidSchema, contactPolicy: contactPolicySchema })
+    .strict(),
+  'campus:community:close': z.object({ id: uuidSchema }).strict(),
+  'campus:community:appeal': z
+    .object({ id: uuidSchema, reason: z.string().min(4).max(300) })
+    .strict(),
+  'campus:community:applications': z
+    .object({
+      postId: uuidSchema,
+      status: applicationStatusSchema.optional(),
+      cursor: cursorSchema,
+      limit: limitSchema
+    })
+    .strict(),
+  'campus:community:apply': z
+    .object({ postId: uuidSchema, message: z.string().min(1).max(200) })
+    .strict(),
+  'campus:community:decideApplication': z
+    .object({
+      applicationId: uuidSchema,
+      decision: z.enum(['accept', 'reject']),
+      note: z.string().max(200).optional()
+    })
+    .strict(),
+  'campus:community:removeApplicant': z
+    .object({ postId: uuidSchema, applicationId: uuidSchema })
+    .strict(),
+  'campus:community:myApplications': z
+    .object({ cursor: cursorSchema, limit: limitSchema })
+    .strict(),
+  'campus:community:report': z
+    .object({
+      targetType: reportTargetSchema,
+      targetId: uuidSchema,
+      reason: reportReasonSchema,
+      detail: z.string().max(300).optional()
+    })
+    .strict(),
+  'campus:community:myReports': z
+    .object({ cursor: cursorSchema, limit: limitSchema })
+    .strict(),
+  'campus:community:getProfile': empty,
+  'campus:community:updateProfile': z
+    .object({
+      nickname: z.string().min(2).max(16).optional(),
+      college: z.string().max(40).optional()
+    })
+    .strict(),
+  'campus:community:getUser': z.object({ userId: uuidSchema }).strict(),
+  'campus:notify:list': z
+    .object({
+      unreadOnly: z.boolean().optional(),
+      cursor: cursorSchema,
+      limit: limitSchema
+    })
+    .strict(),
+  'campus:notify:markRead': z.object({ id: uuidSchema }).strict(),
+  'campus:notify:markAllRead': empty
 } as const
 
 export type IpcChannel = keyof typeof ipcSchemas

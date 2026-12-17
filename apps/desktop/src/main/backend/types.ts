@@ -2,12 +2,23 @@
 
 import type {
   AcademicResponse,
+  AppealResult,
+  ApplicationListResult,
+  ApplicationResult,
+  ApplicationStatus,
   AuthStatus,
   CalendarData,
   ChatEventPayload,
   ChatSendRequest,
+  CommunityListQuery,
+  CommunityListResult,
+  CommunityMineQuery,
+  CommunityPostInput,
+  CommunityPostResult,
+  CommunityPostUpdateInput,
   ConnectorBindResult,
   ConnectorStatus,
+  ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
   EmailVerifyResult,
@@ -16,11 +27,21 @@ import type {
   GradesQuery,
   LoginRequest,
   LoginResult,
+  MarkAllReadResult,
+  MyApplicationListResult,
+  NotificationListResult,
+  OkErrorResult,
   OkResult,
+  PublicUserResult,
+  ReportListResult,
+  ReportReason,
+  ReportResult,
+  ReportTargetType,
   ScheduleData,
   ScheduleQuery,
   SchoolItem,
   SchoolSelectResult,
+  UserProfileResult,
   WireError
 } from '../../shared/ipc-types'
 
@@ -47,6 +68,71 @@ export interface ControlPlaneBackend {
   deleteBindingsForSchool?(schoolId: string): Promise<void>
   /** 真实控制面：取得当前设备账号的 access token（仅内存，供本地 agent-runtime 转发） */
   getAccessToken?(): Promise<string>
+
+  // ---- P1-C 搭子广场与通知（mock 与 real 共用；schoolId 为当前所选学校上下文） ----
+  communityList?(schoolId: string, query: CommunityListQuery): Promise<CommunityListResult>
+  communityMine?(schoolId: string, query: CommunityMineQuery): Promise<CommunityListResult>
+  communityGet?(schoolId: string, id: string): Promise<CommunityPostResult>
+  communityCreate?(schoolId: string, input: CommunityPostInput): Promise<CommunityPostResult>
+  communityUpdate?(schoolId: string, input: CommunityPostUpdateInput): Promise<CommunityPostResult>
+  communitySetContactPolicy?(
+    schoolId: string,
+    id: string,
+    contactPolicy: ContactPolicy
+  ): Promise<CommunityPostResult>
+  communityClose?(schoolId: string, id: string): Promise<CommunityPostResult>
+  communityAppeal?(schoolId: string, id: string, reason: string): Promise<AppealResult>
+  communityApplications?(
+    schoolId: string,
+    postId: string,
+    query: { status?: ApplicationStatus; cursor?: string; limit?: number }
+  ): Promise<ApplicationListResult>
+  communityApply?(
+    schoolId: string,
+    postId: string,
+    message: string
+  ): Promise<ApplicationResult>
+  communityDecideApplication?(
+    schoolId: string,
+    applicationId: string,
+    decision: 'accept' | 'reject',
+    note?: string
+  ): Promise<ApplicationResult>
+  communityRemoveApplicant?(
+    schoolId: string,
+    postId: string,
+    applicationId: string
+  ): Promise<OkErrorResult>
+  communityMyApplications?(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<MyApplicationListResult>
+  communityReport?(
+    schoolId: string,
+    input: {
+      targetType: ReportTargetType
+      targetId: string
+      reason: ReportReason
+      detail?: string
+    }
+  ): Promise<ReportResult>
+  communityMyReports?(
+    schoolId: string,
+    query: { cursor?: string; limit?: number }
+  ): Promise<ReportListResult>
+  communityGetProfile?(): Promise<UserProfileResult>
+  communityUpdateProfile?(input: {
+    nickname?: string
+    college?: string
+  }): Promise<UserProfileResult>
+  communityGetUser?(schoolId: string, userId: string): Promise<PublicUserResult>
+  notifyList?(query: {
+    unreadOnly?: boolean
+    cursor?: string
+    limit?: number
+  }): Promise<NotificationListResult>
+  notifyMarkRead?(id: string): Promise<OkErrorResult>
+  notifyMarkAllRead?(): Promise<MarkAllReadResult>
 }
 
 export interface ConnectorBackend {
