@@ -56,7 +56,8 @@
 
 ### M1 控制面：账号 / 学校 / 绑定证明
 
-- FastAPI 模块落地（`services/control-plane/app/domains/...`）：`identity`、`school`、`binding`、`consent`；SQLModel 模型 + Alembic 首次迁移（PostgreSQL 15）。
+- ✅ **已完成最小实现**（见 `services/control-plane/README.md`）：设备优先账号（注册/挑战/令牌/刷新轮换/登出、邮箱验证码绑定/登录、`/auth/me`）、学校目录（`example-univ` seed、搜索/详情/profile 摘要/connectors）、绑定证明 attest/列表/解绑、同意记录；统一 problem+json 错误与 `X-Trace-Id`；Alembic `0001_initial` 与 28 项测试（含 OpenAPI 漂移、跨用户 404、迁移一致性）。注：本机无 Docker，测试用 SQLite；PostgreSQL 集成与 RLS 在 P1-D/M2 补齐；SMTP 与 `Idempotency-Key` 重放缓存在后续切片。
+- 原计划项：FastAPI 模块落地（`services/control-plane/app/domains/...`）：`identity`、`school`、`binding`、`consent`；SQLModel 模型 + Alembic 首次迁移（PostgreSQL 15）。
 - 已定义接口实现：`POST /auth/device/register`、`POST /auth/device/token`、`POST /auth/refresh`、`POST /auth/logout`、`GET /schools`、`GET /schools/{slug}`、`GET /schools/{slug}/profile`、`GET /schools/{slug}/connectors`、`POST /bindings/attest`、`GET /bindings`、`DELETE /bindings/{id}`、`GET/POST /consents`。
 - §3 新增的登录端点实现（按产品确认的方案）。
 - 统一 `application/problem+json` 错误信封（`code/kind/message/retryable/traceId/details?`），`kind` 取自 `errors/error-codes.yaml`；请求日志白名单字段（`trace_id/school_slug/adapter_id/capability/duration_ms/error_kind/client_version`），禁止记录学号、姓名、凭据与成绩正文。

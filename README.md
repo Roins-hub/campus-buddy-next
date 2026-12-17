@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：架构与契约已入仓，仓库骨架可运行，**业务实现尚未开始**（各端入口均为占位/stub）。下一步为 P1-A（账号与校园闭环），见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md) 与 [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md)。
+> **当前状态**：P1-A（账号与校园闭环）进行中 —— M0（通用接入契约，ADR-0007）与 M1（控制面最小实现：设备优先账号/邮箱可选、学校目录 `example-univ`、绑定证明、同意记录）已完成；`apps/campus-connector` 为 7 个契约工具的占位实现，`apps/agent-runtime` 与 `apps/desktop` 仍为骨架占位。下一步为 M2 连接器 fixture（CAS + 正方 v9）与 M3 桌面端，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。
 
 ## 架构定位
 
@@ -123,16 +123,21 @@ uv run python -m campus_connector     # 手动挂 MCP stdio（阻塞等待 JSON-
 cd services\control-plane
 Copy-Item .env.example .env
 uv sync
+
+# 方式 A（无 Docker，本地 SQLite 开发最快）：
+$env:CAMPUS_CP_DATABASE_URL = "sqlite:///./campus-dev.db"
+uv run python -m app.seed            # 建表并写入虚构示例学校 example-univ
+
+# 方式 B（PostgreSQL）：docker compose up -d
+#   uv run alembic upgrade head
+#   uv run python -m app.seed
+
 uv run uvicorn app.main:app --reload --port 8000
 # 另开一个窗口：
 curl.exe http://127.0.0.1:8000/healthz
 ```
 
-控制面业务接口接入后需要 PostgreSQL / Valkey / MinIO（`/healthz` 不依赖）：
-
-```powershell
-docker compose up -d
-```
+`/healthz` 不依赖数据库；控制面接口与配置说明见 [services/control-plane/README.md](services/control-plane/README.md)。
 
 ### 5. 契约校验（`packages/contracts`）
 
@@ -204,4 +209,4 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
 | 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | 尚未开始。`campus-connector` 为 7 个契约工具的占位实现；`control-plane` 仅 `/healthz`；`agent-runtime` 仅 `/healthz` 与 `/v1/runtime`；`desktop` 为占位界面。P1-A M0（通用接入契约，ADR-0007）已完成 |
+| 业务实现 | **P1-A M0 契约** 与 **M1 控制面最小实现** 已完成：`services/control-plane` 已实现设备优先账号（注册/挑战/令牌/刷新轮换/登出）、邮箱验证码绑定/登录、`/auth/me`、学校目录（`example-univ` seed、profile 摘要、适配器列表）、绑定证明 attest/列表/解绑、同意记录；含 28 项测试（OpenAPI 漂移、身份、邮箱、学校、绑定、同意、Alembic 迁移）。`campus-connector` 仍为 7 个契约工具占位；`agent-runtime` 仅 `/healthz` + `/v1/runtime`；`desktop` 为占位界面 |

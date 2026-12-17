@@ -1040,7 +1040,11 @@ components:
       additionalProperties: false
       required: [publicKey, platform, arch, appVersion]
       properties:
-        publicKey: { type: string, minLength: 32, maxLength: 256 }
+        publicKey:
+          type: string
+          minLength: 32
+          maxLength: 256
+          description: Ed25519 公钥，base64 编码的 32 字节原始公钥
         platform: { enum: [win32, darwin, linux] }
         arch: { enum: [x64, arm64] }
         appVersion: { type: string, maxLength: 32 }
