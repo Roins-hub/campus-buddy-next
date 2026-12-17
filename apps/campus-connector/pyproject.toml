@@ -7,6 +7,9 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "mcp>=1.2.0,<2",
     "pydantic>=2.9.0",
+    "pyyaml>=6.0",
+    "httpx>=0.28.0",
+    "keyring>=25.0.0",
 ]
 
 [project.scripts]

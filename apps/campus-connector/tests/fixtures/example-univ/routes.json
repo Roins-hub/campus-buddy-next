@@ -1,0 +1,65 @@
+{
+  "description": "虚构示例学校 example-univ 的匿名化 HTML fixture 路由表（不访问任何真实学校系统）",
+  "routes": [
+    {
+      "method": "GET",
+      "url": "https://ids.example.edu.cn/authserver",
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "cas_login.html"
+    },
+    {
+      "method": "POST",
+      "url": "https://ids.example.edu.cn/authserver/login",
+      "match_body_contains": ["password=wrong-password"],
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "cas_login_error.html"
+    },
+    {
+      "method": "POST",
+      "url": "https://ids.example.edu.cn/authserver/login",
+      "match_body_contains": ["username=mfa-user"],
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "cas_mfa.html"
+    },
+    {
+      "method": "POST",
+      "url": "https://ids.example.edu.cn/authserver/login",
+      "status": 302,
+      "headers": { "Location": "https://jw.example.edu.cn/sso/jziotlogin?ticket=ST-EXAMPLE-1" }
+    },
+    {
+      "method": "GET",
+      "url": "https://jw.example.edu.cn/sso/jziotlogin?ticket=ST-EXAMPLE-1",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "Set-Cookie": "JW_SESSION=fixture-session-value; Path=/; HttpOnly"
+      },
+      "file": "jw_login_success.html"
+    },
+    {
+      "method": "GET",
+      "url": "https://jw.example.edu.cn/jwglxt/kbcx/xskbcx_cxXsKb.html",
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "jw_schedule.html"
+    },
+    {
+      "method": "GET",
+      "url": "https://jw.example.edu.cn/jwglxt/cjcx/cjcx_cxDgXscj.html",
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "jw_grades.html"
+    },
+    {
+      "method": "GET",
+      "url": "https://jw.example.edu.cn/jwglxt/kwgl/kscx_cxXsksxxIndex.html",
+      "status": 200,
+      "headers": { "Content-Type": "text/html; charset=utf-8" },
+      "file": "jw_exams.html"
+    }
+  ]
+}

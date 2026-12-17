@@ -1,52 +1,99 @@
 # apps/campus-connector
 
-校园连接器：把校园门户、教务、学工等系统封装为 MCP 工具，以 **stdio** 方式供本地智能体运行时调用。当前为骨架占位实现，**不访问任何真实校园系统，也不接收或保存任何凭据**；工具名与入参以 `packages/contracts/tools/campus/` 为准。
+校园连接器：把校园统一认证 / 教务系统封装为 MCP 工具，以 **stdio** 方式供本地智能体运行时与桌面端调用。
+
+当前实现 **P1-A M2**：按「协议族 kit + 学校 profile」接入，代码不写死任何学校；已实现 profile 加载校验、出站白名单、限速、本机回环一次性绑定页、OS 钥匙串存储、内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试）以及不依赖登录的校历/教学周计算。**默认不访问任何真实学校系统**：开发与测试使用契约里的虚构 `example-univ` profile 与匿名化 HTML fixture；真实学校需在取得书面授权后提供 profile（必要时补 kit）。
 
 ## 技术栈
 
 - Python 3.12（`requires-python = ">=3.12,<3.13"`）
 - MCP Python SDK（`mcp`，FastMCP）
+- PyYAML（profile 解析）、httpx（实时 HTTP 传输）、keyring（OS 钥匙串）
 - uv
 
 ## 目录
 
 ```
 src/campus_connector/
-├── __init__.py
-├── __main__.py   # python -m campus_connector
-└── server.py     # MCP 服务与 7 个契约占位工具
-scripts/
-└── mcp_smoke.py  # MCP stdio 冒烟（initialize → tools/list → tools/call → 契约校验）
+├── server.py         # MCP 服务与 7 个契约工具（签名/输出信封以 tools/campus/*.json 为准）
+├── runtime.py        # ConnectorRuntime：profile 状态、内存会话、工具实现、环境变量工厂
+├── profile.py        # 学校 profile 加载与约束校验（kit / 只读 / 白名单 / 主机）
+├── errors.py         # ConnectorError 与统一错误信封
+├── egress.py         # 出站域名白名单 + DNS/IP 公网校验
+├── http_client.py    # FixtureTransport / LiveHttpTransport / HttpClient（每跳重定向校验、限速、Cookie、审计）
+├── cas.py            # 协议族 kit：CAS 登录（验证码/MFA 挂起；密码错误一次即停，不自动重试）
+├── jwglxt.py         # 协议族 kit：正方 v9 只读解析（课表/成绩/考试；解析失败返回 SCHEMA_CHANGED）
+├── binding.py        # 本机回环一次性绑定页（127.0.0.1 随机端口、5 分钟令牌、CSP、同源校验）
+├── vault.py          # SecretStore（OS 钥匙串 / 测试内存实现）与仅内存 CookieJar
+├── ratelimit.py      # 速率限制（默认 1 rps）
+└── audit.py          # 本地脱敏审计（动作/能力/结果/耗时；不含正文与凭据）
+scripts/mcp_smoke.py  # MCP stdio 冒烟（默认 / --fixture）
 tests/
-└── test_contract.py  # 工具名/入参/输出信封与契约一致性测试
+├── fixtures/example-univ/  # 匿名化 HTML fixture + routes.json
+├── test_contract.py        # 工具名/入参/输出信封与契约一致性
+├── test_profile.py         # profile 加载与非法配置拒绝
+├── test_egress.py          # 出站白名单与 DNS/IP 限制
+├── test_http_vault_ratelimit.py
+├── test_parsers.py         # 周次过滤、课表/成绩/考试解析、SCHEMA_CHANGED
+├── test_cas_runtime.py     # CAS 错误分类 + 运行时全链路（错误分支、日志脱敏）
+└── test_binding_page.py    # 绑定页安全与成功/失败流程
 ```
 
-## 工具（与契约一致，占位实现）
+## 7 个 MCP 工具（契约见 `packages/contracts/tools/campus/`）
 
-| 工具 | 说明 | 占位行为 |
-| --- | --- | --- |
-| `auth_get_status` | 查看是否已绑定、掩码账号与可用能力 | 返回未绑定、无可用能力 |
-| `auth_bind` | 打开本机一次性登录页完成校园认证 | 返回 `NOT_CONFIGURED` |
-| `auth_logout` | 清除本机钥匙串条目、内存会话与缓存 | 返回 `ok: true` |
-| `academic_get_calendar` | 按学校校历返回日期、学期与教学周 | 返回 `NOT_CONFIGURED` |
-| `academic_get_schedule` | 查询本人课表 | 返回 `NOT_CONFIGURED` |
-| `academic_get_grades` | 查询本人成绩 | 返回 `NOT_CONFIGURED` |
-| `academic_get_exams` | 查询本人考试安排 | 返回 `NOT_CONFIGURED` |
+| 工具 | 行为 |
+| --- | --- |
+| `auth_get_status` | 返回 `bound`、`maskedAccount`、`capabilities`、`loginPending`（未配置 profile 时 `bound=false`、能力为空） |
+| `auth_bind` | 启动本机回环绑定页并等待用户完成（默认最多 85 秒，可用 `CAMPUS_CONNECTOR_BIND_WAIT_SECONDS` 调整）；未配置 profile 返回 `NOT_CONFIGURED` |
+| `auth_logout` | 关闭绑定页、删除钥匙串条目、清空内存会话与 Cookie，返回 `{"ok": true}` |
+| `academic_get_calendar` | 按 profile 校历计算日期/星期/学期/教学周（无需登录）；未配置 profile 返回 `NOT_CONFIGURED` |
+| `academic_get_schedule` | 课表查询：今天/明天/本周/下周、单双周过滤、指定周次；未绑定返回 `AUTH_REQUIRED` |
+| `academic_get_grades` | 成绩查询：学分加权 GPA（仅供参考，以教务处为准） |
+| `academic_get_exams` | 考试安排；空结果返回 `ok=true, items=[]`，页面结构变化返回 `SCHEMA_CHANGED` |
 
-统一返回信封 `{ok, data?, error?}`，错误 `kind` 见 `packages/contracts/errors/error-codes.yaml`。校园只读：除打开本机绑定页（`auth_bind`）与清除本地会话（`auth_logout`）外，不允许任何写操作。
+统一返回信封 `{ok, data?, error?}`；失败时 `error = {kind, message, retryable}`，`kind` 见 `packages/contracts/errors/error-codes.yaml`。
 
-## 开发
+## 配置（环境变量）
 
-```bash
+| 变量 | 说明 |
+| --- | --- |
+| `CAMPUS_CONNECTOR_PROFILE` | 学校 profile YAML 路径（如 `packages/contracts/school-profile/examples/example-univ.profile.yaml`）；为空表示未配置 |
+| `CAMPUS_CONNECTOR_FIXTURE_DIR` | fixture 路由目录（含 `routes.json` 与 HTML 文件）；设置后使用 `FixtureTransport`，不发真实网络请求 |
+| `CAMPUS_CONNECTOR_SECRET_BACKEND` | `keyring`（默认，OS 钥匙串）或 `memory`（仅测试/冒烟） |
+| `CAMPUS_CONNECTOR_BIND_WAIT_SECONDS` | `auth_bind` 等待用户在本机页面完成绑定的最大秒数（默认 85） |
+
+## 本地运行与验证（Windows PowerShell 7，在 `apps/campus-connector` 目录）
+
+```powershell
 uv sync
-uv run python scripts/mcp_smoke.py     # MCP stdio 冒烟（推荐）
-uv run pytest -q                       # 契约测试
-uv run ruff check .                    # lint
-uv run campus-connector                # stdio 模式等待 MCP 客户端（阻塞属预期）
-# 或
+uv run ruff check .
+uv run pytest -q
+uv run python scripts/mcp_smoke.py            # 未配置 profile：7 工具 + calendar NOT_CONFIGURED
+uv run python scripts/mcp_smoke.py --fixture  # 虚构 example-univ + fixture：calendar 教学周/未绑定 AUTH_REQUIRED
+```
+
+带 fixture profile 手动启动 MCP stdio（供 MCP 客户端接入）：
+
+```powershell
+$env:CAMPUS_CONNECTOR_PROFILE = "..\..\packages\contracts\school-profile\examples\example-univ.profile.yaml"
+$env:CAMPUS_CONNECTOR_FIXTURE_DIR = "tests\fixtures\example-univ"
+$env:CAMPUS_CONNECTOR_SECRET_BACKEND = "memory"
 uv run python -m campus_connector
 ```
 
-## 配置
+## 安全与隐私边界（已落实）
 
-当前无需配置。接入真实系统后：学校差异只通过 `packages/contracts/school-profile` 定义的 profile 与协议族 kit 注入；凭据统一走系统钥匙串或注入的 `SecretStore`，禁止写入仓库、日志或返回给 agent。
+- **凭据不出设备**：学号/密码只经本机回环页提交给本机连接器；密码写入 OS 钥匙串（`keyring`，键为 `<school_id>:<adapter_id>:credentials`）；Cookie 只在内存（`CookieJar`）；`auth_logout` 全部清除；云端、日志、返回值、审计与绑定页响应中均不出现密码、Cookie、完整学号。
+- **绑定页**：只监听 `127.0.0.1` 随机端口；一次性令牌 5 分钟有效，成功即失效并关闭监听；`CSP: default-src 'self'`、`Cache-Control: no-store`、`Referrer-Policy: no-referrer`，页面无任何外部资源；校验 `Origin/Referer` 同源；验证码/滑块/MFA 由用户在本机完成，不自动绕过；密码错误（`AUTH_FAILED`）一次即停止并让令牌失效，不自动重试。
+- **只读校园**：连接器仅发 GET 与登录 POST；写操作无工具、无实现（后续如遇写操作返回 `WRITE_NOT_SUPPORTED` 并给官方入口）。
+- **出站限制**：每次请求（含每一跳重定向）校验 `profile.egressAllowlist`；实时传输额外要求域名解析结果全部为公网地址；`30x` 不自动信任；POST 遇到 301/302/303 转 GET 并丢弃请求体（避免密码被带到下一跳）。
+- **限速与失败保护**：默认 1 rps；`loginFailureLimit=1`；429 → `RATE_LIMITED`，超时/连接失败 → `UPSTREAM_DOWN`，解析失败 → `SCHEMA_CHANGED`（不返回空数据冒充成功）。
+- **审计脱敏**：只记录动作、能力、结果与耗时；`http_client` 只记录 method+url（不回显请求体）。
+
+## 当前限制（M2 范围外，后续切片）
+
+- 实时 HTTP 传输（`LiveHttpTransport`）已实现但未对任何真实学校验证；真实学校接入前需完成书面授权、profile 编写与 fixture/在线联调；目前内置 kit 仅 `jwglxt_v9`（CAS + 正方 v9 只读）。
+- `auth_bind` 工具调用会阻塞等待用户在本机页面完成；桌面端如何拿到绑定页 URL（IPC/深链）在 M3 桌面端联调时确定。
+- 登录会话过期后的静默续期（读取钥匙串自动重登）尚未实现；当前会话过期需重新绑定。
+- 课后/成绩等真实 jwglxt v9 页面解析目前以匿名化 fixture 的 `data-*` 结构为基线，接入真实学校时按真实 HTML 扩展解析器与 fixture。
+- 生产 SMTP/控制面绑定证明上传不在此进程职责内。
