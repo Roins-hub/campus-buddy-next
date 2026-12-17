@@ -1,13 +1,15 @@
 from fastapi import APIRouter
 
+from app.domains.admin.router import router as admin_router
 from app.domains.ai.router import router as ai_router
 from app.domains.binding.router import router as binding_router
-from app.domains.community.admin_router import router as admin_router
+from app.domains.community.admin_router import router as moderation_admin_router
 from app.domains.community.notify_router import router as notify_router
 from app.domains.community.router import router as community_router
 from app.domains.consent.router import router as consent_router
 from app.domains.identity.router import router as identity_router
 from app.domains.knowledge.router import router as knowledge_router
+from app.domains.privacy.router import router as privacy_router
 from app.domains.school.router import router as school_router
 
 # v1 业务路由，接口契约见 packages/contracts/openapi/campus-buddy.v1.yaml
@@ -20,4 +22,6 @@ router.include_router(knowledge_router)
 router.include_router(ai_router)
 router.include_router(community_router)
 router.include_router(notify_router)
+router.include_router(moderation_admin_router)
+router.include_router(privacy_router)
 router.include_router(admin_router)

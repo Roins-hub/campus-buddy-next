@@ -114,6 +114,13 @@ errors:
     user_action: refresh
     description: 状态冲突、重复提交或幂等键复用。
 
+  - kind: GONE
+    scopes: [api, desktop]
+    http_status: 410
+    retryable: false
+    user_action: none
+    description: 资源已过期（如数据导出包超过 24 小时有效期），需重新生成。
+
   - kind: RATE_LIMITED_API
     scopes: [api]
     http_status: 429

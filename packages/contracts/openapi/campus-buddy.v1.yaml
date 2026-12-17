@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计。
@@ -1146,10 +1146,17 @@ paths:
     get:
       tags: [Admin]
       operationId: adminListSchools
-      summary: 学校管理列表
+      summary: 学校管理列表（含 profile 版本、能力列表与策略）
+      description: 返回全部接入学校（含草稿/试点/启用/停用），支持按关键字（名称、简称、slug、城市、域名）、城市与状态筛选。
       security:
         - adminAuth: []
       parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: city
+          in: query
+          schema: { type: string, maxLength: 40 }
         - name: status
           in: query
           schema: { enum: [draft, pilot, active, suspended] }
@@ -1166,14 +1173,19 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: { $ref: "#/components/schemas/School" }
+                    items: { $ref: "#/components/schemas/AdminSchool" }
                   page: { $ref: "#/components/schemas/PageMeta" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
     post:
       tags: [Admin]
       operationId: adminCreateSchool
-      summary: 新建学校
+      summary: 新建学校（可同时初始化能力列表与 profile 版本）
+      description: |
+        创建学校并写入审计日志（action=school.create）。可同时提供 profileVersion/minClient/capabilities 等字段，
+        初始化该校首个 profile（未提供 profileVersion 时默认 0.1.0，minClient 默认 1.0.0）。
+        status 未提供时默认 draft。
       security:
         - adminAuth: []
       parameters:
@@ -1188,26 +1200,69 @@ paths:
           description: 已创建
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/School" }
+              schema: { $ref: "#/components/schemas/AdminSchool" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/schools/{id}:
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateSchool
+      summary: 编辑学校 / 停用启用 / 更新 profile 能力列表
+      description: |
+        按学校 ID 局部更新（至少提供一个字段）：名称、简称、城市（空字符串清空）、域名、校区（整体替换）、
+        策略（与现有策略合并，校验已知字段）、状态（draft/pilot/active/suspended，用于停用/启用）、
+        profile 字段（profileVersion/minClient/capabilities/signatureRequired/downloadUrl；
+        profileVersion 变更时新增一条 profile 记录，否则更新最新一条）。每次更新写入审计日志（action=school.update）。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolUpdate" }
+      responses:
+        "200":
+          description: 已更新
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminSchool" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /admin/audit-logs:
     get:
       tags: [Admin]
       operationId: listAuditLogs
-      summary: 审计日志
+      summary: 审计日志（按操作人类型/操作人/动作/学校/时间检索）
       security:
         - adminAuth: []
       parameters:
         - name: schoolId
           in: query
           schema: { type: string }
+        - name: actorType
+          in: query
+          schema: { enum: [user, admin, system] }
+        - name: actorId
+          in: query
+          schema: { type: string, maxLength: 64 }
         - name: action
           in: query
-          schema: { type: string }
+          schema: { type: string, maxLength: 80 }
         - name: from
           in: query
           schema: { type: string, format: date-time }
@@ -1229,30 +1284,114 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/AuditLog" }
                   page: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/audit-logs/export:
+    get:
+      tags: [Admin]
+      operationId: exportAuditLogs
+      summary: 导出审计日志 CSV（脱敏）
+      description: |
+        与 GET /admin/audit-logs 相同筛选条件；返回 UTF-8 CSV 附件（Content-Disposition: attachment）。
+        列：id,createdAt,schoolId,actorType,actorId,action,target,detail（detail 为 JSON 摘要，不含正文全文、
+        联系方式与任何凭据）。单次最多导出 5000 条，按时间倒序。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: schoolId
+          in: query
+          schema: { type: string }
+        - name: actorType
+          in: query
+          schema: { enum: [user, admin, system] }
+        - name: actorId
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: action
+          in: query
+          schema: { type: string, maxLength: 80 }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 5000, default: 1000 }
+      responses:
+        "200":
+          description: CSV 文件
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: attachment; filename="audit-logs-<timestamp>.csv"
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /privacy/export:
     post:
       tags: [Privacy]
       operationId: requestPrivacyExport
-      summary: 申请数据导出
+      summary: 申请数据导出（同步生成 JSON 导出包）
+      description: |
+        同步生成导出工单与 JSON 导出包（状态直接为 ready），返回 downloadUrl 与过期时间（24 小时）。
+        导出内容仅包含当前账号自身数据：账号摘要、设备、同意记录、绑定、社区展示资料、本人发布的帖子、
+        本人提交的报名申请、本人通知、本人提交的举报；不包含密码/令牌/哈希、设备公钥、他人信息。
+        已注销/不可用账号返回 401。每次生成写入审计日志（action=privacy.export）。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
-        "202":
-          description: 已受理
+        "201":
+          description: 导出包已生成
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PrivacyExportResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /privacy/export/{id}/download:
+    get:
+      tags: [Privacy]
+      operationId: downloadPrivacyExport
+      summary: 下载数据导出包（JSON）
+      description: |
+        仅导出工单所属账号可下载；超过 expiresAt（创建后 24 小时）返回 410 GONE。
+        成功返回 application/json 的 PrivacyExportBundle。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 导出包 JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivacyExportBundle" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+
   /privacy/delete:
     post:
       tags: [Privacy]
       operationId: requestPrivacyDelete
-      summary: 申请删除账号
+      summary: 申请删除账号（立即匿名化，30 天后硬删残留）
+      description: |
+        确认后立即执行：撤销全部会话与设备、账号置为 deleted（之后不可登录、现有令牌立即失效）、
+        云端立即匿名化（昵称改为「已注销用户」、清空学院与联系方式、删除待审/驳回帖、关闭已发布帖、
+        删除本人报名申请/通知/举报/社区资料），并记录 deletion_scheduled_at=当前时间+30 天
+        （deletion_scheduled_at 到达后由清理任务 python -m app.privacy_purge 硬删残留）。
+        写入删除工单与审计日志（action=privacy.delete）。本地数据由桌面端收到成功后立即清除。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1268,12 +1407,13 @@ paths:
                 reason: { type: string, maxLength: 200 }
       responses:
         "202":
-          description: 已受理
+          description: 已受理并完成云端匿名化
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PrivacyDeleteResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /telemetry/events:
     post:
@@ -1365,6 +1505,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Gone:
+      description: 资源已过期（如导出包超过 24 小时有效期）
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     UnprocessableEntity:
       description: 校验失败
       content:
@@ -1443,6 +1588,46 @@ components:
           items: { $ref: "#/components/schemas/Campus" }
         policy: { $ref: "#/components/schemas/SchoolPolicy" }
 
+    AdminSchool:
+      type: object
+      additionalProperties: false
+      description: 管理端学校视图（在学校公开字段基础上补充 profile 版本与能力列表）
+      required:
+        - id
+        - slug
+        - name
+        - shortName
+        - status
+        - campuses
+        - policy
+        - capabilities
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        name: { type: string, maxLength: 80 }
+        shortName: { type: string, maxLength: 24 }
+        city: { type: string, maxLength: 40 }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
+        status: { enum: [draft, pilot, active, suspended] }
+        campuses:
+          type: array
+          items: { $ref: "#/components/schemas/Campus" }
+        policy: { $ref: "#/components/schemas/SchoolPolicy" }
+        profileVersion: { type: string, maxLength: 32, description: 最新 profile 版本；尚未发布 profile 时省略 }
+        minClient: { type: string, maxLength: 32 }
+        capabilities:
+          type: array
+          items: { type: string, maxLength: 64 }
+        signatureRequired: { type: boolean }
+        profilePublishedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
     SchoolCreate:
       type: object
       additionalProperties: false
@@ -1460,6 +1645,42 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Campus" }
         policy: { $ref: "#/components/schemas/SchoolPolicy" }
+        status: { enum: [draft, pilot, active, suspended], default: draft }
+        profileVersion: { type: string, minLength: 1, maxLength: 32 }
+        minClient: { type: string, minLength: 1, maxLength: 32 }
+        capabilities:
+          type: array
+          maxItems: 64
+          items: { type: string, minLength: 1, maxLength: 64 }
+        signatureRequired: { type: boolean }
+        downloadUrl: { type: string, format: uri, maxLength: 500 }
+
+    SchoolUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: 局部更新；city 传空字符串表示清空，campuses 整体替换，policy 与现有策略合并
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        shortName: { type: string, minLength: 1, maxLength: 24 }
+        city: { type: string, maxLength: 40 }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
+        campuses:
+          type: array
+          items: { $ref: "#/components/schemas/Campus" }
+        policy: { $ref: "#/components/schemas/SchoolPolicy" }
+        status: { enum: [draft, pilot, active, suspended] }
+        profileVersion: { type: string, minLength: 1, maxLength: 32 }
+        minClient: { type: string, minLength: 1, maxLength: 32 }
+        capabilities:
+          type: array
+          maxItems: 64
+          items: { type: string, minLength: 1, maxLength: 64 }
+        signatureRequired: { type: boolean }
+        downloadUrl: { type: string, format: uri, maxLength: 500 }
 
     SchoolProfileSummary:
       type: object
@@ -2154,6 +2375,7 @@ components:
       required: [id, actorType, actorId, action, createdAt]
       properties:
         id: { type: string, format: uuid }
+        schoolId: { type: string, description: 关联学校 ID（平台级操作为空） }
         actorType: { enum: [user, admin, system] }
         actorId: { type: string }
         action: { type: string, maxLength: 80 }
@@ -2166,11 +2388,14 @@ components:
     PrivacyExportResponse:
       type: object
       additionalProperties: false
-      required: [requestId, status]
+      required: [requestId, status, downloadUrl, expiresAt]
       properties:
         requestId: { type: string, format: uuid }
         status: { enum: [queued, processing, ready, expired] }
-        downloadUrl: { type: string, format: uri }
+        downloadUrl:
+          type: string
+          format: uri
+          description: 相对控制面 /v1 前缀的下载路径，如 /privacy/export/{id}/download
         expiresAt: { type: string, format: date-time }
 
     PrivacyDeleteResponse:
@@ -2179,8 +2404,148 @@ components:
       required: [requestId, status, scheduledAt]
       properties:
         requestId: { type: string, format: uuid }
-        status: { enum: [queued, processing, completed] }
-        scheduledAt: { type: string, format: date-time }
+        status: { enum: [queued, processing, completed], description: processing=云端已立即匿名化，等待到期硬删 }
+        scheduledAt: { type: string, format: date-time, description: 计划硬删时间（申请后 30 天） }
+
+    PrivacyExportAccount:
+      type: object
+      additionalProperties: false
+      required: [userId, status, createdAt]
+      properties:
+        userId: { type: string, format: uuid }
+        status: { type: string }
+        emailMasked: { type: string, maxLength: 64 }
+        createdAt: { type: string, format: date-time }
+
+    PrivacyExportDevice:
+      type: object
+      additionalProperties: false
+      required: [id, platform, arch, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 60 }
+        platform: { type: string }
+        arch: { type: string }
+        appVersion: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+
+    PrivacyExportProfile:
+      type: object
+      additionalProperties: false
+      required: [nickname]
+      properties:
+        nickname: { type: string, maxLength: 24 }
+        college: { type: string, maxLength: 40 }
+
+    PrivacyExportPost:
+      type: object
+      additionalProperties: false
+      required: [id, schoolId, type, title, body, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        schoolId: { type: string }
+        type: { type: string }
+        title: { type: string }
+        body: { type: string }
+        tags: { type: array, items: { type: string } }
+        startsAt: { type: string, format: date-time }
+        location: { type: string }
+        campusId: { type: string }
+        capacity: { type: integer }
+        contactPolicy: { type: string }
+        contact: { type: string }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    PrivacyExportApplication:
+      type: object
+      additionalProperties: false
+      required: [id, postId, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        postId: { type: string, format: uuid }
+        message: { type: string }
+        status: { type: string }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    PrivacyExportNotification:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        title: { type: string }
+        body: { type: string }
+        link: { type: string }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    PrivacyExportReport:
+      type: object
+      additionalProperties: false
+      required: [id, targetType, targetId, reason, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        targetType: { type: string }
+        targetId: { type: string, format: uuid }
+        reason: { type: string }
+        detail: { type: string }
+        status: { type: string }
+        resolution: { type: string }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+
+    PrivacyExportBundle:
+      type: object
+      additionalProperties: false
+      description: 数据导出包（仅本人数据；不含密码/令牌/哈希/设备公钥与他人信息）
+      required:
+        - requestId
+        - formatVersion
+        - generatedAt
+        - expiresAt
+        - account
+        - devices
+        - consents
+        - bindings
+        - posts
+        - applications
+        - notifications
+        - reports
+      properties:
+        requestId: { type: string, format: uuid }
+        formatVersion: { const: "1.0" }
+        generatedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        account: { $ref: "#/components/schemas/PrivacyExportAccount" }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/PrivacyExportDevice" }
+        consents:
+          type: array
+          items: { $ref: "#/components/schemas/Consent" }
+        bindings:
+          type: array
+          items: { $ref: "#/components/schemas/Binding" }
+        profile: { $ref: "#/components/schemas/PrivacyExportProfile" }
+        posts:
+          type: array
+          items: { $ref: "#/components/schemas/PrivacyExportPost" }
+        applications:
+          type: array
+          items: { $ref: "#/components/schemas/PrivacyExportApplication" }
+        notifications:
+          type: array
+          items: { $ref: "#/components/schemas/PrivacyExportNotification" }
+        reports:
+          type: array
+          items: { $ref: "#/components/schemas/PrivacyExportReport" }
 
     TelemetryEvent:
       type: object

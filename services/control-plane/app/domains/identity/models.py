@@ -19,6 +19,8 @@ class AppUser(SQLModel, table=True):
     email_masked: str | None = Field(default=None, max_length=64)
     # 社区违规封禁时间（P1-C）；非空表示账号被封禁
     banned_at: datetime | None = None
+    # 账号注销时间（P1-D）；非空表示账号已匿名化且不可登录，等待到期硬删
+    deleted_at: datetime | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 

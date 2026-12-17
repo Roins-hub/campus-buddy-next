@@ -8,6 +8,10 @@ import { randomUUID } from 'node:crypto'
 
 import { describeError } from '../../shared/errors'
 import { maskEmail } from '../../shared/format'
+import {
+  PRIVACY_DELETE_GRACE_DAYS,
+  PRIVACY_EXPORT_FORMAT_VERSION
+} from '../../shared/privacy'
 import type {
   AppealResult,
   ApplicationListResult,
@@ -20,6 +24,7 @@ import type {
   CommunityPostInput,
   CommunityPostResult,
   CommunityPostUpdateInput,
+  ConsentItem,
   ContactPolicy,
   EmailCodeResult,
   EmailPurpose,
@@ -31,6 +36,10 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacySetConsentInput,
   PublicUserResult,
   ReportListResult,
   ReportReason,
@@ -40,6 +49,7 @@ import type {
   SchoolSelectResult,
   UserProfileResult
 } from '../../shared/ipc-types'
+import type { PrivacyExportPayload } from '../backend/types'
 import { JsonStore } from '../state/store'
 import { DEMO_EMAIL_CODE, EXAMPLE_UNIV, type SchoolFixture } from './fixture-data'
 import { MockCommunityBackend } from './mock-community'
@@ -49,12 +59,7 @@ export interface ControlPlaneState {
   signedIn: boolean
   userId: string
   emailMasked?: string
-}
-
-const DEFAULT_STATE: ControlPlaneState = {
-  initialized: false,
-  signedIn: false,
-  userId: ''
+  consents?: ConsentItem[]
 }
 
 export class MockControlPlane {
@@ -340,5 +345,116 @@ export class MockControlPlane {
 
   notifyMarkAllRead(): Promise<MarkAllReadResult> {
     return this.communityBackend.notifyMarkAllRead()
+  }
+
+  // ---- P1-D 隐私中心（mock 与 real 行为一致：同意记录 / 导出示例 JSON / 删除重置本地状态） ----
+  privacyConsents(): PrivacyConsentsResult {
+    return { ok: true, items: [...(this.store.read().consents ?? [])] }
+  }
+
+  privacySetConsent(input: PrivacySetConsentInput): PrivacyConsentResult {
+    const state = this.store.read()
+    const list = [...(state.consents ?? [])]
+    const now = new Date().toISOString()
+    const index = list.findIndex(
+      (item) => item.purpose === input.purpose && item.policyVersion === input.policyVersion
+    )
+    const existing = index >= 0 ? list[index] : undefined
+    const record: ConsentItem = input.granted
+      ? {
+          id: existing?.id ?? randomUUID(),
+          purpose: input.purpose,
+          policyVersion: input.policyVersion,
+          granted: true,
+          grantedAt: now
+        }
+      : {
+          id: existing?.id ?? randomUUID(),
+          purpose: input.purpose,
+          policyVersion: input.policyVersion,
+          granted: false,
+          ...(existing?.grantedAt ? { grantedAt: existing.grantedAt } : {}),
+          revokedAt: now
+        }
+    if (index >= 0) list[index] = record
+    else list.push(record)
+    this.store.update({ consents: list })
+    return { ok: true, consent: record }
+  }
+
+  async privacyExport(): Promise<{
+    ok: boolean
+    payload?: PrivacyExportPayload
+    error?: { kind: string; message: string; retryable: boolean }
+  }> {
+    const state = this.store.read()
+    const now = new Date()
+    const requestId = randomUUID()
+    const generatedAt = now.toISOString()
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()
+    const bundle = {
+      requestId,
+      formatVersion: PRIVACY_EXPORT_FORMAT_VERSION,
+      generatedAt,
+      expiresAt,
+      account: {
+        userId: state.userId || 'mock-user',
+        status: 'active',
+        ...(state.emailMasked ? { emailMasked: state.emailMasked } : {}),
+        createdAt: generatedAt
+      },
+      devices: [
+        {
+          id: 'mock-device',
+          name: 'Campus Buddy Desktop（演示）',
+          platform: 'win32',
+          arch: 'x64',
+          appVersion: '0.1.0',
+          status: 'active',
+          createdAt: generatedAt
+        }
+      ],
+      consents: (state.consents ?? []).map((item) => ({
+        ...(item.id ? { id: item.id } : {}),
+        purpose: item.purpose,
+        policyVersion: item.policyVersion,
+        granted: item.granted,
+        ...(item.grantedAt ? { grantedAt: item.grantedAt } : {}),
+        ...(item.revokedAt ? { revokedAt: item.revokedAt } : {})
+      })),
+      bindings: [],
+      posts: [],
+      applications: [],
+      notifications: [],
+      reports: []
+    }
+    return {
+      ok: true,
+      payload: {
+        requestId,
+        exportedAt: generatedAt,
+        content: `${JSON.stringify(bundle, null, 2)}\n`
+      }
+    }
+  }
+
+  privacyDelete(): PrivacyDeleteResult {
+    const now = Date.now()
+    return {
+      ok: true,
+      requestId: randomUUID(),
+      scheduledAt: new Date(now + PRIVACY_DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    }
+  }
+
+  resetAfterDelete(): void {
+    this.store.write({
+      initialized: true,
+      signedIn: true,
+      userId: randomUUID(),
+      emailMasked: undefined,
+      consents: []
+    })
+    this.communityBackend.reset()
   }
 }

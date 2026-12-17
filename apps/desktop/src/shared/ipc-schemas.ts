@@ -204,7 +204,17 @@ export const ipcSchemas = {
     })
     .strict(),
   'campus:notify:markRead': z.object({ id: uuidSchema }).strict(),
-  'campus:notify:markAllRead': empty
+  'campus:notify:markAllRead': empty,
+  'campus:privacy:consents': empty,
+  'campus:privacy:setConsent': z
+    .object({
+      purpose: z.string().regex(/^[a-z][a-z0-9_.-]{1,63}$/),
+      policyVersion: z.string().min(1).max(32),
+      granted: z.boolean()
+    })
+    .strict(),
+  'campus:privacy:export': empty,
+  'campus:privacy:delete': z.object({ confirm: z.literal(true) }).strict()
 } as const
 
 export type IpcChannel = keyof typeof ipcSchemas

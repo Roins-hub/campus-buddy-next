@@ -80,6 +80,9 @@ export function BindingCard({
             绑定 {school.name} 校园账号后，可查询校历、课表、成绩与考试安排。登录将在本机
             127.0.0.1 的一次性页面完成，密码不会出现在应用界面、日志或云端。
           </p>
+          <p className="text-xs leading-relaxed text-slate-500">
+            首次绑定前需先阅读并主动同意隐私摘要（采集什么、存在哪、给谁看、怎么删）；点击绑定后会先弹出隐私摘要确认，同意后自动继续绑定。
+          </p>
           <div>
             <button
               type="button"

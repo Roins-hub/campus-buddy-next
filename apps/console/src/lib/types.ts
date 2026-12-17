@@ -62,3 +62,59 @@ export interface AppealListResponse {
   items: Appeal[]
   page: PageMeta
 }
+
+export type SchoolStatus = 'draft' | 'pilot' | 'active' | 'suspended'
+
+export interface Campus {
+  id: string
+  name: string
+  code?: string
+}
+
+export interface SchoolPolicy {
+  allowCloudOrchestration?: boolean
+  allowTelemetry?: boolean
+  allowOfflineCache?: boolean
+  modelAllowlist?: string[]
+  contentRetentionDays?: number
+}
+
+export interface AdminSchool {
+  id: string
+  slug: string
+  name: string
+  shortName: string
+  city?: string
+  domains: string[]
+  status: SchoolStatus
+  campuses: Campus[]
+  policy: SchoolPolicy
+  profileVersion?: string
+  minClient?: string
+  capabilities: string[]
+  signatureRequired?: boolean
+  profilePublishedAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdminSchoolListResponse {
+  items: AdminSchool[]
+  page: PageMeta
+}
+
+export interface AuditLog {
+  id: string
+  schoolId?: string
+  actorType: 'user' | 'admin' | 'system'
+  actorId: string
+  action: string
+  target?: string
+  detail?: Record<string, unknown>
+  createdAt: string
+}
+
+export interface AuditLogListResponse {
+  items: AuditLog[]
+  page: PageMeta
+}

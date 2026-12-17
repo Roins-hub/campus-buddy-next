@@ -86,6 +86,17 @@ export class MockCommunityBackend {
 
   constructor(private readonly userIdProvider: () => string) {}
 
+  /** 账号删除后清空内存数据（mock 演示环境）。 */
+  reset(): void {
+    this.nickname = undefined
+    this.college = undefined
+    this.posts.length = 0
+    this.applications.length = 0
+    this.reports.length = 0
+    this.appeals.length = 0
+    this.notifications.length = 0
+  }
+
   private profile(): { nickname: string; college?: string } {
     if (!this.nickname) {
       const raw = this.userIdProvider().replace(/-/g, '').slice(0, 4).toUpperCase() || 'DEMO'

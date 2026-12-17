@@ -98,5 +98,13 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("GET", "/v1/admin/appeals"),
         ("POST", "/v1/admin/appeals/{}/decision"),
         ("GET", "/v1/admin/audit-logs"),
+        # P1-D 隐私中心与管理台
+        ("POST", "/v1/privacy/export"),
+        ("GET", "/v1/privacy/export/{}/download"),
+        ("POST", "/v1/privacy/delete"),
+        ("GET", "/v1/admin/schools"),
+        ("POST", "/v1/admin/schools"),
+        ("PATCH", "/v1/admin/schools/{}"),
+        ("GET", "/v1/admin/audit-logs/export"),
     }
     assert _app_v1_operations() == expected

@@ -41,6 +41,10 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacySetConsentInput,
   PublicUserProfile,
   PublicUserResult,
   ReportListResult,
@@ -56,7 +60,8 @@ import type {
 } from '../../shared/ipc-types'
 import type {
   BindingAttestInput,
-  ControlPlaneBackend
+  ControlPlaneBackend,
+  PrivacyExportPayload
 } from '../backend/types'
 import { JsonStore } from '../state/store'
 
@@ -897,6 +902,113 @@ export class ControlPlaneClient implements ControlPlaneBackend {
     } catch (error) {
       return { ok: false, error: this.wireOf(error) }
     }
+  }
+
+  // ---- P1-D 隐私中心（同意 / 导出下载 / 删除账号） ----
+  async privacyConsents(): Promise<PrivacyConsentsResult> {
+    try {
+      const response = await this.raw('GET', '/consents')
+      const items = Array.isArray(response.json.items)
+        ? (response.json.items as PrivacyConsentsResult['items'])
+        : []
+      return { ok: true, items }
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
+  async privacySetConsent(input: PrivacySetConsentInput): Promise<PrivacyConsentResult> {
+    try {
+      const response = await this.raw('POST', '/consents', {
+        body: {
+          purpose: input.purpose,
+          policyVersion: input.policyVersion,
+          granted: input.granted
+        },
+        headers: { 'Idempotency-Key': `consent-${randomUUID()}` }
+      })
+      return { ok: true, consent: response.json as unknown as PrivacyConsentResult['consent'] }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  /** 同步生成导出工单并下载 JSON 文本（落盘由 IPC 层负责）。 */
+  async privacyExport(): Promise<{
+    ok: boolean
+    payload?: PrivacyExportPayload
+    error?: WireError
+  }> {
+    try {
+      const created = await this.raw('POST', '/privacy/export', {
+        headers: { 'Idempotency-Key': `export-${randomUUID()}` }
+      })
+      const requestId = String(created.json.requestId ?? '')
+      if (!requestId) {
+        return {
+          ok: false,
+          error: { kind: 'INTERNAL', message: '控制面未返回导出工单号', retryable: true }
+        }
+      }
+      const downloadUrl =
+        typeof created.json.downloadUrl === 'string' && created.json.downloadUrl
+          ? created.json.downloadUrl
+          : `/privacy/export/${requestId}/download`
+      const bundle = await this.raw('GET', this.pathFromDownloadUrl(downloadUrl))
+      const exportedAt =
+        typeof bundle.json.generatedAt === 'string'
+          ? bundle.json.generatedAt
+          : new Date(this.now()).toISOString()
+      return {
+        ok: true,
+        payload: {
+          requestId,
+          exportedAt,
+          content: `${JSON.stringify(bundle.json, null, 2)}\n`
+        }
+      }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  private pathFromDownloadUrl(downloadUrl: string): string {
+    if (!/^https?:\/\//i.test(downloadUrl)) {
+      return downloadUrl.startsWith('/v1/') ? downloadUrl.slice(3) : downloadUrl
+    }
+    try {
+      const pathname = new URL(downloadUrl).pathname
+      return pathname.startsWith('/v1/') ? pathname.slice(3) : pathname
+    } catch {
+      return downloadUrl
+    }
+  }
+
+  async privacyDelete(reason?: string): Promise<PrivacyDeleteResult> {
+    try {
+      const response = await this.raw('POST', '/privacy/delete', {
+        body: { confirm: true, ...(reason ? { reason } : {}) },
+        headers: { 'Idempotency-Key': `delete-${randomUUID()}` }
+      })
+      return {
+        ok: true,
+        requestId: String(response.json.requestId ?? ''),
+        scheduledAt:
+          typeof response.json.scheduledAt === 'string' ? response.json.scheduledAt : undefined
+      }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  async resetAfterDelete(): Promise<void> {
+    this.accessToken = undefined
+    this.expiresAtMs = 0
+    this.deviceKey = undefined
+    this.deviceId = undefined
+    this.schoolCache.clear()
+    // 清除设备私钥与标识：下次登录重新注册新设备账号（原账号已注销不可再用）
+    this.store.write({ loggedOut: true })
   }
 
   private wireOf(error: unknown): WireError {

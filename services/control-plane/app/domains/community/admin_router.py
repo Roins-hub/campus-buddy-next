@@ -1,6 +1,7 @@
-"""管理端审核接口：审核队列、单条/批量处置、申诉处置、审计日志。
+"""管理端审核接口：审核队列、单条/批量处置、申诉处置。
 
 认证使用 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test 启用），见 ADR-0009。
+学校管理与审计日志接口在 app/domains/admin/（P1-D，见 ADR-0010）。
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from app.core.errors import ProblemError
 from app.core.schemas import ensure_utc
 from app.domains.community import service
 from app.domains.community.models import (
-    AuditLog,
     CommunityAppeal,
     CommunityPost,
     ModerationItem,
@@ -27,7 +27,6 @@ from app.domains.community.schemas import (
     AppealDecisionRequest,
     AppealListOut,
     AppealOut,
-    AuditLogListOut,
     ModerationBatchDecisionRequest,
     ModerationBatchErrorOut,
     ModerationBatchResultOut,
@@ -227,36 +226,3 @@ def decide_appeal(
     if post is None:
         raise ProblemError("NOT_FOUND", "帖子不存在")
     return service.serialize_appeal(decided, post)
-
-
-@router.get("/audit-logs", response_model=AuditLogListOut, response_model_exclude_none=True)
-def list_audit_logs(
-    school_id: str | None = Query(default=None, alias="schoolId"),
-    action: str | None = Query(default=None, max_length=80),
-    from_dt: datetime | None = Query(default=None, alias="from"),
-    to_dt: datetime | None = Query(default=None, alias="to"),
-    cursor: str | None = Query(default=None, max_length=128),
-    limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
-    session: Session = Depends(get_session),
-) -> AuditLogListOut:
-    school_uuid = _parse_optional_uuid(school_id, "schoolId")
-    stmt = select(AuditLog)
-    if school_uuid is not None:
-        stmt = stmt.where(AuditLog.school_id == school_uuid)
-    if action:
-        stmt = stmt.where(AuditLog.action == action.strip())
-    rows = session.exec(stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())).all()
-    filtered: list[AuditLog] = []
-    for row in rows:
-        created_at = ensure_utc(row.created_at)
-        if from_dt is not None and created_at < ensure_utc(from_dt):
-            continue
-        if to_dt is not None and created_at > ensure_utc(to_dt):
-            continue
-        filtered.append(row)
-    page_rows, page = service.page_by_time_cursor(filtered, cursor, limit)
-    return AuditLogListOut(
-        items=[service.serialize_audit_log(row) for row in page_rows],
-        page=page,
-    )

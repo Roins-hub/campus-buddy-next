@@ -1,7 +1,7 @@
 # 校园搭子管理台（console）
 
-最小 Next.js 管理台（ADR-0005 / ADR-0009）：只做 P1-C 的 **审核队列、举报处置、申诉处置** 与 BFF，
-不直连数据库、不保存正文、不承载学生端功能。完整学校/审计界面留待 P1-D（F-ADMIN-01/03）。
+最小 Next.js 管理台（ADR-0005 / ADR-0009 / ADR-0010）：承载 P1-C 的 **审核队列、举报处置、申诉处置** 与
+P1-D 的 **学校管理、审计日志检索与 CSV 导出**，以及对应 BFF；不直连数据库、不保存正文、不承载学生端功能。
 
 ## 功能
 
@@ -13,6 +13,13 @@
 - 举报处置：以 `targetType=report` 展示举报原因、补充说明、被举报对象摘要；支持受理、驳回、
   下架被举报内容、封禁相关账号；处理结果回执举报人并写审计日志。
 - 申诉处置：查看被驳回/下架帖子的申诉，支持通过（恢复发布并通知作者）或驳回。
+- 学校管理（P1-D，F-ADMIN-01）：学校列表（关键字/城市/状态筛选与分页），展示状态、校区、域名、策略
+  （云端编排/匿名遥测/离线缓存/保留天数/模型白名单）、profile 版本与最低客户端版本、能力列表；
+  新建/编辑学校（名称、简称、城市、域名、校区、状态、策略、profile 版本/最低客户端/能力列表/签名要求/下载地址）；
+  停用/启用（`status=suspended/active`，停用后该校社区接口返回 403）；新建与每次更新由控制面写审计日志。
+- 审计日志（P1-D，F-ADMIN-03）：按学校 ID、操作人类型（用户/管理员/系统）、操作人 ID、动作、时间范围筛选与分页；
+  展示操作人、动作、对象、学校与详情摘要；「导出 CSV」按当前筛选下载脱敏 CSV（UTF-8 BOM、保留文件名，
+  BFF 透传 `Content-Type` 与 `Content-Disposition`）。
 
 ## 本地运行
 
@@ -49,10 +56,13 @@ npm run dev   # http://127.0.0.1:3100
 ## 安全边界
 
 - 管理端接口需要 `Authorization: Bearer <CAMPUS_CP_ADMIN_TOKEN>`；未配置令牌或非 local/dev/test 环境时
-  控制面返回 403，令牌缺失/错误返回 401。
-- BFF 仅代理白名单内的 Admin API 路径（`moderation/queue`、`moderation/{id}/decision`、
-  `moderation/batch-decision`、`appeals`、`appeals/{id}/decision`），不会成为任意管理端代理。
-- 管理员令牌不写入前端状态、日志或 URL；审计日志由控制面写入，不含正文全文与联系方式。
+  控制面返回 403，令牌缺失/错误返回 401；所有管理端写操作写审计日志。
+- BFF 仅代理白名单内的 Admin API 路径：`GET moderation/queue`、`GET appeals`、`POST moderation/batch-decision`、
+  `POST moderation/{id}/decision`、`POST appeals/{id}/decision`、`GET/POST schools`、`PATCH schools/{uuid}`、
+  `GET audit-logs`、`GET audit-logs/export`（CSV 原样透传），不会成为任意管理端代理。
+- 管理员令牌不写入前端状态、日志或 URL；浏览器端不保存正文；审计日志由控制面写入，不含正文全文与联系方式，
+  CSV 导出同样不含正文/联系方式/凭据并做公式注入转义。
+- 学校管理不提供删除；停用学校仅影响租户接口（社区等返回 403），公开目录仍可展示其停用状态。
 
 ## 脚本与 CI
 

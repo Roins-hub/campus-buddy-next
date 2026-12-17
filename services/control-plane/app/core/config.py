@@ -69,5 +69,12 @@ class Settings(BaseSettings):
     # 额外敏感词（逗号分隔），与内置最小词库合并
     community_sensitive_words: str = ""
 
+    # P1-D 隐私中心（见 ADR-0010）
+    # 导出包有效期（小时）与单账号 24 小时导出次数上限（防滥用）
+    privacy_export_ttl_hours: int = 24
+    privacy_export_daily_limit: int = 10
+    # 账号注销后云端残留数据的硬删等待天数（到期由 python -m app.privacy_purge 清理）
+    privacy_delete_grace_days: int = 30
+
 
 settings = Settings()

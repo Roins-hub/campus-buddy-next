@@ -35,6 +35,11 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacyExportResult,
+  PrivacySetConsentInput,
   PublicUserResult,
   ReportListResult,
   ReportReason,
@@ -159,5 +164,11 @@ export interface CampusBuddyBridge {
     cancel: (payload: { runId: string }) => Promise<ChatCancelResult>
     /** 订阅主进程推送的对话事件；返回取消订阅函数 */
     onEvent: (callback: (payload: ChatEventPayload) => void) => () => void
+  }
+  privacy: {
+    consents: () => Promise<PrivacyConsentsResult>
+    setConsent: (payload: PrivacySetConsentInput) => Promise<PrivacyConsentResult>
+    export: () => Promise<PrivacyExportResult>
+    delete: (payload: { confirm: true }) => Promise<PrivacyDeleteResult>
   }
 }

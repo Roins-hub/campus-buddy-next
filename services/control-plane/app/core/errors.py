@@ -22,6 +22,7 @@ _STATUS_TO_KIND: dict[int, str] = {
     403: "FORBIDDEN",
     404: "NOT_FOUND",
     409: "CONFLICT",
+    410: "GONE",
     422: "VALIDATION_FAILED",
     429: "RATE_LIMITED_API",
     503: "UPSTREAM_DOWN",

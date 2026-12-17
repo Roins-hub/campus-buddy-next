@@ -21,6 +21,7 @@ interface AccountPageProps {
   onAuthChanged: () => Promise<void>
   onLogoutAccount: () => Promise<void>
   onOpenSchoolSwitch: () => void
+  onOpenPrivacy: () => void
 }
 
 export function AccountPage({
@@ -33,7 +34,8 @@ export function AccountPage({
   onLogoutBind,
   onAuthChanged,
   onLogoutAccount,
-  onOpenSchoolSwitch
+  onOpenSchoolSwitch,
+  onOpenPrivacy
 }: AccountPageProps): JSX.Element {
   const api = window.campusBuddy
   const [email, setEmail] = useState('')
@@ -195,11 +197,17 @@ export function AccountPage({
       </Card>
 
       <Card className="flex flex-col gap-2 text-sm leading-relaxed text-slate-400">
-        <h3 className="text-sm font-semibold text-slate-100">隐私与只读声明</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-slate-100">隐私与只读声明</h3>
+          <button type="button" className={btnSecondary} onClick={onOpenPrivacy}>
+            前往隐私中心
+          </button>
+        </div>
         <p>· 校园账号密码只在本机 127.0.0.1 的一次性绑定页输入，并保存进操作系统钥匙串；Cookie 只存在内存。</p>
         <p>· 云端只保存随机绑定标识与掩码账号（如 20****34），不保存密码、Cookie 或完整学号。</p>
+        <p>· 教务数据默认只保存在本机与短期缓存，服务端不落库；手工导入课表按学校分文件存储。</p>
         <p>· 校园系统仅支持只读查询，不代提交选课、评教、请假或缴费等写操作；需要办理时请前往学校官方入口。</p>
-        <p>· 退出绑定或退出登录会清除本机凭据、Cookies 与身份缓存。</p>
+        <p>· 在隐私中心可管理用途同意、一键导出数据或删除账号；删除账号会立即清除本机凭据与缓存，云端匿名化并于 30 天后硬删残留。</p>
       </Card>
 
       <Card className="flex flex-col gap-1 text-xs text-slate-500">

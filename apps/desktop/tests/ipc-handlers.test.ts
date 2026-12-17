@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -81,6 +81,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     chat,
     timetable,
     settingsStore,
+    exportsDirectory: join(dir, 'exports'),
     getSelectedSchoolSlug: () => {
       const value = settingsStore.read().values.selectedSchoolSlug
       return typeof value === 'string' ? value : undefined
@@ -204,7 +205,12 @@ describe('学校选择、绑定与学业查询闭环', () => {
       'AUTH_REQUIRED'
     )
 
-    // 通过本机回环页面完成绑定
+    // 通过本机回环页面完成绑定（09-A1：先主动同意隐私摘要）
+    await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
     const bindPromise = harness.invoke('campus:connector:bind', {})
     const bindUrl = await waitFor(() => harness.bindUrls[0])
     const parsed = new URL(bindUrl)
@@ -259,6 +265,11 @@ describe('学校选择、绑定与学业查询闭环', () => {
       }
     }
     const harness = makeHarness(second)
+    await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
     await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
 
     const bindPromise = harness.invoke('campus:connector:bind', {})
@@ -427,6 +438,11 @@ describe('助手对话 IPC（mock 后端）', () => {
     expect(String(unboundCompleted.content)).toContain('绑定校园账号')
     expect(String(unboundCompleted.content)).not.toContain('线性代数')
 
+    await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
     const bindPromise = harness.invoke('campus:connector:bind', {})
     const bindUrl = await waitFor(() => harness.bindUrls[0])
     const parsed = new URL(bindUrl)
@@ -633,5 +649,151 @@ describe('搭子广场与通知 IPC（mock 后端）', () => {
     await harness.invoke('campus:school:select', { schoolSlug: 'zeta-univ' })
     expect((await harness.invoke('campus:community:list', {})).items).toHaveLength(0)
     expect((await harness.invoke('campus:community:mine', {})).items).toHaveLength(0)
+  })
+})
+
+describe('隐私中心：同意门禁、导出与删除', () => {
+  it('未同意隐私摘要时绑定返回 CONSENT_REQUIRED，同意后可绑定，撤回后再次被拒', async () => {
+    const harness = makeHarness()
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    expect((await harness.invoke('campus:privacy:consents')).items).toEqual([])
+
+    const blocked = await harness.invoke('campus:connector:bind', {})
+    expect(blocked.ok).toBe(false)
+    expect(blocked.error.kind).toBe('CONSENT_REQUIRED')
+    expect(harness.bindUrls).toHaveLength(0)
+
+    const consent = await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
+    expect(consent.ok).toBe(true)
+    expect(consent.consent.granted).toBe(true)
+    expect((await harness.invoke('campus:privacy:consents')).items).toHaveLength(1)
+
+    // 同意后可正常完成绑定
+    const bindPromise = harness.invoke('campus:connector:bind', {})
+    const bindUrl = await waitFor(() => harness.bindUrls[0])
+    const parsed = new URL(bindUrl)
+    const loginResponse = await fetch(`${parsed.origin}/bind/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: parsed.origin },
+      body: new URLSearchParams({
+        t: parsed.searchParams.get('t') ?? '',
+        username: '20230134',
+        password: 'any-password',
+        captcha: '7+3'
+      })
+    })
+    expect(loginResponse.status).toBe(200)
+    expect((await bindPromise).ok).toBe(true)
+    expect((await harness.invoke('campus:connector:status')).bound).toBe(true)
+
+    // 撤回后再次绑定被拒（需重新主动同意）
+    const revoked = await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: false
+    })
+    expect(revoked.ok).toBe(true)
+    expect(revoked.consent.granted).toBe(false)
+    expect((await harness.invoke('campus:privacy:consents')).items[0]).toMatchObject({
+      purpose: 'privacy_summary',
+      granted: false
+    })
+    const blockedAgain = await harness.invoke('campus:connector:bind', { switchAccount: true })
+    expect(blockedAgain.ok).toBe(false)
+    expect(blockedAgain.error?.kind).toBe('CONSENT_REQUIRED')
+  })
+
+  it('导出保存 JSON 文件且不含凭据；删除账号立即清空本机状态并返回 30 天工单', async () => {
+    const harness = makeHarness()
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    await harness.invoke('campus:privacy:setConsent', {
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
+    const before = await harness.invoke('campus:auth:status')
+    expect(before.signedIn).toBe(true)
+
+    // 生成一条社区数据与手工课表，验证删除后一并清理
+    expect(
+      (
+        await harness.invoke('campus:community:create', {
+          type: 'study',
+          title: '隐私删除前的帖子',
+          body: '删除账号后本机 mock 数据应被清空',
+          startsAt: '2027-01-05T11:00:00.000Z',
+          location: '主校区图书馆',
+          capacity: 3,
+          contact: '13800138000'
+        })
+      ).ok
+    ).toBe(true)
+    expect(
+      (
+        await harness.invoke('campus:timetable:import', {
+          format: 'csv',
+          content: '课程,星期,节次,周次,地点\n高数,1,1-2,1-16,A101'
+        })
+      ).ok
+    ).toBe(true)
+
+    const exported = await harness.invoke('campus:privacy:export')
+    expect(exported.ok).toBe(true)
+    expect(exported.requestId).toBeTruthy()
+    expect(exported.filePath).toContain(`privacy-export-${exported.requestId}.json`)
+    expect(existsSync(exported.filePath)).toBe(true)
+    const rawText = readFileSync(exported.filePath, 'utf8')
+    expect(rawText).not.toContain('privateKey')
+    expect(rawText).not.toContain('accessToken')
+    expect(rawText).not.toContain('password')
+    const bundle = JSON.parse(rawText) as Record<string, any>
+    expect(bundle.requestId).toBe(exported.requestId)
+    expect(bundle.formatVersion).toBe('1.0')
+    expect(bundle.account.userId).toBe(before.userId)
+    expect(bundle.consents).toHaveLength(1)
+    expect(bundle.consents[0]).toMatchObject({ purpose: 'privacy_summary', granted: true })
+    expect(Array.isArray(bundle.devices)).toBe(true)
+    expect(bundle.devices).toHaveLength(1)
+    expect(bundle.expiresAt > bundle.generatedAt).toBe(true)
+    expect(Array.isArray(bundle.posts)).toBe(true)
+    expect(Array.isArray(bundle.applications)).toBe(true)
+    expect(Array.isArray(bundle.notifications)).toBe(true)
+    expect(Array.isArray(bundle.reports)).toBe(true)
+
+    await expect(harness.invoke('campus:privacy:delete', { confirm: false })).rejects.toThrow(
+      '参数校验失败'
+    )
+
+    const deleted = await harness.invoke('campus:privacy:delete', { confirm: true })
+    expect(deleted.ok).toBe(true)
+    expect(deleted.requestId).toBeTruthy()
+    const scheduled = new Date(deleted.scheduledAt).getTime()
+    const deltaDays = (scheduled - Date.now()) / (24 * 60 * 60 * 1000)
+    expect(deltaDays).toBeGreaterThan(29)
+    expect(deltaDays).toBeLessThanOrEqual(30.01)
+
+    // 本机数据清除：设置清空、学校上下文丢失、课表缓存清空
+    expect((await harness.invoke('campus:settings:get', { key: 'selectedSchoolSlug' })).value).toBeUndefined()
+    expect((await harness.invoke('campus:community:list', {})).error?.kind).toBe('NOT_CONFIGURED')
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'NOT_CONFIGURED'
+    )
+
+    // 重新选择学校：连接器已登出、课表已清空、mock 数据与新匿名账号隔离
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    expect((await harness.invoke('campus:connector:status')).bound).toBe(false)
+    expect((await harness.invoke('campus:privacy:consents')).items).toEqual([])
+    expect((await harness.invoke('campus:community:list', {})).items).toHaveLength(0)
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'AUTH_REQUIRED'
+    )
+    const after = await harness.invoke('campus:auth:status')
+    expect(after.signedIn).toBe(true)
+    expect(after.userId).not.toBe(before.userId)
+    expect(after.emailMasked).toBeUndefined()
   })
 })

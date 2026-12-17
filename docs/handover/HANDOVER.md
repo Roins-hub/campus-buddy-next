@@ -515,3 +515,37 @@ python scripts\validate_contracts.py
   助手闭环一起在本地真实集成 3/3 通过；CI `integration` 注入 `CAMPUS_CP_ADMIN_TOKEN` / `CAMPUS_INTEGRATION_ADMIN_TOKEN`。
 - **下一步**：P1-D 管理端学校/profile（F-ADMIN-01）与审计检索界面（F-ADMIN-03）、隐私导出/删除、知识库后台上传、
   角色与双人复核、学校成员校验策略；随后 P1-E 发布硬化（正式签名、自动更新、侧车打包）与真实学校/模型接入。
+
+## 14. P1-D 隐私中心与管理台落地进展（2026-12-17 更新）
+
+- **范围与拍板**：按产品 `09-A1～A5`（可自动化：A1/A3/A5）、`10-A1/A5` 落地 `F-PRIVACY-01..03`、`F-ADMIN-01`、`F-ADMIN-03`；
+  用户拍板四项全部采用推荐项（全量 P1-D 不扩大到失物/二手/活动/创作；账号删除立即撤销会话/设备并匿名化云端、
+  记录 30 天硬删时间 + 清理 CLI；导出同步生成 JSON 工单并可直接下载/桌面端保存本机；管理台沿用单令牌 +
+  学校列表/新建/编辑/停用启用 + 审计检索/CSV，角色与双人复核不实现）。计划见 `docs/handover/P1-D-PLAN.md`，
+  架构决策见 `docs/adr/0010-p1d-privacy-and-admin.md`。
+- **契约（D0）**：OpenAPI 升至 0.4.0：隐私导出改为同步 201 + `GET /privacy/export/{id}/download`（410 `GONE`）+
+  `PrivacyExportBundle` 等 schema；管理端 `AdminSchool`/`SchoolUpdate`、`PATCH /admin/schools/{id}`、学校筛选、
+  `AuditLog.schoolId`、`GET /admin/audit-logs/export`（text/csv）；`ipc/channels.yaml` 新增
+  `campus:privacy:consents`/`campus:privacy:setConsent` 并补充导出/删除响应；能力目录同步 CAP-PRIVACY/CAP-ADMIN；
+  错误码新增 `GONE`。契约校验 21 checks、交叉引用 232 checks、文档链接 76 条全绿。
+- **控制面（D1）**：新增 `app/domains/privacy/`（导出包仅本人数据、24h 过期 410、单账号 24h 10 次限流 429、
+  删除立即撤销会话/设备/邮箱与身份、社区昵称改「已注销用户」、待审/驳回帖删除、已发布/已关闭帖关闭并清空联系方式、
+  移除帖清空联系方式、删除本人申请/通知/举报、收口举报/申诉/审核项、删除工单与审计）、
+  `app/privacy_purge.py`（到期硬删残留，保留最小墓碑与系统审计，支持 `--now`/`--dry-run`，幂等）、
+  `app/domains/admin/`（学校列表/新建/编辑/停用启用与 profile 版本管理、审计按 actorType/actorId/action/schoolId/from/to
+  检索与 CSV 导出含 BOM/公式注入转义），迁移 `0004_p1d_privacy_admin`；**65 pytest**（ruff 通过）。
+- **管理台（D2）**：`apps/console` 新增「学校管理」「审计日志」页签：学校搜索/状态筛选、新建/编辑表单
+  （名称/简称/城市/域名/校区/状态/策略/保留天数/模型白名单/profile 版本/最低客户端/能力列表/签名要求/下载地址）、
+  停用/启用；审计多条件筛选、详情摘要与 CSV 下载（BFF 透传 `Content-Type`/`Content-Disposition` 与字节流，
+  白名单扩展 schools/audit-logs/audit-logs/export 与 PATCH）；`npm run typecheck`/`build`/许可门禁通过，
+  并已用真实控制面 + `next start` 验证 BFF 登录 Cookie、学校新建/编辑、审计查询与 CSV 导出（含未登录 401、非白名单 404）。
+- **桌面端（D3）**：新增「隐私」页签（隐私摘要四问口径、用途同意/撤回、一键导出导出包 JSON 落盘到
+  `userData/exports/privacy-export-<工单号>.json`、删除账号二次确认 → 云端注销 → 清空连接器/助手/课表/设置/
+  控制面设备与会话 → 删除回执展示工单与 30 天硬删时间）、绑定前隐私摘要主动同意门禁（渲染层弹窗 + 主进程
+  `CONSENT_REQUIRED` 双重校验）、`campus:privacy:*` 4 个 IPC 通道与 mock/real 双后端；**64 vitest**（typecheck/build 通过）。
+- **验收（D4）**：新增 `tests/integration-privacy.test.ts`（真实控制面 + 桌面真实客户端 + 管理端 HTTP），覆盖
+  09-A1/A3/A5、10-A1/A5 可自动化部分；`npm run test:integration` 四组（三端闭环、助手闭环、广场与审核、
+  隐私与管理台）本地 4/4 通过；CI `integration` 沿用已有环境变量；文档（根 README、控制面/管理台/桌面端 README、
+  `.env.example`、本手记）已更新。
+- **下一步**：知识库后台上传入库、管理端角色/双人复核与审计全文检索、学校成员校验策略、异步导出队列与定时清理任务；
+  随后 P1-E 发布硬化（正式签名、自动更新、侧车打包）与真实学校/真实模型接入。

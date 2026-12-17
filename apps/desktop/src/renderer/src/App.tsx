@@ -5,6 +5,7 @@ import type {
   AppInfo,
   AuthStatus,
   ConnectorStatus,
+  PrivacyDeleteResult,
   SchoolItem
 } from '../../shared/ipc-types'
 import { AccountPage } from './pages/AccountPage'
@@ -14,9 +15,17 @@ import { ExamsPage, GradesPage } from './pages/GradesExamsPage'
 import { ImportPage } from './pages/ImportPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotificationsPage } from './pages/NotificationsPage'
+import { PrivacyPage } from './pages/PrivacyPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { SchoolSelect } from './pages/SchoolSelect'
 import { TodayPage } from './pages/TodayPage'
+import {
+  formatDateTime,
+  PRIVACY_DELETE_GRACE_DAYS,
+  PRIVACY_SUMMARY_PURPOSE,
+  PRIVACY_SUMMARY_SECTIONS,
+  PRIVACY_SUMMARY_VERSION
+} from './privacy-model'
 import { btnPrimary } from './ui'
 
 type Tab =
@@ -29,6 +38,7 @@ type Tab =
   | 'exams'
   | 'import'
   | 'me'
+  | 'privacy'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'assistant', label: '助手' },
@@ -39,7 +49,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'grades', label: '成绩' },
   { id: 'exams', label: '考试' },
   { id: 'import', label: '导入' },
-  { id: 'me', label: '我的' }
+  { id: 'me', label: '我的' },
+  { id: 'privacy', label: '隐私' }
 ]
 
 interface Notice {
@@ -63,6 +74,9 @@ function App(): JSX.Element {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [unreadCount, setUnreadCount] = useState(0)
   const [communityPostId, setCommunityPostId] = useState<string | null>(null)
+  const [consentPrompt, setConsentPrompt] = useState<{ switchAccount: boolean } | null>(null)
+  const [consentBusy, setConsentBusy] = useState(false)
+  const [deletedReceipt, setDeletedReceipt] = useState<PrivacyDeleteResult | null>(null)
 
   const refreshUnread = useCallback(async (): Promise<void> => {
     try {
@@ -141,7 +155,7 @@ function App(): JSX.Element {
     setReloadToken((value) => value + 1)
   }
 
-  const handleBind = async (switchAccount = false): Promise<void> => {
+  const performBind = async (switchAccount = false): Promise<void> => {
     setBindBusy(true)
     setNotice(null)
     try {
@@ -159,6 +173,66 @@ function App(): JSX.Element {
     } finally {
       setBindBusy(false)
     }
+  }
+
+  /** 09-A1：绑定前先检查是否已主动同意当前版本隐私摘要，未同意则弹出摘要确认。 */
+  const handleBind = async (switchAccount = false): Promise<void> => {
+    setNotice(null)
+    let granted = false
+    try {
+      const consents = await window.campusBuddy.privacy.consents()
+      granted =
+        consents.ok &&
+        consents.items.some(
+          (item) =>
+            item.purpose === PRIVACY_SUMMARY_PURPOSE &&
+            item.policyVersion === PRIVACY_SUMMARY_VERSION &&
+            item.granted
+        )
+    } catch {
+      granted = false
+    }
+    if (!granted) {
+      setConsentPrompt({ switchAccount })
+      return
+    }
+    await performBind(switchAccount)
+  }
+
+  const agreePrivacyAndBind = async (): Promise<void> => {
+    setConsentBusy(true)
+    setNotice(null)
+    try {
+      const result = await window.campusBuddy.privacy.setConsent({
+        purpose: PRIVACY_SUMMARY_PURPOSE,
+        policyVersion: PRIVACY_SUMMARY_VERSION,
+        granted: true
+      })
+      if (!result.ok) {
+        setNotice({ tone: 'error', text: describeError(result.error) })
+        return
+      }
+      const pending = consentPrompt
+      setConsentPrompt(null)
+      if (pending) await performBind(pending.switchAccount)
+    } catch {
+      setNotice({ tone: 'error', text: '保存隐私授权失败，请稍后重试' })
+    } finally {
+      setConsentBusy(false)
+    }
+  }
+
+  const handleAccountDeleted = (receipt: PrivacyDeleteResult): void => {
+    setDeletedReceipt(receipt)
+    setConsentPrompt(null)
+    setAuth({ signedIn: false })
+    setConnector(null)
+    setNotice(null)
+    setUnreadCount(0)
+    setCommunityPostId(null)
+    setSelectedSlug(null)
+    setTab('assistant')
+    setChatResetToken((value) => value + 1)
   }
 
   const handleLogoutBind = async (): Promise<void> => {
@@ -219,6 +293,54 @@ function App(): JSX.Element {
         >
           重试
         </button>
+      </main>
+    )
+  }
+
+  if (deletedReceipt) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 py-10 text-slate-100">
+        <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl">
+          <p className="text-xs font-medium tracking-[0.3em] text-emerald-400 uppercase">
+            Campus Buddy
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold">账号已删除</h1>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+            你的账号已不可登录；本机凭据、课表缓存、聊天记录与设置已立即清除，云端会话与设备已撤销，
+            云端内容已按隐私摘要匿名化。
+          </p>
+          <div className="mt-4 flex flex-col gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-4 text-sm text-slate-300">
+            <p>
+              删除工单：
+              <span className="font-mono text-xs text-slate-200">
+                {deletedReceipt.requestId ?? '—'}
+              </span>
+            </p>
+            <p>
+              计划硬删时间：
+              <span className="font-medium text-slate-100">
+                {formatDateTime(deletedReceipt.scheduledAt)}
+              </span>
+            </p>
+            <p className="text-xs leading-relaxed text-slate-500">
+              云端将在申请后 {PRIVACY_DELETE_GRACE_DAYS} 天（上述时间点）由清理任务硬删残留数据；
+              原账号不可恢复，原绑定邮箱可用于注册新账号。
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`${btnPrimary} mt-5`}
+            onClick={() => {
+              setDeletedReceipt(null)
+              setLoading(true)
+              void loadCore()
+                .catch(() => setFatal('应用初始化失败，请重试'))
+                .finally(() => setLoading(false))
+            }}
+          >
+            完成并重新开始
+          </button>
+        </div>
       </main>
     )
   }
@@ -412,10 +534,56 @@ function App(): JSX.Element {
               onAuthChanged={refreshAuth}
               onLogoutAccount={handleLogoutAccount}
               onOpenSchoolSwitch={() => setShowSwitch(true)}
+              onOpenPrivacy={() => setTab('privacy')}
             />
           ) : null}
+          {tab === 'privacy' ? <PrivacyPage onAccountDeleted={handleAccountDeleted} /> : null}
         </div>
       </main>
+
+      {consentPrompt ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-6">
+          <div className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl">
+            <h2 className="text-lg font-semibold text-slate-100">绑定前请阅读隐私摘要</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              绑定学校账号前需要主动同意当前版本（{PRIVACY_SUMMARY_VERSION}）的隐私摘要；同意后会自动继续绑定。
+            </p>
+            <div className="mt-4 flex flex-col gap-3">
+              {PRIVACY_SUMMARY_SECTIONS.map((section) => (
+                <div
+                  key={section.title}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                >
+                  <p className="text-sm font-medium text-slate-200">{section.title}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-400">
+                    {section.points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="button"
+                className={btnPrimary}
+                disabled={consentBusy}
+                onClick={() => void agreePrivacyAndBind()}
+              >
+                {consentBusy ? '正在保存…' : '同意并继续绑定'}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                disabled={consentBusy}
+                onClick={() => setConsentPrompt(null)}
+              >
+                暂不同意
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {showSwitch ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-6">

@@ -37,6 +37,8 @@ class FakeControlPlane {
   challenges = new Map<string, string>()
   accessTokens = new Map<string, { userId: string; deviceId: string }>()
   bindings: FakeBinding[] = []
+  consents: Array<Record<string, any>> = []
+  exports = new Map<string, Record<string, any>>()
   registerCalls = 0
   lastEmailCode = '654321'
   private server: Server
@@ -300,6 +302,82 @@ class FakeControlPlane {
       binding.status = 'revoked'
       return this.send(res, 204)
     }
+    if (method === 'GET' && path === '/v1/consents') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 200, { items: this.consents })
+    }
+    if (method === 'POST' && path === '/v1/consents') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!req.headers['idempotency-key']) return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
+      const granted = Boolean(body.granted)
+      const record: Record<string, any> = {
+        id: randomUUID(),
+        purpose: String(body.purpose ?? ''),
+        policyVersion: String(body.policyVersion ?? ''),
+        granted,
+        ...(granted
+          ? { grantedAt: '2026-12-17T10:00:00+00:00' }
+          : { revokedAt: '2026-12-17T10:00:00+00:00' })
+      }
+      const index = this.consents.findIndex(
+        (item) =>
+          item.purpose === record.purpose && item.policyVersion === record.policyVersion
+      )
+      if (index >= 0) this.consents[index] = record
+      else this.consents.push(record)
+      return this.send(res, 201, record)
+    }
+    if (method === 'POST' && path === '/v1/privacy/export') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!req.headers['idempotency-key']) return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
+      const requestId = randomUUID()
+      const generatedAt = '2026-12-17T10:00:00+00:00'
+      const expiresAt = '2026-12-18T10:00:00+00:00'
+      const bundle = {
+        requestId,
+        formatVersion: '1.0',
+        generatedAt,
+        expiresAt,
+        account: {
+          userId: auth.userId,
+          status: 'active',
+          createdAt: '2026-12-17T00:00:00+00:00'
+        },
+        devices: [],
+        consents: this.consents,
+        bindings: [],
+        posts: [],
+        applications: [],
+        notifications: [],
+        reports: []
+      }
+      this.exports.set(requestId, bundle)
+      return this.send(res, 201, {
+        requestId,
+        status: 'ready',
+        downloadUrl: `/privacy/export/${requestId}/download`,
+        expiresAt
+      })
+    }
+    const exportMatch = /^\/v1\/privacy\/export\/([0-9a-f-]+)\/download$/.exec(path)
+    if (method === 'GET' && exportMatch) {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const bundle = this.exports.get(exportMatch[1] ?? '')
+      if (!bundle) return this.problem(res, 404, 'NOT_FOUND', 'missing')
+      return this.send(res, 200, bundle)
+    }
+    if (method === 'POST' && path === '/v1/privacy/delete') {
+      const auth = this.auth(req)
+      if (!auth) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (body.confirm !== true) return this.problem(res, 400, 'BAD_REQUEST', 'confirm required')
+      return this.send(res, 202, {
+        requestId: randomUUID(),
+        status: 'processing',
+        scheduledAt: '2027-01-16T10:00:00+00:00'
+      })
+    }
     this.problem(res, 404, 'NOT_FOUND', 'unknown route')
   }
 }
@@ -394,6 +472,45 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     })
     expect(login.ok).toBe(true)
     expect((await client.status()).signedIn).toBe(true)
+
+    // P1-D 隐私中心：同意记录、导出下载、删除账号与本机凭据重置
+    expect(await client.privacyConsents()).toEqual({ ok: true, items: [] })
+    const savedConsent = await client.privacySetConsent({
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
+    expect(savedConsent.ok).toBe(true)
+    expect(savedConsent.consent).toMatchObject({
+      purpose: 'privacy_summary',
+      policyVersion: '2026-12-17',
+      granted: true
+    })
+    const consentsAfter = await client.privacyConsents()
+    expect(consentsAfter.items).toHaveLength(1)
+
+    const exported = await client.privacyExport()
+    expect(exported.ok).toBe(true)
+    expect(exported.payload?.requestId).toBeTruthy()
+    expect(exported.payload?.exportedAt).toBe('2026-12-17T10:00:00+00:00')
+    expect(exported.payload?.content.endsWith('\n')).toBe(true)
+    const bundle = JSON.parse(exported.payload?.content ?? '{}') as Record<string, any>
+    expect(bundle.formatVersion).toBe('1.0')
+    expect(bundle.account.userId).toBe(login.userId)
+    expect(bundle.consents).toHaveLength(1)
+    expect(bundle.consents[0].purpose).toBe('privacy_summary')
+
+    const deleted = await client.privacyDelete('不再使用')
+    expect(deleted.ok).toBe(true)
+    expect(deleted.requestId).toBeTruthy()
+    expect(deleted.scheduledAt).toBe('2027-01-16T10:00:00+00:00')
+
+    await client.resetAfterDelete()
+    expect((await client.status()).signedIn).toBe(false)
+    const wiped = JSON.parse(readFileSync(stateFile, 'utf8')) as Record<string, unknown>
+    expect(wiped.loggedOut).toBe(true)
+    expect(wiped.privateKeyEnc).toBeUndefined()
+    expect(wiped.deviceId).toBeUndefined()
 
     await server.stop()
     servers.pop()
