@@ -1,0 +1,37 @@
+[project]
+name = "campus-buddy-control-plane"
+version = "0.1.0"
+description = "校园搭子云端控制面（FastAPI + PostgreSQL + Valkey + 对象存储，骨架占位）"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2.3",
+    "alembic>=1.14.0",
+    "redis>=5.2.0",
+    "boto3>=1.35.0",
+]
+
+[project.scripts]
+campus-control-plane = "app.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8.0",
+    "pytest>=8.3.0",
+    "httpx>=0.28.0",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["."]
