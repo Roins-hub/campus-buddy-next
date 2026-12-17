@@ -480,3 +480,158 @@ describe('助手对话 IPC（mock 后端）', () => {
     })
   })
 })
+
+describe('搭子广场与通知 IPC（mock 后端）', () => {
+  const payload = {
+    type: 'study',
+    title: '图书馆复习搭子',
+    body: '周五晚上一起复习高数，欢迎同学加入',
+    tags: ['高数'],
+    startsAt: '2027-01-05T11:00:00.000Z',
+    location: '主校区图书馆 3 楼',
+    campusId: 'main',
+    capacity: 3,
+    contact: '13800138000',
+    contactPolicy: 'on_accept'
+  }
+
+  it('未选学校不可用；发布/机审驳回重提/可见性/关闭/申诉/资料与通知闭环', async () => {
+    const harness = makeHarness()
+    expect((await harness.invoke('campus:community:list', {})).error?.kind).toBe('NOT_CONFIGURED')
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+
+    // 敏感词触发 mock 机审拦截（rejected），可在修改后重新提交
+    const risky = await harness.invoke('campus:community:create', {
+      ...payload,
+      title: '代考高数',
+      body: '可以代考，安全靠谱'
+    })
+    expect(risky.ok).toBe(true)
+    expect(risky.post.status).toBe('rejected')
+    expect(risky.post.rejectionReason).toContain('代考')
+    expect((await harness.invoke('campus:community:list', {})).items).toHaveLength(0)
+    expect((await harness.invoke('campus:community:mine', {})).items[0].status).toBe('rejected')
+
+    // 被驳回帖子可申诉，重复申诉冲突
+    const appeal = await harness.invoke('campus:community:appeal', {
+      id: risky.post.id,
+      reason: '内容已修改，请管理员复核'
+    })
+    expect(appeal.ok).toBe(true)
+    expect(appeal.appeal.status).toBe('pending')
+    expect(
+      (
+        await harness.invoke('campus:community:appeal', {
+          id: risky.post.id,
+          reason: '再次提交申诉理由'
+        })
+      ).error?.kind
+    ).toBe('CONFLICT')
+
+    // 修改重提通过（mock 自动复核为 published）
+    const resubmit = await harness.invoke('campus:community:update', {
+      id: risky.post.id,
+      title: '高数复习搭子',
+      body: '周五晚一起复习高数'
+    })
+    expect(resubmit.ok).toBe(true)
+    expect(resubmit.post.status).toBe('published')
+    expect(resubmit.post.rejectionReason).toBeUndefined()
+
+    // 正常发布（mock 自动通过）
+    const created = await harness.invoke('campus:community:create', payload)
+    expect(created.ok).toBe(true)
+    const post = created.post
+    expect(post.author.nickname).toMatch(/^同学-[0-9A-F]{4}$/)
+    expect(post.contactPolicy).toBe('on_accept')
+
+    // 列表筛选与详情
+    const list = await harness.invoke('campus:community:list', { type: 'study', q: '图书馆' })
+    expect(list.ok).toBe(true)
+    expect(list.items.map((item: { id: string }) => item.id)).toContain(post.id)
+    expect((await harness.invoke('campus:community:list', { type: 'sport' })).items).toHaveLength(0)
+    expect((await harness.invoke('campus:community:get', { id: post.id })).post.title).toBe(
+      '图书馆复习搭子'
+    )
+
+    // 联系方式可见性切换
+    const publicPost = await harness.invoke('campus:community:setContactPolicy', {
+      id: post.id,
+      contactPolicy: 'public'
+    })
+    expect(publicPost.post.contactPolicy).toBe('public')
+
+    // 自己的帖子不能报名/举报
+    expect(
+      (
+        await harness.invoke('campus:community:apply', {
+          postId: post.id,
+          message: '自己报名'
+        })
+      ).error?.kind
+    ).toBe('BAD_REQUEST')
+    expect(
+      (
+        await harness.invoke('campus:community:report', {
+          targetType: 'post',
+          targetId: post.id,
+          reason: 'spam'
+        })
+      ).error?.kind
+    ).toBe('BAD_REQUEST')
+
+    // 关闭后状态变为 closed，重复关闭冲突
+    const closed = await harness.invoke('campus:community:close', { id: post.id })
+    expect(closed.post.status).toBe('closed')
+    expect((await harness.invoke('campus:community:close', { id: post.id })).error?.kind).toBe(
+      'CONFLICT'
+    )
+
+    // 修改展示资料后帖子作者展示同步更新
+    const profile = await harness.invoke('campus:community:updateProfile', {
+      nickname: '小明',
+      college: '计算机学院'
+    })
+    expect(profile.profile).toMatchObject({ nickname: '小明', college: '计算机学院' })
+    const afterProfile = await harness.invoke('campus:community:get', { id: post.id })
+    expect(afterProfile.post.author).toMatchObject({ nickname: '小明', college: '计算机学院' })
+    const publicUser = await harness.invoke('campus:community:getUser', {
+      userId: profile.profile.userId
+    })
+    expect(publicUser.user.nickname).toBe('小明')
+
+    // 通知：单条已读与全部已读
+    const notifications = await harness.invoke('campus:notify:list', {})
+    expect(notifications.ok).toBe(true)
+    expect(notifications.items.length).toBeGreaterThan(0)
+    expect(notifications.unread).toBe(notifications.items.length)
+    const first = notifications.items[0]
+    expect(await harness.invoke('campus:notify:markRead', { id: first.id })).toEqual({ ok: true })
+    const afterRead = await harness.invoke('campus:notify:list', {})
+    expect(afterRead.unread).toBe(notifications.unread - 1)
+    const allRead = await harness.invoke('campus:notify:markAllRead')
+    expect(allRead.updated).toBe(afterRead.unread)
+    expect((await harness.invoke('campus:notify:list', {})).unread).toBe(0)
+  })
+
+  it('切换学校后广场上下文隔离', async () => {
+    const second: SchoolFixture = {
+      ...EXAMPLE_UNIV,
+      school: {
+        ...EXAMPLE_UNIV.school,
+        slug: 'zeta-univ',
+        name: '另一大学',
+        shortName: '另一',
+        city: '另一市',
+        domains: ['zeta.edu.cn']
+      }
+    }
+    const harness = makeHarness(second)
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    expect((await harness.invoke('campus:community:create', payload)).ok).toBe(true)
+    expect((await harness.invoke('campus:community:list', {})).items).toHaveLength(1)
+    await harness.invoke('campus:school:select', { schoolSlug: 'zeta-univ' })
+    expect((await harness.invoke('campus:community:list', {})).items).toHaveLength(0)
+    expect((await harness.invoke('campus:community:mine', {})).items).toHaveLength(0)
+  })
+})

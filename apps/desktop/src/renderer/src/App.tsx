@@ -9,18 +9,31 @@ import type {
 } from '../../shared/ipc-types'
 import { AccountPage } from './pages/AccountPage'
 import { ChatPage } from './pages/ChatPage'
+import { CommunityPage } from './pages/CommunityPage'
 import { ExamsPage, GradesPage } from './pages/GradesExamsPage'
 import { ImportPage } from './pages/ImportPage'
 import { LoginPage } from './pages/LoginPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { SchoolSelect } from './pages/SchoolSelect'
 import { TodayPage } from './pages/TodayPage'
 import { btnPrimary } from './ui'
 
-type Tab = 'assistant' | 'today' | 'schedule' | 'grades' | 'exams' | 'import' | 'me'
+type Tab =
+  | 'assistant'
+  | 'community'
+  | 'notify'
+  | 'today'
+  | 'schedule'
+  | 'grades'
+  | 'exams'
+  | 'import'
+  | 'me'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'assistant', label: '助手' },
+  { id: 'community', label: '广场' },
+  { id: 'notify', label: '通知' },
   { id: 'today', label: '今天' },
   { id: 'schedule', label: '课表' },
   { id: 'grades', label: '成绩' },
@@ -48,6 +61,26 @@ function App(): JSX.Element {
   const [reloadToken, setReloadToken] = useState(0)
   const [showSwitch, setShowSwitch] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [communityPostId, setCommunityPostId] = useState<string | null>(null)
+
+  const refreshUnread = useCallback(async (): Promise<void> => {
+    try {
+      const response = await window.campusBuddy.notify.list({ limit: 1 })
+      setUnreadCount(response.ok ? response.unread : 0)
+    } catch {
+      setUnreadCount(0)
+    }
+  }, [])
+
+  const openCommunityPost = useCallback((postId: string): void => {
+    setCommunityPostId(postId)
+    setTab('community')
+  }, [])
+
+  const clearCommunityPost = useCallback((): void => {
+    setCommunityPostId(null)
+  }, [])
 
   const loadCore = useCallback(async (): Promise<void> => {
     const api = window.campusBuddy
@@ -88,6 +121,14 @@ function App(): JSX.Element {
   useEffect(() => {
     void refreshConnector()
   }, [refreshConnector, reloadToken])
+
+  useEffect(() => {
+    if (!auth?.signedIn || !selectedSlug) {
+      setUnreadCount(0)
+      return
+    }
+    void refreshUnread()
+  }, [auth?.signedIn, selectedSlug, tab, reloadToken, refreshUnread])
 
   const selectSchool = async (slug: string): Promise<void> => {
     const result = await window.campusBuddy.school.select({ schoolSlug: slug })
@@ -133,6 +174,8 @@ function App(): JSX.Element {
     setAuth({ signedIn: false })
     setConnector(null)
     setNotice(null)
+    setUnreadCount(0)
+    setCommunityPostId(null)
     setChatResetToken((value) => value + 1)
   }
 
@@ -273,6 +316,11 @@ function App(): JSX.Element {
               onClick={() => setTab(item.id)}
             >
               {item.label}
+              {item.id === 'notify' && unreadCount > 0 ? (
+                <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
@@ -294,6 +342,23 @@ function App(): JSX.Element {
               resetToken={chatResetToken}
             />
           </div>
+          {tab === 'community' ? (
+            <CommunityPage
+              key={`community-${selectedSchool.slug}`}
+              school={selectedSchool}
+              viewerId={auth.userId}
+              openPostId={communityPostId}
+              onOpenPostConsumed={clearCommunityPost}
+              onUnreadChange={refreshUnread}
+            />
+          ) : null}
+          {tab === 'notify' ? (
+            <NotificationsPage
+              key={`notify-${selectedSchool.slug}`}
+              onOpenPost={openCommunityPost}
+              onUnreadChange={refreshUnread}
+            />
+          ) : null}
           {tab === 'today' ? (
             <TodayPage
               school={selectedSchool}

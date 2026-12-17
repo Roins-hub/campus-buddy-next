@@ -248,26 +248,526 @@ channels:
       type: object
       additionalProperties: false
       properties:
-        type: { enum: [study, sport, meal, entertainment, travel, other] }
+        type: { enum: [study, sport, team, activity, help] }
         q: { type: string, maxLength: 40 }
-        cursor: { type: string }
+        time: { enum: [all, today, this_week] }
+        campusId: { type: string, maxLength: 32 }
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
     response:
       type: object
-      required: [items]
+      required: [ok, items]
       properties:
-        items: { type: array, items: { type: object } }
+        ok: { type: boolean }
+        items:
+          type: array
+          items: &community_post
+            type: object
+            required:
+              - id
+              - schoolId
+              - author
+              - type
+              - title
+              - body
+              - startsAt
+              - location
+              - capacity
+              - acceptedCount
+              - applicationCount
+              - contactPolicy
+              - status
+              - myApplicationStatus
+              - createdAt
+              - updatedAt
+            properties:
+              id: { type: string, format: uuid }
+              schoolId: { type: string }
+              author:
+                type: object
+                required: [id, nickname]
+                properties:
+                  id: { type: string }
+                  nickname: { type: string }
+                  college: { type: string }
+              type: { enum: [study, sport, team, activity, help] }
+              title: { type: string }
+              body: { type: string }
+              tags: { type: array, items: { type: string } }
+              startsAt: { type: string, format: date-time }
+              location: { type: string }
+              campusId: { type: string }
+              capacity: { type: integer, minimum: 1 }
+              acceptedCount: { type: integer, minimum: 0 }
+              applicationCount: { type: integer, minimum: 0 }
+              contactPolicy: { enum: [on_accept, public] }
+              contact: { type: string }
+              status: { enum: [pending_review, published, rejected, removed, closed] }
+              rejectionReason: { type: string }
+              appealStatus: { enum: [pending, accepted, rejected] }
+              myApplicationStatus: { enum: [none, pending, accepted, rejected, removed] }
+              createdAt: { type: string, format: date-time }
+              updatedAt: { type: string, format: date-time }
         nextCursor: { type: string }
+        error: &wire_error
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
 
-  - name: campus:notify:list
+  - name: campus:community:mine
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        status: { enum: [pending_review, published, rejected, removed, closed] }
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+    response:
+      type: object
+      required: [ok, items]
+      properties:
+        ok: { type: boolean }
+        items: { type: array, items: *community_post }
+        nextCursor: { type: string }
+        error: *wire_error
+
+  - name: campus:community:get
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        post: *community_post
+        error: *wire_error
+
+  - name: campus:community:create
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [type, title, body, startsAt, location, capacity, contact]
+      properties:
+        type: { enum: [study, sport, team, activity, help] }
+        title: { type: string, minLength: 2, maxLength: 60 }
+        body: { type: string, minLength: 4, maxLength: 1000 }
+        tags: { type: array, maxItems: 5, items: { type: string, minLength: 1, maxLength: 16 } }
+        startsAt: { type: string, format: date-time }
+        location: { type: string, minLength: 1, maxLength: 80 }
+        campusId: { type: string, maxLength: 32 }
+        capacity: { type: integer, minimum: 1, maximum: 100 }
+        contact: { type: string, minLength: 2, maxLength: 80 }
+        contactPolicy: { enum: [on_accept, public] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        post: *community_post
+        error: *wire_error
+
+  - name: campus:community:update
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+        type: { enum: [study, sport, team, activity, help] }
+        title: { type: string, minLength: 2, maxLength: 60 }
+        body: { type: string, minLength: 4, maxLength: 1000 }
+        tags: { type: array, maxItems: 5, items: { type: string, minLength: 1, maxLength: 16 } }
+        startsAt: { type: string, format: date-time }
+        location: { type: string, minLength: 1, maxLength: 80 }
+        campusId: { type: string, maxLength: 32 }
+        capacity: { type: integer, minimum: 1, maximum: 100 }
+        contact: { type: string, minLength: 2, maxLength: 80 }
+        contactPolicy: { enum: [on_accept, public] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        post: *community_post
+        error: *wire_error
+
+  - name: campus:community:setContactPolicy
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id, contactPolicy]
+      properties:
+        id: { type: string, format: uuid }
+        contactPolicy: { enum: [on_accept, public] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        post: *community_post
+        error: *wire_error
+
+  - name: campus:community:close
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        post: *community_post
+        error: *wire_error
+
+  - name: campus:community:appeal
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id, reason]
+      properties:
+        id: { type: string, format: uuid }
+        reason: { type: string, minLength: 4, maxLength: 300 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        appeal: &community_appeal
+          type: object
+          required: [id, postId, status, reason, createdAt]
+          properties:
+            id: { type: string }
+            postId: { type: string }
+            status: { enum: [pending, accepted, rejected] }
+            reason: { type: string }
+            postTitle: { type: string }
+            postStatus: { type: string }
+            note: { type: string }
+            createdAt: { type: string, format: date-time }
+            decidedAt: { type: string, format: date-time }
+        error: *wire_error
+
+  - name: campus:community:applications
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [postId]
+      properties:
+        postId: { type: string, format: uuid }
+        status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+    response:
+      type: object
+      required: [ok, items]
+      properties:
+        ok: { type: boolean }
+        items:
+          type: array
+          items: &community_application
+            type: object
+            required: [id, postId, applicantId, status, createdAt]
+            properties:
+              id: { type: string }
+              postId: { type: string }
+              applicantId: { type: string }
+              applicantNickname: { type: string }
+              applicantCollege: { type: string }
+              message: { type: string }
+              status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+              note: { type: string }
+              createdAt: { type: string, format: date-time }
+              decidedAt: { type: string, format: date-time }
+        nextCursor: { type: string }
+        error: *wire_error
+
+  - name: campus:community:apply
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [postId, message]
+      properties:
+        postId: { type: string, format: uuid }
+        message: { type: string, minLength: 1, maxLength: 200 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        application: *community_application
+        error: *wire_error
+
+  - name: campus:community:decideApplication
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [applicationId, decision]
+      properties:
+        applicationId: { type: string, format: uuid }
+        decision: { enum: [accept, reject] }
+        note: { type: string, maxLength: 200 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        application: *community_application
+        error: *wire_error
+
+  - name: campus:community:removeApplicant
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [postId, applicationId]
+      properties:
+        postId: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        error: *wire_error
+
+  - name: campus:community:myApplications
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+    response:
+      type: object
+      required: [ok, items]
+      properties:
+        ok: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, postId, applicantId, status, createdAt, post]
+            properties:
+              id: { type: string }
+              postId: { type: string }
+              applicantId: { type: string }
+              message: { type: string }
+              status: { enum: [pending, accepted, rejected, withdrawn, removed] }
+              note: { type: string }
+              createdAt: { type: string, format: date-time }
+              decidedAt: { type: string, format: date-time }
+              post: *community_post
+        nextCursor: { type: string }
+        error: *wire_error
+
+  - name: campus:community:report
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [targetType, targetId, reason]
+      properties:
+        targetType: { enum: [post, user, application] }
+        targetId: { type: string, format: uuid }
+        reason: { enum: [spam, abuse, fraud, privacy, inappropriate, other] }
+        detail: { type: string, maxLength: 300 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        report: &community_report
+          type: object
+          required: [id, targetType, targetId, reason, status, createdAt]
+          properties:
+            id: { type: string }
+            targetType: { enum: [post, user, application] }
+            targetId: { type: string }
+            reason: { enum: [spam, abuse, fraud, privacy, inappropriate, other] }
+            status: { enum: [open, accepted, rejected, closed] }
+            resolution: { type: string }
+            createdAt: { type: string, format: date-time }
+            decidedAt: { type: string, format: date-time }
+        error: *wire_error
+
+  - name: campus:community:myReports
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+    response:
+      type: object
+      required: [ok, items]
+      properties:
+        ok: { type: boolean }
+        items: { type: array, items: *community_report }
+        nextCursor: { type: string }
+        error: *wire_error
+
+  - name: campus:community:getProfile
     direction: renderer-to-main
     kind: invoke
     request: { type: object, additionalProperties: false, properties: {} }
     response:
       type: object
-      required: [items, unread]
+      required: [ok]
       properties:
-        items: { type: array, items: { type: object } }
+        ok: { type: boolean }
+        profile: &community_profile
+          type: object
+          required: [userId, nickname]
+          properties:
+            userId: { type: string }
+            nickname: { type: string }
+            college: { type: string }
+        error: *wire_error
+
+  - name: campus:community:updateProfile
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        nickname: { type: string, minLength: 2, maxLength: 16 }
+        college: { type: string, maxLength: 40 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        profile: *community_profile
+        error: *wire_error
+
+  - name: campus:community:getUser
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        user:
+          type: object
+          required: [id, nickname]
+          properties:
+            id: { type: string }
+            nickname: { type: string }
+            college: { type: string }
+        error: *wire_error
+
+  - name: campus:notify:list
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        unreadOnly: { type: boolean }
+        cursor: { type: string, maxLength: 128 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+    response:
+      type: object
+      required: [ok, items, unread]
+      properties:
+        ok: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, type, title, read, createdAt]
+            properties:
+              id: { type: string }
+              type:
+                enum:
+                  - application_created
+                  - application_decided
+                  - application_removed
+                  - post_approved
+                  - post_rejected
+                  - post_takedown
+                  - post_closed
+                  - report_decided
+                  - appeal_decided
+              title: { type: string }
+              body: { type: string }
+              read: { type: boolean }
+              link: { type: string }
+              createdAt: { type: string, format: date-time }
         unread: { type: integer, minimum: 0 }
+        nextCursor: { type: string }
+        error: *wire_error
+
+  - name: campus:notify:markRead
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        error: *wire_error
+
+  - name: campus:notify:markAllRead
+    direction: renderer-to-main
+    kind: invoke
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        updated: { type: integer, minimum: 0 }
+        error: *wire_error
 
   - name: campus:privacy:export
     direction: renderer-to-main

@@ -153,17 +153,44 @@ capabilities:
       openapi:
         - GET /v1/community/posts
         - POST /v1/community/posts
+        - GET /v1/community/posts/mine
         - GET /v1/community/posts/{id}
+        - PATCH /v1/community/posts/{id}
+        - PATCH /v1/community/posts/{id}/contact-policy
+        - POST /v1/community/posts/{id}/close
+        - GET /v1/community/posts/{id}/applications
         - POST /v1/community/posts/{id}/applications
+        - DELETE /v1/community/posts/{id}/applications/{applicationId}
+        - GET /v1/community/applications/mine
         - POST /v1/community/applications/{id}/decision
+        - GET /v1/community/me/profile
+        - PATCH /v1/community/me/profile
+        - GET /v1/community/users/{id}
       tools: [community_list_posts, community_get_post]
-      ipc: [campus:community:list]
+      ipc:
+        - campus:community:list
+        - campus:community:mine
+        - campus:community:get
+        - campus:community:create
+        - campus:community:update
+        - campus:community:setContactPolicy
+        - campus:community:close
+        - campus:community:applications
+        - campus:community:apply
+        - campus:community:decideApplication
+        - campus:community:removeApplicant
+        - campus:community:myApplications
+        - campus:community:getProfile
+        - campus:community:updateProfile
+        - campus:community:getUser
       events: [community.post.submitted, community.application.created, community.application.decided]
     acceptance:
       - 新帖默认 pending_review，审核通过前不出现在广场列表。
-      - 列表只返回同校、已通过审核的帖子。
-      - 联系方式不在正文展示，申请通过后才可按策略交换。
-      - 支持按类型/时间/关键词筛选与分页。
+      - 列表只返回同校、已通过审核的帖子（含已结束 closed）；支持按类型/时间（今天/本周/全部）/校区/关键词筛选与分页。
+      - 发布字段：类型/标题/说明/时间/地点或校区/人数上限/联系方式与可见性；必填缺失不可提交；24 小时内发布超过默认 5 条受限。
+      - 联系方式不在正文展示；默认仅报名通过后双方可见，选择公开才在同校详情展示，并可随时改回仅报名后可见。
+      - 同一账号不可重复申请；仅作者可同意/拒绝/移除报名者/关闭帖子；名额满后不可再申请。
+      - 发起人展示匿名昵称与自填学院（可空），任何场景不展示学号。
 
   - id: CAP-CONTENT
     name: UGC 内容安全
@@ -178,13 +205,23 @@ capabilities:
       openapi:
         - GET /v1/admin/moderation/queue
         - POST /v1/admin/moderation/{id}/decision
+        - POST /v1/admin/moderation/batch-decision
+        - GET /v1/admin/appeals
+        - POST /v1/admin/appeals/{id}/decision
         - POST /v1/community/reports
+        - GET /v1/community/reports/mine
+        - POST /v1/community/posts/{id}/appeal
+      ipc:
+        - campus:community:report
+        - campus:community:myReports
+        - campus:community:appeal
       events: [moderation.auto_scored, moderation.decided, report.created]
     acceptance:
-      - 标题/正文/标签/联系方式全部经过敏感词与正则规则。
-      - 高风险命中直接拒绝或转人工；低风险进入人工队列。
-      - 举报可在管理台闭环：受理、下架、驳回、封禁、申诉。
-      - 所有处置写审计日志，审计不含正文全文。
+      - 标题/正文/标签/联系方式全部经过敏感词与正则规则；命中项以 matchedRules 可解释记录，正文中的手机号/学号/身份证自动打码。
+      - 所有新帖进入 pending_review 与人工审核队列（不自动发布）；命中规则或高风险项优先展示。
+      - 管理员可通过、驳回（必填理由）、下架、封禁；驳回后作者可修改重提；下架/驳回可申诉并由管理台闭环。
+      - 举报在每条帖子与作者资料入口发起，需选原因，同目标重复举报被拒绝；处理结果回执举报人与被处置作者。
+      - 所有审核与举报处置写审计日志（操作人、时间、理由、动作），审计不含正文全文。
 
   - id: CAP-NOTIFY
     name: 站内通知
@@ -199,11 +236,15 @@ capabilities:
       openapi:
         - GET /v1/notifications
         - "POST /v1/notifications/{id}/read"
-      ipc: [campus:notify:list]
+        - POST /v1/notifications/read-all
+      ipc:
+        - campus:notify:list
+        - campus:notify:markRead
+        - campus:notify:markAllRead
       events: [notification.created]
     acceptance:
-      - 申请被同意/拒绝、帖子审核通过/驳回时产生通知。
-      - 未读数在桌面端可见，点击可定位到对应条目。
+      - 申请被同意/拒绝/移除、帖子审核通过/驳回/下架/关闭、申诉结果、举报处理结果时产生通知。
+      - 未读数在桌面端可见，点击可定位到对应条目并标记已读；支持全部已读。
       - 通知不包含对方联系方式与敏感正文。
 
   - id: CAP-PRIVACY
@@ -242,13 +283,17 @@ capabilities:
         - GET /v1/admin/schools
         - POST /v1/admin/schools
         - GET /v1/admin/moderation/queue
+        - POST /v1/admin/moderation/batch-decision
         - POST /v1/admin/moderation/{id}/decision
+        - GET /v1/admin/appeals
+        - POST /v1/admin/appeals/{id}/decision
         - GET /v1/admin/audit-logs
       events: [admin.action.executed]
     acceptance:
-      - 管理员按角色最小权限访问；所有写操作双人复核可配置。
-      - 审核队列支持按学校、风险分、时间筛选。
-      - 审计日志可按主体、动作、时间检索。
+      - 管理员按角色最小权限访问；MVP 以控制面 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test）签发管理台 BFF，后续切片接入角色与双人复核。
+      - 审核队列支持按学校、目标类型、帖子类型、状态、风险分、时间筛选，并支持批量处置。
+      - 管理台可闭环处置举报与申诉，所有写操作写审计日志。
+      - 审计日志可按学校、动作、时间检索（F-ADMIN-03 完整检索界面在 P1-D 补齐）。
 
   - id: CAP-AFFAIRS
     name: 学工数据只读

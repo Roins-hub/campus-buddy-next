@@ -2,6 +2,9 @@ from fastapi import APIRouter
 
 from app.domains.ai.router import router as ai_router
 from app.domains.binding.router import router as binding_router
+from app.domains.community.admin_router import router as admin_router
+from app.domains.community.notify_router import router as notify_router
+from app.domains.community.router import router as community_router
 from app.domains.consent.router import router as consent_router
 from app.domains.identity.router import router as identity_router
 from app.domains.knowledge.router import router as knowledge_router
@@ -15,3 +18,6 @@ router.include_router(binding_router)
 router.include_router(consent_router)
 router.include_router(knowledge_router)
 router.include_router(ai_router)
+router.include_router(community_router)
+router.include_router(notify_router)
+router.include_router(admin_router)

@@ -3,7 +3,7 @@
   "namespace": "app",
   "transport": "https",
   "capability": "CAP-SOCIAL",
-  "description": "按类型、关键词分页浏览本校已发布的搭子帖。只返回同校、审核通过的帖子；不能查看其他学校。",
+  "description": "按类型（学习/运动/组队/活动/求助）、时间范围、校区、关键词分页浏览本校已发布的搭子帖。只返回同校、审核通过的帖子；不返回联系方式；不能查看其他学校。",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -12,15 +12,25 @@
         "enum": [
           "study",
           "sport",
-          "meal",
-          "entertainment",
-          "travel",
-          "other"
+          "team",
+          "activity",
+          "help"
         ]
       },
       "q": {
         "type": "string",
         "maxLength": 40
+      },
+      "time": {
+        "enum": [
+          "all",
+          "today",
+          "this_week"
+        ]
+      },
+      "campusId": {
+        "type": "string",
+        "maxLength": 32
       },
       "cursor": {
         "type": "string",
@@ -60,6 +70,10 @@
                 "id",
                 "type",
                 "title",
+                "startsAt",
+                "location",
+                "capacity",
+                "acceptedCount",
                 "status",
                 "createdAt"
               ],
@@ -72,10 +86,9 @@
                   "enum": [
                     "study",
                     "sport",
-                    "meal",
-                    "entertainment",
-                    "travel",
-                    "other"
+                    "team",
+                    "activity",
+                    "help"
                   ]
                 },
                 "title": {
@@ -91,9 +104,28 @@
                     "type": "string"
                   }
                 },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "campusId": {
+                  "type": "string"
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "acceptedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
                 "status": {
                   "enum": [
-                    "published"
+                    "published",
+                    "closed"
                   ]
                 },
                 "applicationCount": {

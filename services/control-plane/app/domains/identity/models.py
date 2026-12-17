@@ -17,6 +17,8 @@ class AppUser(SQLModel, table=True):
     # 邮箱只保存 HMAC 摘要与掩码，不保存明文（最小化原则）
     email_hash: str | None = Field(default=None, max_length=64, unique=True, index=True)
     email_masked: str | None = Field(default=None, max_length=64)
+    # 社区违规封禁时间（P1-C）；非空表示账号被封禁
+    banned_at: datetime | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 

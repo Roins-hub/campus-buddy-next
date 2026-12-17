@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）M0–M4 + 试点准备、**P1-B（助手闭环）B0–B5** 已完成：控制面校内制度 BM25 检索 + AI 模型网关（mock 回放 / OpenAI 兼容适配器、零留存、限流、学校策略）、本地 `agent-runtime` 单 Agent 工具循环与 SSE 事件、桌面端「助手」页（流式回答、工具卡片、引用列表、取消/重试、首次提问告知、换校/换号清空会话）、桌面本机回环 toolBridge 复用已绑定连接器会话；`integration` CI 覆盖 05-A1～A9 可自动化验收。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：P1-C 搭子与审核（待产品确认）、P1-D 管理台/隐私/知识库后台上传、真实学校授权与真实模型接入、正式签名与侧车打包。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
+> **当前状态**：P1-A（账号与校园闭环）、**P1-B（助手闭环）**、**P1-C（搭子与审核）** 已完成：控制面搭子广场（五类帖、时间/地点/校区/人数/联系方式可见性）+ 先审后发 + 可解释机审（敏感词/PII 正则与自动打码）+ 人工审核队列（通过/驳回/下架/封禁/批量）+ 举报/申诉闭环 + 站内通知 + 管理端 Admin API（`CAMPUS_CP_ADMIN_TOKEN`，仅 local/dev/test）；新增最小 Next.js 管理台 `apps/console`（审核队列、举报处置、申诉处置，BFF httpOnly Cookie）；桌面端新增「广场」与「通知」页签（mock/real 双后端）；`integration` CI 覆盖 05-A1～A9、06-A1～A10、08-A1～A5 可自动化验收。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：P1-D 管理台学校/profile 与审计检索、隐私导出删除、知识库后台上传、真实学校授权与真实模型接入、正式签名与侧车打包。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md)、[P1-C 计划](docs/handover/P1-C-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
 
 ## 架构定位
 
@@ -47,19 +47,20 @@
 ```
 .
 ├── apps/
-│   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4（助手页、toolBridge、IPC）
+│   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4（助手页、广场、通知、toolBridge、IPC）
+│   ├── console/            # Next.js 16 最小管理台（审核队列/举报处置/申诉处置 + BFF，httpOnly Cookie 注入管理令牌）
 │   ├── agent-runtime/      # Python 3.12 + FastAPI（/v1/runs SSE、单 Agent 工具循环、控制面客户端）
 │   └── campus-connector/   # Python 3.12 + MCP stdio（7 个只读契约工具，fixture 基线）
 ├── services/
-│   └── control-plane/      # Python 3.12 + FastAPI + docker compose（身份/学校/绑定/知识库/AI 网关）
+│   └── control-plane/      # Python 3.12 + FastAPI + docker compose（身份/学校/绑定/知识库/AI 网关/搭子广场/审核/通知/审计）
 ├── packages/
-│   └── contracts/          # 契约真相源：OpenAPI（控制面 + agent-runtime）/ 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
+│   └── contracts/          # 契约真相源：OpenAPI 0.3.0（控制面 + agent-runtime）/ 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
 ├── docs/
 │   ├── architecture/       # 总体架构
-│   ├── adr/                # 架构决策记录（8 份 + 索引）
+│   ├── adr/                # 架构决策记录（9 份 + 索引）
 │   ├── product/           # 产品范围文档、MVP 能力映射
 │   ├── pilot/             # 试点准备：启动清单、学校接入 runbook、fixture 指南
-│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B 计划
+│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B / P1-C 计划
 ├── scripts/                # 契约/文档/许可门禁等仓库级脚本
 └── .github/workflows/      # CI
 ```
@@ -71,13 +72,15 @@
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
 | [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
-| [ADR 索引](docs/adr/README.md) | 8 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索） |
+| [ADR 索引](docs/adr/README.md) | 9 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核） |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
 | [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |
 | [接手核对清单](docs/handover/TAKEOVER-CHECKLIST.md) | 收件/验仓/复跑验证结果、路径与契约差异 |
 | [P1-A 详细计划](docs/handover/P1-A-PLAN.md) | 账号与校园闭环的目标、范围、任务拆分、契约补充与验收 |
 | [P1-B 详细计划](docs/handover/P1-B-PLAN.md) | 助手闭环的目标、方案决策、B0–B5 交付、05-A1～A9 验收对照与后续 |
+| [P1-C 详细计划](docs/handover/P1-C-PLAN.md) | 搭子与审核的目标、四项拍板、C0–C4 交付、06-A1～A10 / 08-A1～A5 验收对照与后续 |
+| [管理台说明](apps/console/README.md) | 最小管理台：审核队列/举报处置/申诉处置、BFF Cookie 认证与安全边界 |
 
 ## 环境要求
 
@@ -99,7 +102,7 @@
 cd apps\desktop
 npm install
 npm run typecheck
-npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析/助手链路与事件归约（49 项）
+npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析/助手链路与事件归约/广场模型与 mock 社区（58 项）
 npm run build          # 产物输出到 apps/desktop/out/
 npm run dev            # 启动 Vite + Electron 开发窗口（默认 mock；真实模式见 apps/desktop/README.md）
 npm run package:dir    # 生成未打包目录 release/win-unpacked/（需先具备 Electron 运行时，见 README）
@@ -150,6 +153,21 @@ curl.exe http://127.0.0.1:8000/healthz
 
 `/healthz` 不依赖数据库；控制面接口与配置说明见 [services/control-plane/README.md](services/control-plane/README.md)。
 
+### 4.1 管理台（`apps/console`，127.0.0.1:3100）
+
+```powershell
+# 控制面需在 local/dev/test 环境并配置管理端令牌：
+#   $env:CAMPUS_CP_ADMIN_TOKEN = "local-admin-token-change-me"
+cd apps\console
+npm install
+$env:CAMPUS_CONSOLE_CONTROL_PLANE_URL = "http://127.0.0.1:18000"   # 默认值
+npm run typecheck
+npm run build
+npm run dev            # http://127.0.0.1:3100，用与 CAMPUS_CP_ADMIN_TOKEN 相同的令牌登录
+```
+
+管理台仅包含审核队列（筛选 + 批量处置）、举报处置与申诉处置；管理员令牌保存在服务端 httpOnly Cookie 中，BFF 仅代理白名单内的 Admin API。详见 [apps/console/README.md](apps/console/README.md)。
+
 ### 5. 契约校验（`packages/contracts`）
 
 ```powershell
@@ -166,6 +184,7 @@ python scripts\check_contract_refs.py       # 能力目录 ↔ OpenAPI ↔ 工�
 ```powershell
 python scripts\check_doc_links.py
 node scripts\check_npm_licenses.mjs apps\desktop
+node scripts\check_npm_licenses.mjs apps\console
 
 cd apps\agent-runtime
 uv run ruff check .
@@ -188,6 +207,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 服务 | 端口 |
 | --- | --- |
 | control-plane | 8000 |
+| console（Next.js 管理台） | 3100 |
 | agent-runtime | 8765 |
 | PostgreSQL | 5432 |
 | Valkey | 6379 |
@@ -201,9 +221,10 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | --- | --- |
 | `contracts` | `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py` |
 | `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm test`、`npm run build` |
-| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed 学校与知识库 + mock 模型）+ 真实连接器（fixture）+ 真实 agent-runtime（测试内 supervisor 拉起）+ 桌面端真实客户端/工具桥/事件归约 `npm run test:integration`（三端闭环 + 助手 05-A1～A9） |
+| `console` | Node 22：`apps/console` `npm ci`、`npm run typecheck`、`npm run build` |
+| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed 学校与知识库 + mock 模型 + 管理端令牌）+ 真实连接器（fixture）+ 真实 agent-runtime（测试内 supervisor 拉起）+ 桌面端真实客户端/工具桥/事件归约 `npm run test:integration`（三端闭环 + 助手 05-A1～A9 + 广场与审核 06-A1～A10 / 08-A1～A5） |
 | `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
-| `sca-sbom` | 三个 Python 环境许可门禁、桌面端 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
+| `sca-sbom` | 三个 Python 环境许可门禁、桌面端 + 管理台 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
 | `package-windows` | Windows runner：`npm ci` + `npm run package:win`（未签名预览包：NSIS 安装包 + 便携版），上传 artifact |
 
 ## 开发约定
@@ -212,7 +233,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 - **架构变更先写 ADR**：问题、选项、结论、影响、验证，放入 `docs/adr/`。
 - **凭据不上云**：不在对话中向用户索要密码/验证码；不把 L2/L3 数据写进云端日志；云端只存随机 `subject_ref` + 掩码账号。
 - **校园只读**：不做选课/评教/请假提交/缴费等写操作。
-- **许可门禁**：拒绝 GPL/AGPL/SSPL/RSALv2；新增依赖须过 `scripts/check_licenses.py` 与 `scripts/check_npm_licenses.mjs`（MPL-2.0 / LGPL-3.0-only / CC-BY-4.0 目前列为逐案审查提示，见 `scripts/license_policy.json`）。
+- **许可门禁**：拒绝 GPL/AGPL/SSPL/RSALv2；新增依赖须过 `scripts/check_licenses.py` 与 `scripts/check_npm_licenses.mjs`（MPL-2.0 / LGPL-3.0-only / LGPL-3.0-or-later（Next.js 可选 sharp/libvips，管理台未使用 next/image）/ CC-BY-4.0 目前列为逐案审查提示，见 `scripts/license_policy.json`）。
 - 提交信息使用 Conventional Commits；代码注释使用中文；不提交真实校园账号、Cookie、Token。
 
 ## 当前状态
@@ -220,6 +241,6 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 项 | 状态 |
 | --- | --- |
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
-| 契约与文档 | 完整契约包（控制面 OpenAPI + `agent-runtime.v1.yaml` + `check_contract_refs.py`）、8 份 ADR、架构/产品/MVP 映射/交接文档/P1-A 与 P1-B 计划已入仓；`validate_contracts.py` 与 `check_contract_refs.py` 全部通过 |
-| CI | 契约校验、桌面端 typecheck/test/build、Python lint/test、真实端到端集成（含助手 05-A1～A9）、SCA 许可门禁、SBOM、Windows 预览包 |
-| 业务实现 | **P1-A + P1-B 完成**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录 + 校内知识库 BM25 检索 + AI 网关 mock/OpenAI 兼容适配器、零留存、限流，39 项测试）；`apps/agent-runtime`（`/v1/runs` SSE、单 Agent 工具循环、toolBridge/MCP 双工具来源、知识库检索与引用、取消/会话隔离/脱敏，32 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟；profile 模板与 `validate_profile.py`）；`apps/desktop`（登录、选校、绑定、今天/课表/成绩/考试、ICS/CSV 导入、我的 + 助手页与 toolBridge/agent 客户端/事件归约；mock/real 双后端；49 项单测（另有默认跳过的真实集成测试）；`electron-builder` 打包配置，本机生成未签名 NSIS 安装包与便携版预览包）；`docs/pilot/` 试点启动清单/学校接入 runbook/fixture 指南 |
+| 契约与文档 | 完整契约包（控制面 OpenAPI 0.3.0 + `agent-runtime.v1.yaml` + `check_contract_refs.py`）、9 份 ADR（含 ADR-0009 P1-C）、架构/产品/MVP 映射/交接文档/P1-A、P1-B、P1-C 计划已入仓；`validate_contracts.py`（21 项）、`check_contract_refs.py`（227 项）与文档链接检查全部通过 |
+| CI | 契约校验、桌面端 typecheck/test/build、管理台 typecheck/build、Python lint/test、真实端到端集成（含助手 05-A1～A9、广场与审核 06-A1～A10 / 08-A1～A5）、SCA 许可门禁（Python×3 + desktop + console）、SBOM、Windows 预览包 |
+| 业务实现 | **P1-A + P1-B + P1-C 完成**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录、知识库 BM25、AI 网关 + **P1-C 搭子广场/报名/联系方式可见性/机审打码/审核队列表决与批量/举报/申诉/通知/审计/管理端令牌**，54 项测试，迁移 `0003`）；`apps/console`（Next.js 16 最小管理台：登录、审核队列筛选与批量处置、举报处置、申诉处置 + 白名单 BFF）；`apps/agent-runtime`（`/v1/runs` SSE、单 Agent 工具循环、toolBridge/MCP 双工具来源、知识库检索与引用、取消/会话隔离/脱敏，32 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟）；`apps/desktop`（登录、选校、绑定、今天/课表/成绩/考试、ICS/CSV 导入、我的、助手、**广场（列表筛选/发布编辑/详情/报名与报名管理/关闭/移除/举报/申诉/我的发布与申请/展示资料）与通知中心**；mock/real 双后端；58 项单测 + 三端真实集成测试；`electron-builder` 打包配置）；`docs/pilot/` 试点材料 |

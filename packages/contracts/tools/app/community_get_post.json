@@ -3,7 +3,7 @@
   "namespace": "app",
   "transport": "https",
   "capability": "CAP-SOCIAL",
-  "description": "获取本校一条已发布搭子帖的详情与申请状态。仅在用户询问具体帖子时调用；不返回对方联系方式。",
+  "description": "获取本校一条已发布或已结束搭子帖的详情与申请状态（时间、地点、人数上限、已报名人数）。仅在用户询问具体帖子时调用；不返回对方联系方式。",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -42,6 +42,10 @@
               "type",
               "title",
               "body",
+              "startsAt",
+              "location",
+              "capacity",
+              "acceptedCount",
               "status",
               "createdAt"
             ],
@@ -54,10 +58,9 @@
                 "enum": [
                   "study",
                   "sport",
-                  "meal",
-                  "entertainment",
-                  "travel",
-                  "other"
+                  "team",
+                  "activity",
+                  "help"
                 ]
               },
               "title": {
@@ -72,9 +75,25 @@
                   "type": "string"
                 }
               },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "location": {
+                "type": "string"
+              },
+              "capacity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "acceptedCount": {
+                "type": "integer",
+                "minimum": 0
+              },
               "status": {
                 "enum": [
-                  "published"
+                  "published",
+                  "closed"
                 ]
               },
               "applicationCount": {
@@ -86,7 +105,8 @@
                   "none",
                   "pending",
                   "accepted",
-                  "rejected"
+                  "rejected",
+                  "removed"
                 ]
               },
               "createdAt": {

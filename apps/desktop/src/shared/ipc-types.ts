@@ -193,14 +193,222 @@ export interface TimetableImportResult {
   error?: WireError
 }
 
-export interface NotificationListResult {
-  items: Array<Record<string, unknown>>
-  unread: number
+export type CommunityPostType = 'study' | 'sport' | 'team' | 'activity' | 'help'
+export type ContactPolicy = 'on_accept' | 'public'
+export type CommunityPostStatus = 'pending_review' | 'published' | 'rejected' | 'removed' | 'closed'
+export type ApplicationStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'removed'
+export type ReportTargetType = 'post' | 'user' | 'application'
+export type ReportReason = 'spam' | 'abuse' | 'fraud' | 'privacy' | 'inappropriate' | 'other'
+export type CommunityTimeFilter = 'all' | 'today' | 'this_week'
+
+export interface CommunityAuthor {
+  id: string
+  nickname: string
+  college?: string
+}
+
+export interface CommunityPost {
+  id: string
+  schoolId: string
+  author: CommunityAuthor
+  type: CommunityPostType
+  title: string
+  body: string
+  tags: string[]
+  startsAt: string
+  location: string
+  campusId?: string
+  capacity: number
+  acceptedCount: number
+  applicationCount: number
+  contactPolicy: ContactPolicy
+  contact?: string
+  status: CommunityPostStatus
+  rejectionReason?: string
+  appealStatus?: 'pending' | 'accepted' | 'rejected'
+  myApplicationStatus: 'none' | 'pending' | 'accepted' | 'rejected' | 'removed'
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CommunityListQuery {
+  type?: CommunityPostType
+  q?: string
+  time?: CommunityTimeFilter
+  campusId?: string
+  cursor?: string
+  limit?: number
+}
+
+export interface CommunityMineQuery {
+  status?: CommunityPostStatus
+  cursor?: string
+  limit?: number
+}
+
+export interface CommunityPostInput {
+  type: CommunityPostType
+  title: string
+  body: string
+  tags?: string[]
+  startsAt: string
+  location: string
+  campusId?: string
+  capacity: number
+  contact: string
+  contactPolicy?: ContactPolicy
+}
+
+export interface CommunityPostUpdateInput extends Partial<CommunityPostInput> {
+  id: string
 }
 
 export interface CommunityListResult {
-  items: Array<Record<string, unknown>>
+  ok: boolean
+  items: CommunityPost[]
   nextCursor?: string
+  error?: WireError
+}
+
+export interface CommunityPostResult {
+  ok: boolean
+  post?: CommunityPost
+  error?: WireError
+}
+
+export interface Application {
+  id: string
+  postId: string
+  applicantId: string
+  message?: string
+  status: ApplicationStatus
+  note?: string
+  createdAt: string
+  decidedAt?: string
+}
+
+export interface ApplicationWithApplicant extends Application {
+  applicantNickname: string
+  applicantCollege?: string
+}
+
+export interface ApplicationListResult {
+  ok: boolean
+  items: ApplicationWithApplicant[]
+  nextCursor?: string
+  error?: WireError
+}
+
+export interface ApplicationResult {
+  ok: boolean
+  application?: Application
+  error?: WireError
+}
+
+export interface MyApplication extends Application {
+  post: CommunityPost
+}
+
+export interface MyApplicationListResult {
+  ok: boolean
+  items: MyApplication[]
+  nextCursor?: string
+  error?: WireError
+}
+
+export interface CommunityReportItem {
+  id: string
+  targetType: ReportTargetType
+  targetId: string
+  reason: ReportReason
+  status: 'open' | 'accepted' | 'rejected' | 'closed'
+  resolution?: string
+  createdAt: string
+  decidedAt?: string
+}
+
+export interface ReportResult {
+  ok: boolean
+  report?: CommunityReportItem
+  error?: WireError
+}
+
+export interface ReportListResult {
+  ok: boolean
+  items: CommunityReportItem[]
+  nextCursor?: string
+  error?: WireError
+}
+
+export interface CommunityAppeal {
+  id: string
+  postId: string
+  status: 'pending' | 'accepted' | 'rejected'
+  reason: string
+  postTitle?: string
+  postStatus?: string
+  note?: string
+  createdAt: string
+  decidedAt?: string
+}
+
+export interface AppealResult {
+  ok: boolean
+  appeal?: CommunityAppeal
+  error?: WireError
+}
+
+export interface UserProfile {
+  userId: string
+  nickname: string
+  college?: string
+}
+
+export interface UserProfileResult {
+  ok: boolean
+  profile?: UserProfile
+  error?: WireError
+}
+
+export interface PublicUserProfile {
+  id: string
+  nickname: string
+  college?: string
+}
+
+export interface PublicUserResult {
+  ok: boolean
+  user?: PublicUserProfile
+  error?: WireError
+}
+
+export interface OkErrorResult {
+  ok: boolean
+  error?: WireError
+}
+
+export interface NotificationItem {
+  id: string
+  type: string
+  title: string
+  body?: string
+  read: boolean
+  link?: string
+  createdAt: string
+}
+
+export interface NotificationListResult {
+  ok: boolean
+  items: NotificationItem[]
+  unread: number
+  nextCursor?: string
+  error?: WireError
+}
+
+export interface MarkAllReadResult {
+  ok: boolean
+  updated?: number
+  error?: WireError
 }
 
 export interface UpdateCheckResult {
