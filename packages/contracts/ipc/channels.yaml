@@ -63,6 +63,54 @@ channels:
       properties:
         ok: { type: boolean }
 
+  - name: campus:auth:emailCode
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [email, purpose]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        purpose: { enum: [bind_email, login] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        expiresIn: { type: integer, minimum: 60 }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:auth:emailVerify
+    direction: renderer-to-main
+    kind: invoke
+    request:
+      type: object
+      additionalProperties: false
+      required: [email, code, purpose]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{4,8}$" }
+        purpose: { enum: [bind_email, login] }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        userId: { type: string }
+        emailMasked: { type: string, maxLength: 64 }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
   - name: campus:school:list
     direction: renderer-to-main
     kind: invoke

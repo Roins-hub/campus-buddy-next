@@ -1,0 +1,360 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { afterEach, describe, expect, it } from 'vitest'
+
+import {
+  createIpcHandlers,
+  registerIpcHandlers,
+  type DesktopServices,
+  type IpcMainLike
+} from '../src/main/ipc'
+import { MockConnector } from '../src/main/mock/mock-connector'
+import { MockControlPlane, type ControlPlaneState } from '../src/main/mock/mock-control-plane'
+import { EXAMPLE_UNIV, type SchoolFixture } from '../src/main/mock/fixture-data'
+import { JsonStore, type SettingsState } from '../src/main/state/store'
+import { TimetableService } from '../src/main/timetable/service'
+
+interface Harness {
+  invoke: (channel: string, payload?: unknown, trusted?: boolean) => Promise<any>
+  bindUrls: string[]
+  openedExternal: string[]
+  cleanup: () => void
+}
+
+const cleanupList: Array<() => void> = []
+
+afterEach(() => {
+  while (cleanupList.length > 0) cleanupList.pop()?.()
+})
+
+function makeHarness(extraSchool?: SchoolFixture): Harness {
+  const dir = mkdtempSync(join(tmpdir(), 'campus-buddy-desktop-'))
+  const cleanup = (): void => rmSync(dir, { recursive: true, force: true })
+  cleanupList.push(cleanup)
+
+  const settingsStore = new JsonStore<SettingsState>(join(dir, 'settings.json'), { values: {} })
+  const controlPlaneStore = new JsonStore<ControlPlaneState>(join(dir, 'control-plane.json'), {
+    initialized: false,
+    signedIn: false,
+    userId: ''
+  })
+  const controlPlane = new MockControlPlane(controlPlaneStore)
+  controlPlane.bootstrap()
+  const bindUrls: string[] = []
+  const openedExternal: string[] = []
+  const connector = new MockConnector({
+    todayProvider: () => '2026-12-17',
+    bindTimeoutMs: 4000,
+    openBindWindow: (url) => {
+      bindUrls.push(url)
+      return () => undefined
+    }
+  })
+  const timetable = new TimetableService(join(dir, 'timetables'), {
+    anchorDate: EXAMPLE_UNIV.anchorDate,
+    anchorWeek: EXAMPLE_UNIV.anchorWeek,
+    term: EXAMPLE_UNIV.terms[0].name,
+    todayProvider: () => '2026-12-17'
+  })
+  const fixtures = extraSchool ? [EXAMPLE_UNIV, extraSchool] : [EXAMPLE_UNIV]
+  const services: DesktopServices = {
+    info: () => ({ version: '0.1.0', platform: 'win32', arch: 'x64', locale: 'zh-CN' }),
+    controlPlane,
+    connector,
+    timetable,
+    settingsStore,
+    schools: () => fixtures,
+    getSelectedSchoolSlug: () => {
+      const value = settingsStore.read().values.selectedSchoolSlug
+      return typeof value === 'string' ? value : undefined
+    },
+    setSelectedSchoolSlug: (slug) => {
+      settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
+    }
+  }
+  const handlers = createIpcHandlers(services, {
+    openExternal: async (url) => {
+      openedExternal.push(url)
+    },
+    isAllowedExternalUrl: (url) => {
+      try {
+        const parsed = new URL(url)
+        return (
+          parsed.protocol === 'https:' &&
+          (parsed.hostname === 'example.edu.cn' || parsed.hostname.endsWith('.example.edu.cn'))
+        )
+      } catch {
+        return false
+      }
+    }
+  })
+  const registered = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>()
+  const ipcMain: IpcMainLike = {
+    handle: (channel, listener) => {
+      registered.set(channel, listener as (event: unknown, payload: unknown) => Promise<unknown>)
+    }
+  }
+  const trustedEvent = { senderFrame: 'main-frame' }
+  registerIpcHandlers(
+    ipcMain,
+    handlers,
+    (event) => (event as { senderFrame?: string } | null)?.senderFrame === 'main-frame'
+  )
+  const invoke = async (
+    channel: string,
+    payload: unknown = {},
+    trusted = true
+  ): Promise<any> => {
+    const listener = registered.get(channel)
+    if (!listener) throw new Error(`未注册处理器: ${channel}`)
+    return listener(trusted ? trustedEvent : { senderFrame: 'child-frame' }, payload)
+  }
+  return { invoke, bindUrls, openedExternal, cleanup }
+}
+
+async function waitFor<T>(getter: () => T | undefined, timeoutMs = 3000): Promise<T> {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    const value = getter()
+    if (value !== undefined) return value
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('等待条件超时')
+}
+
+describe('IPC 安全与校验', () => {
+  it('拒绝非主窗口 frame 与非法入参', async () => {
+    const harness = makeHarness()
+    await expect(harness.invoke('campus:auth:status', {}, false)).rejects.toThrow('来源不被允许')
+    await expect(
+      harness.invoke('campus:school:select', { schoolSlug: 'BAD SLUG' })
+    ).rejects.toThrow('参数校验失败')
+    expect(await harness.invoke('campus:app:info')).toMatchObject({ platform: 'win32' })
+  })
+})
+
+describe('学校选择、绑定与学业查询闭环', () => {
+  it('搜索学校、切校前未配置、绑定引导、手工导入、绑定后查询与解绑', async () => {
+    const harness = makeHarness()
+    const byName = await harness.invoke('campus:school:list', { query: '示例' })
+    expect(byName.items).toHaveLength(1)
+    expect(byName.items[0]).toMatchObject({ slug: 'example-univ', city: '示例市' })
+    expect(byName.items[0].capabilities).toContain('academic.schedule')
+    expect((await harness.invoke('campus:school:list', { query: 'example.edu.cn' })).items).toHaveLength(1)
+    expect((await harness.invoke('campus:school:list', { query: '不存在' })).items).toHaveLength(0)
+
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'NOT_CONFIGURED'
+    )
+
+    const selected = await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+    expect(selected).toMatchObject({ ok: true, profileVersion: '2026.12.1' })
+    expect((await harness.invoke('campus:settings:get', { key: 'selectedSchoolSlug' })).value).toBe(
+      'example-univ'
+    )
+
+    const statusBefore = await harness.invoke('campus:connector:status')
+    expect(statusBefore.bound).toBe(false)
+    expect(statusBefore.capabilities).toContain('academic.schedule')
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'AUTH_REQUIRED'
+    )
+
+    // 未绑定时走手工导入课表兜底
+    const imported = await harness.invoke('campus:timetable:import', {
+      format: 'csv',
+      content: [
+        '课程,星期,节次,周次,地点,教师',
+        '数据结构,4,5-6,1-16,C305,王老师',
+        '体育,4,7-8,1-16单,体育馆,赵老师'
+      ].join('\n')
+    })
+    expect(imported).toMatchObject({ ok: true, imported: 2, skipped: 0 })
+    const importedSchedule = await harness.invoke('campus:academic:schedule', { day: 'today' })
+    expect(importedSchedule.ok).toBe(true)
+    expect(importedSchedule.data.source).toBe('manual_import')
+    expect(importedSchedule.data.teachingWeek).toBe(15)
+    expect(importedSchedule.data.courses.map((course: { name: string }) => course.name)).toEqual([
+      '数据结构',
+      '体育'
+    ])
+    await harness.invoke('campus:timetable:clear')
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'AUTH_REQUIRED'
+    )
+
+    // 通过本机回环页面完成绑定
+    const bindPromise = harness.invoke('campus:connector:bind', {})
+    const bindUrl = await waitFor(() => harness.bindUrls[0])
+    const parsed = new URL(bindUrl)
+    const response = await fetch(`${parsed.origin}/bind/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: parsed.origin },
+      body: new URLSearchParams({
+        t: parsed.searchParams.get('t') ?? '',
+        username: '20230134',
+        password: 'my-secret-password',
+        captcha: '7+3'
+      })
+    })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('20****34')
+    const bindResult = await bindPromise
+    expect(bindResult).toEqual({ ok: true, maskedAccount: '20****34' })
+
+    const statusAfter = await harness.invoke('campus:connector:status')
+    expect(statusAfter).toMatchObject({ bound: true, maskedAccount: '20****34' })
+
+    const today = await harness.invoke('campus:academic:schedule', { day: 'today' })
+    expect(today.ok).toBe(true)
+    expect(today.data.source).toBe('school_system')
+    expect(today.data.courses.map((course: { name: string }) => course.name)).toEqual([
+      '数据结构',
+      '体育'
+    ])
+    const grades = await harness.invoke('campus:academic:grades')
+    expect(grades.ok).toBe(true)
+    expect(grades.data.weightedGpa).toBe(3.97)
+    const exams = await harness.invoke('campus:academic:exams')
+    expect(exams.ok).toBe(true)
+    expect(exams.data.items).toHaveLength(2)
+
+    await harness.invoke('campus:connector:logout')
+    expect((await harness.invoke('campus:connector:status')).bound).toBe(false)
+    expect((await harness.invoke('campus:academic:grades')).error?.kind).toBe('AUTH_REQUIRED')
+  })
+
+  it('切换学校会清空原学校绑定状态并保持数据隔离', async () => {
+    const second: SchoolFixture = {
+      ...EXAMPLE_UNIV,
+      school: {
+        ...EXAMPLE_UNIV.school,
+        slug: 'zeta-univ',
+        name: '另一大学',
+        shortName: '另一',
+        city: '另一市',
+        domains: ['zeta.edu.cn']
+      }
+    }
+    const harness = makeHarness(second)
+    await harness.invoke('campus:school:select', { schoolSlug: 'example-univ' })
+
+    const bindPromise = harness.invoke('campus:connector:bind', {})
+    const bindUrl = await waitFor(() => harness.bindUrls[0])
+    const parsed = new URL(bindUrl)
+    await fetch(`${parsed.origin}/bind/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: parsed.origin },
+      body: new URLSearchParams({
+        t: parsed.searchParams.get('t') ?? '',
+        username: '20230134',
+        password: 'any-password',
+        captcha: '7+3'
+      })
+    })
+    expect((await bindPromise).ok).toBe(true)
+    expect((await harness.invoke('campus:connector:status')).bound).toBe(true)
+
+    await harness.invoke('campus:timetable:import', {
+      format: 'csv',
+      content: '课程,星期,节次,周次,地点\n旧学校课程,4,1-2,1-16,A101'
+    })
+
+    const switched = await harness.invoke('campus:school:select', { schoolSlug: 'zeta-univ' })
+    expect(switched.ok).toBe(true)
+    expect((await harness.invoke('campus:connector:status')).bound).toBe(false)
+    expect((await harness.invoke('campus:settings:get', { key: 'selectedSchoolSlug' })).value).toBe(
+      'zeta-univ'
+    )
+    // 新学校不会看到原学校手工导入课表
+    expect((await harness.invoke('campus:academic:schedule', { day: 'today' })).error?.kind).toBe(
+      'AUTH_REQUIRED'
+    )
+  })
+})
+
+describe('账号、邮箱、设置与外链', () => {
+  it('邮箱绑定、错误验证码、重复绑定冲突、退出与邮箱登录', async () => {
+    const harness = makeHarness()
+    const initial = await harness.invoke('campus:auth:status')
+    expect(initial.signedIn).toBe(true)
+    expect(initial.userId).toBeTruthy()
+
+    expect(
+      await harness.invoke('campus:auth:emailCode', {
+        email: 'alice@example.com',
+        purpose: 'bind_email'
+      })
+    ).toMatchObject({ ok: true, expiresIn: 600 })
+    expect(
+      (
+        await harness.invoke('campus:auth:emailVerify', {
+          email: 'alice@example.com',
+          code: '000000',
+          purpose: 'bind_email'
+        })
+      ).error?.kind
+    ).toBe('BAD_REQUEST')
+    const verified = await harness.invoke('campus:auth:emailVerify', {
+      email: 'alice@example.com',
+      code: '123456',
+      purpose: 'bind_email'
+    })
+    expect(verified).toMatchObject({ ok: true, emailMasked: 'a***@example.com' })
+    expect((await harness.invoke('campus:auth:status')).emailMasked).toBe('a***@example.com')
+
+    expect(
+      (
+        await harness.invoke('campus:auth:emailCode', {
+          email: 'other@example.com',
+          purpose: 'bind_email'
+        })
+      ).error?.kind
+    ).toBe('CONFLICT')
+
+    await harness.invoke('campus:auth:logout')
+    expect((await harness.invoke('campus:auth:status')).signedIn).toBe(false)
+    expect(
+      await harness.invoke('campus:auth:emailCode', {
+        email: 'bob@example.com',
+        purpose: 'login'
+      })
+    ).toMatchObject({ ok: true })
+    expect(
+      (
+        await harness.invoke('campus:auth:login', {
+          provider: 'email',
+          payload: { email: 'bob@example.com', code: '000000' }
+        })
+      ).ok
+    ).toBe(false)
+    const login = await harness.invoke('campus:auth:login', {
+      provider: 'email',
+      payload: { email: 'bob@example.com', code: '123456' }
+    })
+    expect(login.ok).toBe(true)
+    const status = await harness.invoke('campus:auth:status')
+    expect(status.signedIn).toBe(true)
+    expect(status.emailMasked).toBe('b***@example.com')
+  })
+
+  it('设置键白名单与外链白名单', async () => {
+    const harness = makeHarness()
+    expect(await harness.invoke('campus:settings:set', { key: 'selectedSchoolSlug', value: 'example-univ' })).toEqual({ ok: true })
+    expect(await harness.invoke('campus:settings:set', { key: 'evil', value: 1 })).toEqual({ ok: false })
+    expect(await harness.invoke('campus:settings:get', { key: 'evil' })).toEqual({})
+
+    expect(
+      await harness.invoke('campus:shell:openExternal', { url: 'https://jw.example.edu.cn/x' })
+    ).toEqual({ ok: true })
+    expect(harness.openedExternal).toEqual(['https://jw.example.edu.cn/x'])
+    expect(
+      await harness.invoke('campus:shell:openExternal', { url: 'http://example.edu.cn/x' })
+    ).toEqual({ ok: false })
+    expect(
+      await harness.invoke('campus:shell:openExternal', { url: 'https://evil.example.com/x' })
+    ).toEqual({ ok: false })
+  })
+})
