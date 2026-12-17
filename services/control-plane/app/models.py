@@ -22,6 +22,7 @@ from app.domains.identity.models import (
     UserIdentity,
 )
 from app.domains.knowledge.models import KnowledgeChunk, KnowledgeDoc
+from app.domains.privacy.models import PrivacyDeleteRequest, PrivacyExportRequest
 from app.domains.school.models import Campus, ConnectorRelease, School, SchoolProfile
 
 __all__ = [
@@ -45,6 +46,8 @@ __all__ = [
     "ModerationItem",
     "Notification",
     "PostApplication",
+    "PrivacyDeleteRequest",
+    "PrivacyExportRequest",
     "School",
     "SchoolProfile",
     "UserIdentity",

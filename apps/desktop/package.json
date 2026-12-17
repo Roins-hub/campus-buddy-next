@@ -15,7 +15,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "test:integration": "vitest run tests/integration-real.test.ts tests/integration-chat.test.ts tests/integration-community.test.ts",
+    "test:integration": "vitest run tests/integration-real.test.ts tests/integration-chat.test.ts tests/integration-community.test.ts tests/integration-privacy.test.ts",
     "package:dir": "npm run build && electron-builder --win --x64 --dir --publish never",
     "package:win": "npm run build && electron-builder --win nsis portable --x64 --publish never"
   },

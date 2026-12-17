@@ -13,31 +13,51 @@ export async function readAdminToken(): Promise<string | undefined> {
   return value && value.trim() ? value.trim() : undefined
 }
 
+export type ForwardMethod = 'GET' | 'POST' | 'PATCH'
+
 export interface ForwardResult {
   status: number
   body: unknown
 }
 
-/** 服务端注入 Authorization 与 Idempotency-Key；令牌不返回给浏览器。 */
-export async function forwardToControlPlane(
-  path: string,
-  options: { method: 'GET' | 'POST'; token: string; query?: string; body?: unknown }
-): Promise<ForwardResult> {
+export interface ForwardRawResult {
+  status: number
+  contentType: string | null
+  contentDisposition: string | null
+  body: ArrayBuffer | null
+}
+
+function buildHeaders(
+  method: ForwardMethod,
+  token: string,
+  accept: string
+): Record<string, string> {
   const headers: Record<string, string> = {
-    Accept: 'application/json',
-    Authorization: `Bearer ${options.token}`
+    Accept: accept,
+    Authorization: `Bearer ${token}`
   }
-  if (options.method === 'POST') {
+  if (method === 'POST' || method === 'PATCH') {
     headers['Content-Type'] = 'application/json'
     headers['Idempotency-Key'] = `console-${crypto.randomUUID()}`
   }
+  return headers
+}
+
+/** 服务端注入 Authorization 与 Idempotency-Key；令牌不返回给浏览器。 */
+export async function forwardToControlPlane(
+  path: string,
+  options: { method: ForwardMethod; token: string; query?: string; body?: unknown }
+): Promise<ForwardResult> {
   const query = options.query ? `?${options.query}` : ''
   let response: Response
   try {
     response = await fetch(`${controlPlaneBaseUrl()}/v1/admin${path}${query}`, {
       method: options.method,
-      headers,
-      body: options.method === 'POST' ? JSON.stringify(options.body ?? {}) : undefined,
+      headers: buildHeaders(options.method, options.token, 'application/json'),
+      body:
+        options.method === 'POST' || options.method === 'PATCH'
+          ? JSON.stringify(options.body ?? {})
+          : undefined,
       cache: 'no-store'
     })
   } catch {
@@ -56,4 +76,36 @@ export async function forwardToControlPlane(
     }
   }
   return { status: response.status, body }
+}
+
+/** 透传 CSV 等二进制/文本响应（保留 Content-Type 与 Content-Disposition）。 */
+export async function forwardRawToControlPlane(
+  path: string,
+  options: { method: 'GET'; token: string; query?: string }
+): Promise<ForwardRawResult> {
+  const query = options.query ? `?${options.query}` : ''
+  let response: Response
+  try {
+    response = await fetch(`${controlPlaneBaseUrl()}/v1/admin${path}${query}`, {
+      method: options.method,
+      headers: buildHeaders(options.method, options.token, 'text/csv, application/json'),
+      cache: 'no-store'
+    })
+  } catch {
+    return {
+      status: 502,
+      contentType: 'application/problem+json',
+      contentDisposition: null,
+      body: null
+    }
+  }
+  const contentType = response.headers.get('content-type')
+  const contentDisposition = response.headers.get('content-disposition')
+  const body = await response.arrayBuffer()
+  return {
+    status: response.status,
+    contentType,
+    contentDisposition,
+    body
+  }
 }

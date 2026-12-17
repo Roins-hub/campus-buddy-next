@@ -105,6 +105,35 @@ describe('IPC zod 入参校验', () => {
     })
   })
 
+  it('校验隐私中心通道参数', () => {
+    expect(validateRequest('campus:privacy:consents', {})).toEqual({})
+    expect(
+      validateRequest('campus:privacy:setConsent', {
+        purpose: 'privacy_summary',
+        policyVersion: '2026-12-17',
+        granted: true
+      })
+    ).toEqual({ purpose: 'privacy_summary', policyVersion: '2026-12-17', granted: true })
+    expect(() =>
+      validateRequest('campus:privacy:setConsent', {
+        purpose: 'Bad Purpose',
+        policyVersion: '2026-12-17',
+        granted: true
+      })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:privacy:setConsent', {
+        purpose: 'privacy_summary',
+        policyVersion: '',
+        granted: true
+      })
+    ).toThrow()
+    expect(validateRequest('campus:privacy:export', {})).toEqual({})
+    expect(validateRequest('campus:privacy:delete', { confirm: true })).toEqual({ confirm: true })
+    expect(() => validateRequest('campus:privacy:delete', { confirm: false })).toThrow()
+    expect(() => validateRequest('campus:privacy:delete', {})).toThrow()
+  })
+
   it('校验助手对话通道参数', () => {
     expect(
       validateRequest('campus:chat:send', { conversationId: 'conv-12345678', text: '明天有课吗' })

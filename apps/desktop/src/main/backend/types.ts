@@ -32,6 +32,10 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacySetConsentInput,
   PublicUserResult,
   ReportListResult,
   ReportReason,
@@ -52,6 +56,13 @@ export interface BindingAttestInput {
   adapterId: string
   subjectRef: string
   maskedSubject: string
+}
+
+export interface PrivacyExportPayload {
+  requestId: string
+  exportedAt: string
+  /** 导出包 JSON 文本（已格式化），由 IPC 层写入 userData/exports 后返回 filePath */
+  content: string
 }
 
 export interface ControlPlaneBackend {
@@ -133,6 +144,18 @@ export interface ControlPlaneBackend {
   }): Promise<NotificationListResult>
   notifyMarkRead?(id: string): Promise<OkErrorResult>
   notifyMarkAllRead?(): Promise<MarkAllReadResult>
+
+  // ---- P1-D 隐私中心（mock 与 real 共用；导出内容由 IPC 层落盘） ----
+  privacyConsents?(): MaybePromise<PrivacyConsentsResult>
+  privacySetConsent?(input: PrivacySetConsentInput): MaybePromise<PrivacyConsentResult>
+  privacyExport?(): MaybePromise<{
+    ok: boolean
+    payload?: PrivacyExportPayload
+    error?: WireError
+  }>
+  privacyDelete?(reason?: string): MaybePromise<PrivacyDeleteResult>
+  /** 删除账号成功后的本机会话重置：清除设备/会话凭据，回到未登录/新设备状态 */
+  resetAfterDelete?(): MaybePromise<void>
 }
 
 export interface ConnectorBackend {

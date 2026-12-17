@@ -377,6 +377,7 @@ def serialize_moderation_item(item: ModerationItem) -> ModerationItemOut:
 def serialize_audit_log(log: AuditLog) -> AuditLogOut:
     return AuditLogOut(
         id=log.id,
+        school_id=str(log.school_id) if log.school_id else None,
         actor_type=log.actor_type,
         actor_id=log.actor_id,
         action=log.action,

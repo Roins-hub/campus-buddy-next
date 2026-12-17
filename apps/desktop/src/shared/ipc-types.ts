@@ -411,6 +411,49 @@ export interface MarkAllReadResult {
   error?: WireError
 }
 
+// ---- P1-D 隐私中心（用途同意 / 数据导出 / 账号删除） ----
+export interface ConsentItem {
+  id?: string
+  purpose: string
+  policyVersion: string
+  granted: boolean
+  grantedAt?: string
+  revokedAt?: string
+}
+
+export interface PrivacyConsentsResult {
+  ok: boolean
+  items: ConsentItem[]
+  error?: WireError
+}
+
+export interface PrivacySetConsentInput {
+  purpose: string
+  policyVersion: string
+  granted: boolean
+}
+
+export interface PrivacyConsentResult {
+  ok: boolean
+  consent?: ConsentItem
+  error?: WireError
+}
+
+export interface PrivacyExportResult {
+  ok: boolean
+  filePath?: string
+  requestId?: string
+  exportedAt?: string
+  error?: WireError
+}
+
+export interface PrivacyDeleteResult {
+  ok: boolean
+  requestId?: string
+  scheduledAt?: string
+  error?: WireError
+}
+
 export interface UpdateCheckResult {
   available: boolean
   version?: string

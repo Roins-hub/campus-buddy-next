@@ -1,5 +1,9 @@
 /** 主进程 IPC 处理器：全部通道先做 senderFrame 校验与 zod 入参校验，再执行业务逻辑。 */
 
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { describeError } from '../shared/errors'
 import { validateRequest, type IpcChannel } from '../shared/ipc-schemas'
 import type {
@@ -36,6 +40,11 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacyExportResult,
+  PrivacySetConsentInput,
   PublicUserResult,
   ReportListResult,
   ReportReason,
@@ -51,6 +60,10 @@ import type {
   UserProfileResult,
   WireError
 } from '../shared/ipc-types'
+import {
+  PRIVACY_SUMMARY_PURPOSE,
+  PRIVACY_SUMMARY_VERSION
+} from '../shared/privacy'
 import type {
   ChatBackend,
   ConnectorBackend,
@@ -67,6 +80,8 @@ export interface DesktopServices {
   chat: ChatBackend
   timetable: TimetableService
   settingsStore: JsonStore<SettingsState>
+  /** 隐私导出文件保存目录（userData/exports） */
+  exportsDirectory: string
   getSelectedSchoolSlug: () => string | undefined
   setSelectedSchoolSlug: (slug: string) => MaybePromise<void>
   getSelectedSchool: () => MaybePromise<SchoolItem | undefined>
@@ -97,6 +112,23 @@ async function resolveScopedSchoolId(services: DesktopServices): Promise<string 
   const school = await services.getSelectedSchool()
   if (!school) return undefined
   return school.id ?? `slug:${school.slug}`
+}
+
+/** 09-A1 门禁：是否已同意当前版本的隐私摘要（未同意不允许绑定校园账号）。 */
+async function hasPrivacySummaryConsent(controlPlane: ControlPlaneBackend): Promise<boolean> {
+  if (!controlPlane.privacyConsents) return true
+  try {
+    const result = await controlPlane.privacyConsents()
+    if (!result.ok) return false
+    return result.items.some(
+      (item) =>
+        item.purpose === PRIVACY_SUMMARY_PURPOSE &&
+        item.policyVersion === PRIVACY_SUMMARY_VERSION &&
+        item.granted
+    )
+  } catch {
+    return false
+  }
 }
 
 /** 退出校园绑定：先清本地连接器，再尽力删除控制面上的该学校绑定记录；同时清空助手会话。 */
@@ -181,6 +213,16 @@ export function createIpcHandlers(
     'campus:connector:bind': async (payload): Promise<ConnectorBindResult> => {
       const school = await services.getSelectedSchool()
       if (!school) return errorResult<ConnectorBindResult>('NOT_CONFIGURED')
+      if (!(await hasPrivacySummaryConsent(controlPlane))) {
+        return {
+          ok: false,
+          error: {
+            kind: 'CONSENT_REQUIRED',
+            message: describeError({ kind: 'CONSENT_REQUIRED' }),
+            retryable: false
+          }
+        }
+      }
       const { switchAccount } = payload as { switchAccount?: boolean }
       const result = await connector.bind({ switchAccount: switchAccount === true })
       if (result.ok) await services.chat.reset?.()
@@ -508,6 +550,56 @@ export function createIpcHandlers(
         return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
       }
       return await controlPlane.notifyMarkAllRead()
+    },
+
+    // ---- P1-D 隐私中心 ----
+    'campus:privacy:consents': async (): Promise<PrivacyConsentsResult> => {
+      if (!controlPlane.privacyConsents) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.privacyConsents()
+    },
+
+    'campus:privacy:setConsent': async (payload): Promise<PrivacyConsentResult> => {
+      if (!controlPlane.privacySetConsent) {
+        return errorResult<PrivacyConsentResult>('UNSUPPORTED_CAPABILITY')
+      }
+      return await controlPlane.privacySetConsent(payload as PrivacySetConsentInput)
+    },
+
+    'campus:privacy:export': async (): Promise<PrivacyExportResult> => {
+      if (!controlPlane.privacyExport) return errorResult<PrivacyExportResult>('UNSUPPORTED_CAPABILITY')
+      try {
+        const result = await controlPlane.privacyExport()
+        if (!result.ok || !result.payload) {
+          return {
+            ok: false,
+            error: result.error ?? wireErrorOf('INTERNAL')
+          }
+        }
+        const { requestId, exportedAt, content } = result.payload
+        const safeId = /^[A-Za-z0-9-]{8,64}$/.test(requestId) ? requestId : randomUUID()
+        mkdirSync(services.exportsDirectory, { recursive: true })
+        const filePath = join(services.exportsDirectory, `privacy-export-${safeId}.json`)
+        writeFileSync(filePath, content, 'utf8')
+        return { ok: true, filePath, requestId, exportedAt }
+      } catch {
+        return errorResult<PrivacyExportResult>('INTERNAL')
+      }
+    },
+
+    'campus:privacy:delete': async (): Promise<PrivacyDeleteResult> => {
+      if (!controlPlane.privacyDelete) return errorResult<PrivacyDeleteResult>('UNSUPPORTED_CAPABILITY')
+      const result = await controlPlane.privacyDelete('用户主动申请注销')
+      if (!result.ok) return result
+      // 云端注销成功后立即清除本机数据：连接器会话、助手记录、课表缓存、设置、控制面会话/绑定
+      const school = await services.getSelectedSchool()
+      await logoutCampus(services, school)
+      const slug = services.getSelectedSchoolSlug()
+      if (slug) timetable.clear(slug)
+      services.settingsStore.write({ values: {} })
+      await controlPlane.resetAfterDelete?.()
+      return result
     }
   }
 }

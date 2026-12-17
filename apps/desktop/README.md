@@ -1,6 +1,6 @@
 # apps/desktop
 
-校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。已实现 **P1-A（账号与校园闭环）**、**P1-B（助手闭环）** 与 **P1-C（搭子与审核）**：登录/学校选择/校园绑定/校历课表成绩考试/ICS-CSV 导入、「助手」页（流式问答、工具卡片、引用列表、取消/重试、首次提问 AI 告知、换校/换号清空会话），以及「广场」与「通知」页签（同校浏览筛选、发布/修改重提、详情与联系方式可见性、报名与报名管理、移除/关闭、举报、申诉、我的发布/申请/举报、展示资料；通知未读徽标与点击定位）。
+校园搭子桌面端（Electron 45 + React 19 + TypeScript + Vite + Tailwind CSS 4）。已实现 **P1-A（账号与校园闭环）**、**P1-B（助手闭环）**、**P1-C（搭子与审核）** 与 **P1-D（隐私中心）**：登录/学校选择/校园绑定/校历课表成绩考试/ICS-CSV 导入、「助手」页（流式问答、工具卡片、引用列表、取消/重试、首次提问 AI 告知、换校/换号清空会话）、「广场」与「通知」页签（同校浏览筛选、发布/修改重提、详情与联系方式可见性、报名与报名管理、移除/关闭、举报、申诉、我的发布/申请/举报、展示资料；通知未读徽标与点击定位），以及「隐私」页签（隐私摘要、用途同意/撤回、一键导出 JSON、删除账号与本机清理、绑定前隐私摘要主动同意门禁）。
 
 - 默认 `mock` 模式：离线演示，不访问控制面与真实学校系统（内置确定性的 mock 助手 + fixture 连接器 + 内存 mock 社区：命中违规词自动驳回、其余自动通过以模拟人工复核；真实控制面一律先审后发）。
 - `CAMPUS_DESKTOP_BACKEND=real`：桌面主进程 → 本机 agent-runtime（按需拉起，`/v1/runs` SSE）→ 控制面模型网关；教务工具经主进程本机回环 toolBridge 复用已绑定连接器会话；广场与通知直接调用控制面 `/v1/community/**`、`/v1/notifications/**`（携带 `X-School-Id`）。全部使用虚构 `example-univ` + 匿名化 HTML fixture，**不访问任何真实学校系统**。
@@ -19,6 +19,7 @@ src/
 │   ├── ipc-types.ts        # 与 packages/contracts/ipc/channels.yaml 对齐的类型
 │   ├── ipc-schemas.ts      # zod 入参校验（主进程执行前校验）
 │   ├── bridge.ts           # preload 具名 API 类型
+│   ├── privacy.ts          # 隐私中心共享常量（用途 privacy_summary、策略版本 2026-12-17、30 天硬删说明）
 │   ├── errors.ts           # 错误 kind → 中文用户文案
 │   └── format.ts           # 脱敏、日期/教学周工具
 ├── main/
@@ -38,7 +39,7 @@ src/
 │   ├── state/store.ts      # 本地 JSON 存储（settings / mock 账号状态）；白名单含 selectedSchoolSlug/theme/chatAiNoticeAcknowledged
 │   ├── mock/
 │   │   ├── fixture-data.ts       # 虚构 example-univ 数据（与契约示例 profile、M2 fixture 对齐）
-│   │   ├── mock-control-plane.ts # 设备优先账号 + 邮箱验证码绑定/登录 + 学校目录（演示码 123456）
+│   │   ├── mock-control-plane.ts # 设备优先账号 + 邮箱验证码绑定/登录 + 学校目录 + 隐私中心（同意/示例导出/删除重置）
 │   │   ├── mock-community.ts     # 离线 mock 社区：内存帖子/报名/举报/申诉/通知/资料 + 模拟机审（按当前学校隔离）
 │   │   ├── mock-connector.ts     # 本机回环绑定页（127.0.0.1）+ fixture 教务数据
 │   │   └── mock-chat.ts          # 离线 mock 助手：确定性规则 + 示例知识库 + 连接器查询，事件结构与 agent-runtime 一致
@@ -47,13 +48,14 @@ src/
 │       └── service.ts      # 按学校隔离的本地存储
 ├── preload/index.ts        # contextBridge 暴露具名 campusBuddy API（无通用 ipcRenderer；含 chat.send/cancel/onEvent）
 └── renderer/src/
-    ├── App.tsx             # 启动加载、登录门禁、侧边导航（含通知未读徽标）、切校确认弹窗、会话重置 token
+    ├── App.tsx             # 启动加载、登录门禁、侧边导航（含通知未读徽标）、切校确认弹窗、隐私摘要同意弹窗、删除回执页、会话重置 token
     ├── chat-model.ts       # 助手消息状态与事件归约（纯函数，可单测）
     ├── community-model.ts  # 广场文案、表单校验、报名按钮状态、通知 link 解析（纯函数，可单测）
+    ├── privacy-model.ts    # 隐私摘要文案、用途定义、同意状态判断与时间格式化（纯函数，可单测）
     ├── ui.tsx              # 基础组件与样式
-    └── pages/              # 登录、学校选择、绑定卡、今天、课表、成绩、考试、导入、我的、助手（ChatPage）、
-                            # 广场（CommunityPage）与 community/PostForm、community/PostDetail、通知（NotificationsPage）
-tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区）、工具桥、agent-runtime 客户端、助手链路、消息归约、mock 助手、广场模型与 mock 社区、真实集成（默认跳过）
+    └── pages/              # 登录、学校选择、绑定卡、今天、课表、成绩、考试、导入、我的、隐私中心（PrivacyPage）、
+                            # 助手（ChatPage）、广场（CommunityPage）与 community/PostForm、community/PostDetail、通知（NotificationsPage）
+tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区与隐私）、工具桥、agent-runtime 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、真实集成（默认跳过）
 ```
 
 ## 已实现功能（P1-A）
@@ -67,8 +69,9 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 | 课表 | 今天/明天/本周/下周视图、单双周过滤、来源标注（学校系统 / 手工导入）；未绑定且无导入时给出引导 |
 | 成绩 / 考试 | 绑定后展示；成绩含学分加权 GPA 并标注「仅供参考，以教务处为准」；考试含时间/考场/座位；空态与错误重试 |
 | 导入（`F-ACADEMIC-05`） | ICS/CSV 本地解析（支持中文/英文表头、周一…周日、单双周），按学校隔离保存；导入后「今天/课表」以 `source=manual_import` 展示今日课程；支持清空 |
-| 我的 | 设备账号与邮箱绑定（演示码 123456）、退出登录、学校与绑定状态、隐私与只读声明、应用版本信息 |
+| 我的 | 设备账号与邮箱绑定（演示码 123456）、退出登录、学校与绑定状态、隐私与只读声明（可跳转隐私中心）、应用版本信息 |
 | 助手（P1-B） | 首次提问前一次性告知「问题与脱敏后的必要字段会发送给模型」并需确认；流式输出（`message.delta` 增量拼接）；工具卡片（中文动作名/参数摘要/结果摘要/失败原因，不展示内部工具英文名）；引用列表（文档标题 + 页码/章节 + 摘录，点击走外链白名单打开官方来源）；停止回答 / 失败重试 / 重新生成；清空会话；未绑定时提示可咨询制度但个人查询会引导绑定（不展示示例数据）；切换学校、换绑账号、退出绑定/登录时取消进行中的回答并切换新 `conversationId`（不引用上一账号上下文） |
+| 隐私中心（P1-D） | 「隐私」页签：隐私摘要（采集什么/存在哪/给谁看/怎么删，策略版本 `2026-12-17`）；用途同意列表与授权/撤回（`privacy_summary` 绑定前置、匿名遥测、云端模型编排）；一键导出 JSON 保存到 `userData/exports/privacy-export-<工单号>.json` 并展示保存路径/工单号/生成时间；删除账号二次确认 → 云端立即匿名化并返回删除工单与 30 天硬删时间 → 立即清除本机连接器会话、助手记录、课表缓存、本地设置与控制面设备/会话并展示删除回执；**09-A1 绑定门禁**：未同意当前版本隐私摘要时点击绑定会先弹出隐私摘要确认（主进程 `campus:connector:bind` 同样校验并返回 `CONSENT_REQUIRED`），同意后自动继续绑定，撤回后再次绑定需重新同意 |
 | 广场（P1-C） | 同校列表（仅已通过审核 published/closed）：按类型（学习/运动/组队/活动/求助）、时间（今天/本周/全部）、校区、关键词筛选，分页加载；发布/修改重提表单（类型/标题/说明/时间/地点或校区/人数上限/联系方式/可见性，必填缺失不可提交）；详情展示发起人匿名昵称与自填学院（不展示学号）、已报名人数与剩余名额、报名按钮状态（我的帖子/审核中/已申请/已报名成功/已满/已结束/已下架）；联系方式默认仅作者与报名通过者可见，公开后同校可见，作者可随时改回；作者查看报名列表、同意/拒绝、移除报名者、关闭帖子、编辑重提、申诉；举报帖子/作者（选原因+补充，重复举报提示已举报）；「我的发布/我的申请/我的举报/我的资料」；切换学校重置广场上下文 |
 | 通知（P1-C） | 侧边栏未读徽标；通知列表（标题/正文/未读标识/时间）；点击标记已读并定位到对应帖子；全部已读；通知正文不含联系方式与敏感正文 |
 
@@ -89,6 +92,14 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - **mock 模式**：`MockCommunityBackend` 内存实现同一套接口（帖子/报名/举报/申诉/资料/通知），按学校上下文隔离；为便于离线演示，mock 以「命中违规词（代考/替考/刷单/赌博/色情）自动 rejected、其余自动 published」模拟机审+人工复核，真实控制面一律先审后发并由管理台处置。
 - **安全**：不展示学号与邮箱；联系方式仅在控制面按可见性规则返回时才展示；渲染层不缓存凭据；通知正文不包含联系方式；`link` 仅解析站内 `/community/posts/{uuid}` 路径后跳转到广场详情。
 
+## P1-D 隐私中心实现（mock / real）
+
+- **IPC 契约**：`packages/contracts/ipc/channels.yaml` 新增 `campus:privacy:consents`、`campus:privacy:setConsent`，并补充 `campus:privacy:export`（`filePath/requestId/exportedAt/error`）与 `campus:privacy:delete`（`requestId/scheduledAt/error`）响应字段；全部经 senderFrame + zod 严格校验（`delete` 仅接受 `confirm: true`）。
+- **real 模式**：`ControlPlaneClient` 调用 `GET/POST /consents`、`POST /privacy/export` + `GET /privacy/export/{id}/download`、`POST /privacy/delete`（写操作带 `Idempotency-Key`）；主进程将导出包写入 `userData/exports/` 后返回 `filePath`；删除成功后调用 `resetAfterDelete()` 清除设备私钥/会话（下次登录重新注册新设备账号）。
+- **mock 模式**：`MockControlPlane` 以 `ControlPlaneState.consents` 记录同意，生成与契约同结构的示例导出 JSON（含账号/设备/同意记录，其余数组为空），删除返回 30 天工单并重置为新匿名账号、清空社区内存数据。
+- **绑定前门禁（09-A1）**：渲染层 `App.handleBind` 先查询 `campus:privacy:consents`，未同意当前版本 `privacy_summary` 时弹出隐私摘要确认（同意并继续绑定 / 暂不同意）；主进程 `campus:connector:bind` 同样校验并返回 `CONSENT_REQUIRED`，保证 mock/real 与绕过渲染层时行为一致。
+- **删除本地清理**：`campus:privacy:delete` 成功后依次清除连接器会话、助手记录、当前学校课表缓存、本地设置、云端绑定（尽力）与控制面设备/会话，渲染层展示删除工单与计划硬删时间后回到选校/登录流程。
+
 ## 安全基线
 
 - 主窗口：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`；preload 只暴露具名 `window.campusBuddy` 方法，不暴露 `ipcRenderer`。
@@ -104,7 +115,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区）、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场模型与 mock 社区（58 项；真实集成默认跳过）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端、控制面客户端（含社区与隐私）、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区（64 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
@@ -187,6 +198,7 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - `tests/integration-real.test.ts`：设备注册/挑战/签名换 JWT → 邮箱验证码绑定（验证码只从控制面日志读取）→ 学校搜索（名称/城市/域名）与选择 → 真实 Python 连接器启动与未绑定 `AUTH_REQUIRED` → 本机回环绑定页完成登录 → 绑定证明上传控制面（设备私钥验签）→ 校历/课表/成绩/考试 → 解绑并删除云端绑定 → 连接器退出。
 - `tests/integration-chat.test.ts`（P1-B 验收 05-A1～A9 可自动化部分）：supervisor 拉起真实 agent-runtime → 制度检索带文档名/页码/引用、无结果明说 → 未绑定问课表引导绑定且无示例数据 → 绑定后明天课表与课表页数据源一致（日期/星期/教学周/课程/教室）→ 本周剩余课时剔除已过去课程 → 办事指南含材料/入口说明与不代提交声明 → 换绑账号 + 新会话不引用上一账号内容 → 回答与工具卡片无内部工具名/标识 → 首 token 延迟 < 3s → 事件与回答不含 access token/密码/完整学号、运行结束后 toolBridge 令牌已吊销。
 - `tests/integration-community.test.ts`（P1-C 验收 06-A1～A10、08-A1～A5 可自动化部分）：两个真实桌面客户端 + 管理台 HTTP（管理员令牌）→ 匿名昵称与学院 → 机审打码（敏感词/学号）与待审仅作者可见 → 管理员驳回（必填理由）→ 修改重提生成新待审项 → 通过发布 → 列表/筛选/详情与联系方式默认隐藏 → 重复申请 409、仅作者决定 403、通过后可见联系方式、名额满 409、移除通知 → 联系方式公开/改回 → 关闭终态不可报名 → 举报重复 409/自举报 400、审核台下架、举报回执与作者通知 → 申诉冲突/管理台通过恢复发布 → 举报用户封禁后禁止发帖 → 审计可查且不含正文/联系方式 → 通知已读与全部已读 → 24 小时发布上限 429。
+- `tests/integration-privacy.test.ts`（P1-D 验收 09-A1/A3/A5、10-A1/A5 可自动化部分）：真实控制面 + 桌面真实客户端 + 管理端 HTTP → 管理端无/错/普通用户令牌 401 → 学校列表（profile 版本/能力）→ 新建学校（重复 slug 409）→ 公开目录可见 → 编辑名称/能力/profile 版本 → 停用后社区租户 403 → 启用 → 学校审计检索与 `school.create/update` 记录 → 同意记录与撤回 → 导出包仅含本人数据且不含 token/设备公钥/他人信息 → 越权下载 404 → 删除账号返回 30 天工单、旧令牌 401、已发布帖关闭且作者显示「已注销用户」、联系方式不可见、待审帖删除、本人申请删除 → 审计 `privacy.delete` 检索与 CSV 导出（BOM/附件头/不含联系方式与帖子标题）与学校维度 CSV 筛选 → 无令牌导出 401。
 
 ## 打包与签名（试点准备）
 
@@ -206,7 +218,8 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
 - 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
 - 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。
-- 学校目录为控制面返回的已接入学校（当前 seed 仅 `example-univ`）；知识库管理后台上传、管理台学校/审计界面、隐私导出删除（P1-D）、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。
+- 学校目录为控制面返回的已接入学校（当前 seed 仅 `example-univ`，管理台可新建/编辑/停用）；知识库管理后台上传、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。
+- 隐私 P1-D 边界：不做跨设备导出包推送与邮件发送、不做异步导出队列；用途同意按 `purpose + policyVersion` 记录（当前主要门禁 `privacy_summary@2026-12-17`）；删除账号后到期硬删由运维执行控制面 `python -m app.privacy_purge`。
 - 搭子 P1-C 边界：不做失物招领/二手/活动报名/实时 IM/图片上传/跨校社交/作者删除帖子/申请撤回/评论点赞；mock 模式以自动复核模拟管理台（真实模式的新帖先审后发，需由 `apps/console` 管理台处置）；帖子编辑仅支持待审/驳回状态，已发布帖子只能切换联系方式可见性、关闭或删除（不做）。
 - 助手 P1-B 边界：默认使用控制面 `mock` 模型回放（确定性规则），不代表真实模型效果；真实云端模型需在控制面配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*`（OpenAI 兼容协议）后启用。会话历史仅保存在本地 agent-runtime 内存，重启应用/运行进程即清空；暂不支持跨设备同步与多会话列表。
 - 打包产物当前只包含桌面端（mock 模式可离线演示；`real` 模式需要本机 Python 的 agent-runtime 与连接器，侧车打包属于试点发布待办）。

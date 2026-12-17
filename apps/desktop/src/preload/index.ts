@@ -36,6 +36,11 @@ import type {
   NotificationListResult,
   OkErrorResult,
   OkResult,
+  PrivacyConsentResult,
+  PrivacyConsentsResult,
+  PrivacyDeleteResult,
+  PrivacyExportResult,
+  PrivacySetConsentInput,
   PublicUserResult,
   ReportListResult,
   ReportReason,
@@ -179,6 +184,14 @@ const campusBuddy: CampusBuddyBridge = {
         ipcRenderer.removeListener('campus:chat:event', listener)
       }
     }
+  },
+  privacy: {
+    consents: () => invoke<PrivacyConsentsResult>('campus:privacy:consents'),
+    setConsent: (payload: PrivacySetConsentInput) =>
+      invoke<PrivacyConsentResult>('campus:privacy:setConsent', payload),
+    export: () => invoke<PrivacyExportResult>('campus:privacy:export'),
+    delete: (payload: { confirm: true }) =>
+      invoke<PrivacyDeleteResult>('campus:privacy:delete', payload)
   }
 }
 

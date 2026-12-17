@@ -12,8 +12,10 @@ import type {
   PageMeta,
   Problem
 } from '@/lib/types'
+import { AuditPanel } from '@/components/AuditPanel'
+import { SchoolsPanel } from '@/components/SchoolsPanel'
 
-type Tab = 'queue' | 'reports' | 'appeals'
+type Tab = 'queue' | 'reports' | 'appeals' | 'schools' | 'audit'
 
 const DECISION_LABELS: Record<ModerationDecisionKind, string> = {
   approve: '通过/受理',
@@ -175,7 +177,7 @@ export function ConsoleClient(): JSX.Element {
   )
 
   useEffect(() => {
-    if (tab === 'appeals') return
+    if (tab !== 'queue' && tab !== 'reports') return
     void loadQueue()
   }, [tab, loadQueue])
 
@@ -368,7 +370,7 @@ export function ConsoleClient(): JSX.Element {
       <header className="topbar">
         <div>
           <p className="brand-kicker">Campus Buddy Console</p>
-          <h1 className="brand-title">审核工作台</h1>
+          <h1 className="brand-title">校园搭子管理台</h1>
         </div>
         <div className="row">
           <span className="muted">管理员令牌仅保存在服务端 httpOnly Cookie</span>
@@ -400,12 +402,34 @@ export function ConsoleClient(): JSX.Element {
           >
             申诉处置
           </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'schools' ? 'active' : ''}`}
+            onClick={() => setTab('schools')}
+          >
+            学校管理
+          </button>
+          <button
+            type="button"
+            className={`tab ${tab === 'audit' ? 'active' : ''}`}
+            onClick={() => setTab('audit')}
+          >
+            审计日志
+          </button>
         </nav>
 
-        {notice ? <div className="notice">{notice}</div> : null}
-        {error ? <div className="error">{error}</div> : null}
+        {tab === 'schools' || tab === 'audit' ? null : (
+          <>
+            {notice ? <div className="notice">{notice}</div> : null}
+            {error ? <div className="error">{error}</div> : null}
+          </>
+        )}
 
-        {tab !== 'appeals' ? (
+        {tab === 'schools' ? (
+          <SchoolsPanel />
+        ) : tab === 'audit' ? (
+          <AuditPanel />
+        ) : tab !== 'appeals' ? (
           <>
             <section className="panel">
               <div className="filters">

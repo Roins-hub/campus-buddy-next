@@ -403,6 +403,7 @@ class ModerationBatchResultOut(CamelModel):
 
 class AuditLogOut(CamelModel):
     id: uuid.UUID
+    school_id: str | None = None
     actor_type: str
     actor_id: str
     action: str

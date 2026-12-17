@@ -261,13 +261,19 @@ capabilities:
         - GET /v1/consents
         - POST /v1/consents
         - POST /v1/privacy/export
+        - GET /v1/privacy/export/{id}/download
         - POST /v1/privacy/delete
-      ipc: [campus:privacy:export, campus:privacy:delete]
+      ipc:
+        - campus:privacy:consents
+        - campus:privacy:setConsent
+        - campus:privacy:export
+        - campus:privacy:delete
       events: [privacy.export.requested, privacy.delete.requested]
     acceptance:
-      - 用户可查看并撤回每项用途授权。
-      - 导出在 24 小时内可下载，包含账号、绑定、帖子、申请。
-      - 删除账号后 30 天内完成云端删除，本地数据立即清除。
+      - 用户可查看并撤回每项用途授权（按用途与策略版本记录），未同意隐私摘要前绑定校园账号需先主动同意。
+      - 导出同步生成 JSON 工单并可直接下载，24 小时内有效，仅含账号/设备/同意/绑定/资料/本人帖子/本人申请/通知/举报，不含密码、令牌与他人信息；桌面端一键保存到本机文件。
+      - 删除账号立即撤销全部会话与设备并匿名化云端数据，记录 30 天后硬删时间（清理 CLI 到期执行）；桌面端立即清除本机凭据与缓存。
+      - 删除后账号不可登录，原有令牌立即失效；云端 UGC 待审/驳回帖删除、已发布帖关闭并匿名化作者。
 
   - id: CAP-ADMIN
     name: 管理台
@@ -282,18 +288,21 @@ capabilities:
       openapi:
         - GET /v1/admin/schools
         - POST /v1/admin/schools
+        - PATCH /v1/admin/schools/{id}
         - GET /v1/admin/moderation/queue
         - POST /v1/admin/moderation/batch-decision
         - POST /v1/admin/moderation/{id}/decision
         - GET /v1/admin/appeals
         - POST /v1/admin/appeals/{id}/decision
         - GET /v1/admin/audit-logs
+        - GET /v1/admin/audit-logs/export
       events: [admin.action.executed]
     acceptance:
       - 管理员按角色最小权限访问；MVP 以控制面 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test）签发管理台 BFF，后续切片接入角色与双人复核。
+      - 管理台可列表/搜索/新建/编辑学校（名称、简称、城市、域名、校区、状态、策略、能力列表与 profile 版本可见）并停用/启用，写操作写审计日志。
       - 审核队列支持按学校、目标类型、帖子类型、状态、风险分、时间筛选，并支持批量处置。
       - 管理台可闭环处置举报与申诉，所有写操作写审计日志。
-      - 审计日志可按学校、动作、时间检索（F-ADMIN-03 完整检索界面在 P1-D 补齐）。
+      - 审计日志可按操作人类型、操作人、动作、学校、时间检索并导出脱敏 CSV（不含正文全文、联系方式与凭据）。
 
   - id: CAP-AFFAIRS
     name: 学工数据只读

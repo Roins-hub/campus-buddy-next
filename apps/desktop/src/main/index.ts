@@ -212,6 +212,7 @@ function buildServices(): DesktopServices {
       chat,
       timetable,
       settingsStore,
+      exportsDirectory: join(userData, 'exports'),
       getSelectedSchoolSlug,
       setSelectedSchoolSlug,
       getSelectedSchool
@@ -243,6 +244,7 @@ function buildServices(): DesktopServices {
     chat,
     timetable,
     settingsStore,
+    exportsDirectory: join(userData, 'exports'),
     getSelectedSchoolSlug,
     setSelectedSchoolSlug,
     getSelectedSchool
