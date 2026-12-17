@@ -1,13 +1,11 @@
 /// <reference types="vite/client" />
 
-interface CampusBuddyBridge {
-  versions: {
-    electron: string
-    chrome: string
-    node: string
+import type { CampusBuddyBridge } from '../../shared/bridge'
+
+declare global {
+  interface Window {
+    campusBuddy: CampusBuddyBridge
   }
 }
 
-interface Window {
-  campusBuddy: CampusBuddyBridge
-}
+export {}

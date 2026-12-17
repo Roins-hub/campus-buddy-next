@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）进行中 —— M0（通用接入契约，ADR-0007）、M1（控制面最小实现）与 M2（连接器：profile/fixture 下的 CAS + 正方 v9 只读工具、本机回环绑定页、钥匙串/内存 Cookie）已完成；`apps/agent-runtime` 与 `apps/desktop` 仍为骨架占位。下一步为 M3 桌面端，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。
+> **当前状态**：P1-A（账号与校园闭环）进行中 —— M0（通用接入契约，ADR-0007）、M1（控制面最小实现）、M2（连接器：profile/fixture 下的 CAS + 正方 v9 只读工具、本机回环绑定页、钥匙串/内存 Cookie）与 M3（桌面端：设备账号/学校选择/绑定/校历/课表/成绩/考试/ICS-CSV 手工导入，基于本地 mock 控制面 + fixture 连接器）已完成；`apps/agent-runtime` 仍为占位。下一步为 M4 真实联调与试点准备，见 [P1-A 详细计划](docs/handover/P1-A-PLAN.md)。
 
 ## 架构定位
 
@@ -94,8 +94,9 @@
 cd apps\desktop
 npm install
 npm run typecheck
+npm test               # vitest：IPC zod/处理器全链路/绑定页安全/导入解析（19 项）
 npm run build          # 产物输出到 apps/desktop/out/
-npm run dev            # 启动 Vite + Electron 开发窗口
+npm run dev            # 启动 Vite + Electron 开发窗口（mock 控制面 + fixture 连接器）
 ```
 
 ### 2. 本地智能体运行时（`apps/agent-runtime`，127.0.0.1:8765）
@@ -189,7 +190,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | Job | 内容 |
 | --- | --- |
 | `contracts` | `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py` |
-| `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm run build` |
+| `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm test`、`npm run build` |
 | `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
 | `sca-sbom` | 三个 Python 环境许可门禁、桌面端 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
 
@@ -209,4 +210,4 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
 | 契约与文档 | 完整契约包（原 29 文件 + 新增 `check_contract_refs.py`）、7 份 ADR、架构/产品/MVP 映射/交接文档已入仓；`validate_contracts.py` 20 项、`check_contract_refs.py` 全部通过 |
 | CI | 契约校验、桌面端 typecheck/build、Python lint/test、SCA 许可门禁、SBOM |
-| 业务实现 | **P1-A M0 契约 + M1 控制面 + M2 连接器** 已完成：`services/control-plane` 已实现设备优先账号、邮箱验证码绑定/登录、学校目录（`example-univ` seed）、绑定证明与同意记录（28 项测试）；`apps/campus-connector` 已实现 profile 加载校验、出站白名单、1 rps 限速、本机回环一次性绑定页、钥匙串/内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试/校历），默认使用虚构 `example-univ` + 匿名化 fixture（不访问真实学校系统），41 项测试 + MCP 冒烟（默认/fixture）。`agent-runtime` 仅 `/healthz` + `/v1/runtime`；`desktop` 为占位界面 |
+| 业务实现 | **P1-A M0 契约 + M1 控制面 + M2 连接器 + M3 桌面端** 已完成：`services/control-plane` 已实现设备优先账号、邮箱验证码绑定/登录、学校目录（`example-univ` seed）、绑定证明与同意记录（28 项测试）；`apps/campus-connector` 已实现 profile 校验、出站白名单、限速、本机回环一次性绑定页、钥匙串/内存 Cookie、CAS 登录与正方 v9 只读解析（41 项测试 + MCP 冒烟）；`apps/desktop` 已实现登录、学校搜索/切换确认、绑定引导与本机回环绑定页、今天/课表/成绩/考试、ICS/CSV 手工导入（`F-ACADEMIC-05`）、我的/隐私说明，使用本地 mock 控制面 + fixture 连接器（19 项 vitest + typecheck/build）；`agent-runtime` 仍为 `/healthz` + `/v1/runtime` 占位 |

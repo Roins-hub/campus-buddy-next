@@ -21,7 +21,12 @@ capabilities:
         - GET /v1/auth/me
         - POST /v1/auth/refresh
         - POST /v1/auth/logout
-      ipc: [campus:auth:status, campus:auth:login, campus:auth:logout]
+      ipc:
+        - campus:auth:status
+        - campus:auth:login
+        - campus:auth:logout
+        - campus:auth:emailCode
+        - campus:auth:emailVerify
       events: [auth.device.registered, auth.session.revoked]
     acceptance:
       - 新设备首启可完成匿名设备注册、获取挑战并签名换取短时 access token（不强制邮箱/手机号）。

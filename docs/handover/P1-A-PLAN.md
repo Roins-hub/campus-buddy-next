@@ -80,6 +80,7 @@
 
 ### M3 桌面端：登录 / 学校选择 / 绑定 / 学业查询
 
+- ✅ **已完成（mock 控制面 + fixture 连接器版，真实接入在 M4）**：`apps/desktop` 实现安全基线（contextIsolation/sandbox、具名 preload API、senderFrame + zod 校验、外链/导航白名单、绑定页独立内存会话模态窗口）；登录/设备账号（演示邮箱验证码 123456）、学校搜索与切换二次确认+清理、绑定引导与本机回环绑定页、今天/课表/成绩/考试、ICS/CSV 手工导入（`F-ACADEMIC-05`）、我的/隐私与只读声明；新增 IPC 通道 `campus:auth:emailCode`/`campus:auth:emailVerify`（契约先行）；19 项 vitest（IPC 校验与全链路、绑定页安全、导入解析）+ typecheck/build。注：学校目录为静态 `example-univ` fixture；真实控制面 HTTP/设备密钥 JWT、Python 连接器 MCP stdio 与绑定页 URL 传递在 M4 联调替换。
 - 安全基线：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`；preload 只暴露具名 API（按 `packages/contracts/ipc/channels.yaml` 生成或手写白名单 + zod 校验）；主进程校验 `event.senderFrame` 为主窗口；`window.open` 拦截转 `shell.openExternal`（仅 https + 域名白名单）。
 - IPC handlers（先 mock 控制面/连接器）：`campus:app:info`、`campus:auth:*`、`campus:school:list/select`、`campus:connector:status/bind/logout`、`campus:settings:get/set`、`campus:shell:openExternal`、`campus:update:check`（P1-E 前可返回 unavailable）。
 - 页面（按产品范围文档 §4.2 与验收 01/02/03）：
