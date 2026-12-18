@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # P1-C 社区与审核（见 ADR-0009）
     # 管理台 Bearer token：仅 local/dev/test 环境生效；为空时管理端接口返回 403
     admin_token: str = ""
+    # P1-F 管理员账号会话令牌有效期（小时），见 ADR-0013
+    admin_session_ttl_hours: int = 12
     # 活动时间筛选（今天/本周）使用的服务器时区
     community_timezone: str = "Asia/Shanghai"
     # 同一账号 24 小时内发布帖子上限（06-A8）与举报上限（防刷）

@@ -1,5 +1,5 @@
 schema_version: 1
-updated_at: "2026-12-17"
+updated_at: "2026-12-18"
 description: 校园连接器、控制面与桌面端共用的错误分类。新增 kind 必须同步三端映射。
 errors:
   - kind: NOT_CONFIGURED
@@ -120,6 +120,13 @@ errors:
     retryable: false
     user_action: none
     description: 资源已过期（如数据导出包超过 24 小时有效期），需重新生成。
+
+  - kind: APPROVAL_REQUIRED
+    scopes: [api]
+    http_status: 409
+    retryable: false
+    user_action: request_approval
+    description: 高风险操作需双人复核；按 details.action 与 details.targetId 提交复核申请，由另一名管理员通过后执行。
 
   - kind: RATE_LIMITED_API
     scopes: [api]

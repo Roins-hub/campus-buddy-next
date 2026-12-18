@@ -1,6 +1,6 @@
-"""管理台桌面发布记录接口（P1-E 发布硬化，见 ADR-0012）。
+"""管理台桌面发布记录接口（P1-E 发布硬化，见 ADR-0012；P1-F 角色与双人复核，见 ADR-0013）。
 
-认证沿用 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test 启用）；发布/调整/回滚写审计。
+仅 platform_admin（含破窗令牌）可访问；DB 管理员会话回滚返回 409 APPROVAL_REQUIRED，需双人复核后执行。
 """
 
 from __future__ import annotations
@@ -11,10 +11,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import AdminContext, require_idempotency_key, require_platform_admin
 from app.core.db import get_session
 from app.core.errors import ProblemError
 from app.core.security import utcnow
+from app.domains.admin.approvals import approval_required_error
 from app.domains.community import service as community_service
 from app.domains.release.models import DesktopRelease
 from app.domains.release.schemas import (
@@ -44,7 +45,7 @@ def admin_list_desktop_releases(
     status: ReleaseStatus | None = Query(default=None),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    _admin: AdminContext = Depends(require_platform_admin),
     session: Session = Depends(get_session),
 ) -> DesktopReleaseListOut:
     stmt = select(DesktopRelease)
@@ -72,7 +73,7 @@ def admin_list_desktop_releases(
 )
 def admin_create_desktop_release(
     payload: DesktopReleaseCreateIn,
-    admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(require_platform_admin),
     session: Session = Depends(get_session),
     _idempotency_key: str = Depends(require_idempotency_key),
 ) -> DesktopReleaseOut:
@@ -136,7 +137,7 @@ def admin_create_desktop_release(
 def admin_update_desktop_release(
     release_id: uuid.UUID,
     payload: DesktopReleaseUpdateIn,
-    admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(require_platform_admin),
     session: Session = Depends(get_session),
     _idempotency_key: str = Depends(require_idempotency_key),
 ) -> DesktopReleaseOut:
@@ -189,13 +190,15 @@ def admin_update_desktop_release(
 )
 def admin_rollback_desktop_release(
     release_id: uuid.UUID,
-    admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(require_platform_admin),
     session: Session = Depends(get_session),
     _idempotency_key: str = Depends(require_idempotency_key),
 ) -> DesktopReleaseOut:
     release = session.get(DesktopRelease, release_id)
     if release is None:
         raise ProblemError("NOT_FOUND", "发布记录不存在")
+    if admin.auth_kind == "session":
+        raise approval_required_error("release.desktop.rollback", release.id)
     previous_status = release.status
     now = utcnow()
     release.status = "revoked"

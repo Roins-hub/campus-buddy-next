@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
 import type {
   DesktopRelease,
   DesktopReleaseListResponse,
@@ -136,7 +136,7 @@ export function ReleasePanel(): JSX.Element {
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
-        setError(problem.message ?? '发布失败')
+        setError(problemText(problem, '发布失败'))
         return
       }
       const saved = (await response.json()) as DesktopRelease
@@ -164,7 +164,7 @@ export function ReleasePanel(): JSX.Element {
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
-        setError(problem.message ?? '更新发布记录失败')
+        setError(problemText(problem, '更新发布记录失败'))
         return
       }
       setNotice(`已更新 ${release.version}（${release.channel}）`)
@@ -209,7 +209,7 @@ export function ReleasePanel(): JSX.Element {
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
-        setError(problem.message ?? '回滚失败')
+        setError(problemText(problem, '回滚失败'))
         return
       }
       setNotice(`已回滚 ${release.version}（${release.channel}）`)

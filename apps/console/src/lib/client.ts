@@ -30,3 +30,12 @@ export function redirectIfUnauthorized(response: Response): boolean {
   }
   return false
 }
+
+/** 统一错误提示；高风险操作被双人复核拦截时提示前往「双人复核」页签提交申请。 */
+export function problemText(problem: Problem, fallback: string): string {
+  const base = problem.message ?? fallback
+  if (problem.kind === 'APPROVAL_REQUIRED') {
+    return `${base}（请到「双人复核」页签提交申请）`
+  }
+  return base
+}

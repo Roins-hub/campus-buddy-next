@@ -507,3 +507,82 @@ def test_audit_filters_and_csv_export(client: TestClient, make_device) -> None:
         401,
         "UNAUTHORIZED",
     )
+
+
+def test_audit_keyword_q_search_and_export(client: TestClient) -> None:
+    created = _create_school(client)
+    assert created.status_code == 201, created.text
+    school = created.json()
+    updated = client.patch(
+        f"/v1/admin/schools/{school['id']}",
+        json={"status": "suspended"},
+        headers=_admin_idem(),
+    )
+    assert updated.status_code == 200
+
+    with Session(engine) as session:
+        session.add(
+            AuditLog(
+                school_id=None,
+                actor_type="system",
+                actor_id="worker-Keyword-Probe",
+                action="audit.scan.complete",
+                target="export:Job-42",
+                detail={"note": "深度检索 Needle-XYZ", "nested": {"owner": "OpsTeam"}},
+                created_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+
+    def _q(**params):
+        response = client.get("/v1/admin/audit-logs", params=params, headers=ADMIN_HEADERS)
+        assert response.status_code == 200, response.text
+        return response.json()["items"]
+
+    # 匹配 actorId（不区分大小写）、action、target、detail JSON（含中文与嵌套字段）
+    probe = _q(q="keyword-probe")
+    assert len(probe) == 1 and probe[0]["action"] == "audit.scan.complete"
+    assert len(_q(q="AUDIT.SCAN")) == 1
+    assert len(_q(q="job-42")) == 1
+    assert len(_q(q="needle-xyz")) == 1
+    assert len(_q(q="opsteam")) == 1
+    assert len(_q(q="深度检索")) == 1
+    assert _q(q="no-such-keyword") == []
+    assert _q(q="  NEEDLE-xyz  ")[0]["actorId"] == "worker-Keyword-Probe"
+
+    # 与其它筛选叠加
+    combined = _q(q="school.update", schoolId=school["id"])
+    assert len(combined) == 1 and combined[0]["action"] == "school.update"
+    assert _q(q="needle-xyz", schoolId=school["id"]) == []
+
+    # q 超长 422（列表与导出）
+    assert (
+        client.get(
+            "/v1/admin/audit-logs", params={"q": "x" * 81}, headers=ADMIN_HEADERS
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/admin/audit-logs/export", params={"q": "x" * 81}, headers=ADMIN_HEADERS
+        ).status_code
+        == 422
+    )
+
+    # CSV 导出同样应用 q
+    csv_response = client.get(
+        "/v1/admin/audit-logs/export", params={"q": "needle-xyz"}, headers=ADMIN_HEADERS
+    )
+    assert csv_response.status_code == 200
+    rows = list(csv.reader(io.StringIO(csv_response.content.decode("utf-8-sig"))))
+    assert rows[0][0] == "id" and len(rows) == 2
+    assert rows[1][4] == "worker-Keyword-Probe"
+    assert rows[1][5] == "audit.scan.complete"
+    assert rows[1][6] == "export:Job-42"
+    assert json.loads(rows[1][7])["note"] == "深度检索 Needle-XYZ"
+
+    empty_csv = client.get(
+        "/v1/admin/audit-logs/export", params={"q": "no-such-keyword"}, headers=ADMIN_HEADERS
+    )
+    assert empty_csv.status_code == 200
+    assert len(list(csv.reader(io.StringIO(empty_csv.content.decode("utf-8-sig"))))) == 1

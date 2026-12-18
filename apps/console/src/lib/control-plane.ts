@@ -79,6 +79,34 @@ export async function forwardToControlPlane(
   return { status: response.status, body }
 }
 
+/** 管理员账号密码登录（服务端调用，不携带旧令牌；成功返回会话令牌，仅留在服务端 Cookie）。 */
+export async function loginAdmin(username: string, password: string): Promise<ForwardResult> {
+  let response: Response
+  try {
+    response = await fetch(`${controlPlaneBaseUrl()}/v1/admin/auth/login`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+      cache: 'no-store'
+    })
+  } catch {
+    return {
+      status: 502,
+      body: { kind: 'UPSTREAM_DOWN', message: '控制面不可用，请稍后重试', retryable: true }
+    }
+  }
+  const text = await response.text()
+  let body: unknown = {}
+  if (text) {
+    try {
+      body = JSON.parse(text)
+    } catch {
+      body = { kind: 'INTERNAL', message: '控制面返回了非 JSON 响应' }
+    }
+  }
+  return { status: response.status, body }
+}
+
 /** 透传 CSV 等二进制/文本响应（保留 Content-Type 与 Content-Disposition）。 */
 export async function forwardRawToControlPlane(
   path: string,

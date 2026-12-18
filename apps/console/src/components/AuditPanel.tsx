@@ -12,6 +12,12 @@ const ACTOR_TYPE_LABELS: Record<string, string> = {
 }
 
 const COMMON_ACTIONS = [
+  'admin.login',
+  'admin.user.create',
+  'admin.user.update',
+  'admin.approval.request',
+  'admin.approval.approve',
+  'admin.approval.reject',
   'school.create',
   'school.update',
   'school.calendar.update',
@@ -37,6 +43,7 @@ interface AuditFilters {
   actorType: string
   actorId: string
   action: string
+  q: string
   from: string
   to: string
 }
@@ -48,6 +55,7 @@ function buildQuery(filters: AuditFilters, cursor?: string, limit?: string): str
   if (filters.actorType) params.set('actorType', filters.actorType)
   if (filters.actorId.trim()) params.set('actorId', filters.actorId.trim())
   if (filters.action.trim()) params.set('action', filters.action.trim())
+  if (filters.q.trim()) params.set('q', filters.q.trim())
   const from = toIso(filters.from)
   if (from) params.set('from', from)
   const to = toIso(filters.to)
@@ -68,6 +76,7 @@ export function AuditPanel(): JSX.Element {
     actorType: '',
     actorId: '',
     action: '',
+    q: '',
     from: '',
     to: ''
   })
@@ -206,6 +215,19 @@ export function AuditPanel(): JSX.Element {
             </datalist>
           </div>
           <div className="field">
+            <label className="label" htmlFor="audit-q">
+              关键词（操作人 / 动作 / 对象 / 详情）
+            </label>
+            <input
+              id="audit-q"
+              className="input"
+              maxLength={80}
+              placeholder="如 school.update / 审批编号 / 关键词"
+              value={filters.q}
+              onChange={(event) => setFilters({ ...filters, q: event.target.value })}
+            />
+          </div>
+          <div className="field">
             <label className="label" htmlFor="audit-from">
               时间起
             </label>
@@ -252,8 +274,9 @@ export function AuditPanel(): JSX.Element {
           </div>
         </div>
         <p className="muted" style={{ marginTop: 10, marginBottom: 0 }}>
-          CSV 导出沿用当前筛选条件（最多 1000 条；控制面单次上限 5000 条），UTF-8 BOM，包含
-          id/时间/学校/操作人/动作/对象/详情摘要，不含正文全文、联系方式与凭据。
+          关键词 q 对操作人 ID、动作、对象与详情 JSON 做不区分大小写的模糊匹配。CSV 导出沿用当前筛选条件
+          （最多 1000 条；控制面单次上限 5000 条），UTF-8 BOM，包含 id/时间/学校/操作人/动作/对象/详情摘要，
+          不含正文全文、联系方式与凭据；学校管理员仅可检索本校审计。
         </p>
       </section>
 

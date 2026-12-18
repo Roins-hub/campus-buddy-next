@@ -13,7 +13,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import (
+    AdminContext,
+    can_access_school,
+    ensure_school_access,
+    get_admin_context,
+    require_idempotency_key,
+    resolve_school_scope,
+)
 from app.core.db import get_session
 from app.core.errors import ProblemError
 from app.core.schemas import ensure_utc
@@ -66,10 +73,12 @@ def list_moderation_queue(
     to_dt: datetime | None = Query(default=None, alias="to"),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> ModerationListOut:
-    school_uuid = _parse_optional_uuid(school_id, "schoolId")
+    school_uuid = resolve_school_scope(
+        admin, _parse_optional_uuid(school_id, "schoolId")
+    )
     stmt = select(ModerationItem).where(ModerationItem.status == status)
     if school_uuid is not None:
         stmt = stmt.where(ModerationItem.school_id == school_uuid)
@@ -123,6 +132,13 @@ def batch_decide_moderation(
                 ModerationBatchErrorOut(id=item_id, kind="NOT_FOUND", message="审核项不存在")
             )
             continue
+        if not can_access_school(admin, item.school_id):
+            errors.append(
+                ModerationBatchErrorOut(
+                    id=item_id, kind="FORBIDDEN", message="无权处置其他学校的审核项"
+                )
+            )
+            continue
         savepoint = session.begin_nested()
         try:
             decided = service.apply_moderation_decision(
@@ -159,6 +175,7 @@ def decide_moderation(
     item = session.get(ModerationItem, item_id)
     if item is None:
         raise ProblemError("NOT_FOUND", "审核项不存在")
+    ensure_school_access(admin, item.school_id)
     decided = service.apply_moderation_decision(
         session,
         item,
@@ -178,10 +195,12 @@ def list_appeals(
     status: Literal["pending", "accepted", "rejected"] = Query(default="pending"),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> AppealListOut:
-    school_uuid = _parse_optional_uuid(school_id, "schoolId")
+    school_uuid = resolve_school_scope(
+        admin, _parse_optional_uuid(school_id, "schoolId")
+    )
     stmt = select(CommunityAppeal).where(CommunityAppeal.status == status)
     if school_uuid is not None:
         stmt = stmt.where(CommunityAppeal.school_id == school_uuid)
@@ -213,6 +232,7 @@ def decide_appeal(
     appeal = session.get(CommunityAppeal, appeal_id)
     if appeal is None:
         raise ProblemError("NOT_FOUND", "申诉不存在")
+    ensure_school_access(admin, appeal.school_id)
     decided = service.apply_appeal_decision(
         session,
         appeal,

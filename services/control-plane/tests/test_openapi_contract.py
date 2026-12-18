@@ -121,5 +121,16 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("POST", "/v1/admin/desktop-releases"),
         ("PATCH", "/v1/admin/desktop-releases/{}"),
         ("POST", "/v1/admin/desktop-releases/{}/rollback"),
+        # P1-F 管理端角色、双人复核与审计关键词检索
+        ("POST", "/v1/admin/auth/login"),
+        ("GET", "/v1/admin/auth/me"),
+        ("POST", "/v1/admin/auth/logout"),
+        ("GET", "/v1/admin/admin-users"),
+        ("POST", "/v1/admin/admin-users"),
+        ("PATCH", "/v1/admin/admin-users/{}"),
+        ("GET", "/v1/admin/approvals"),
+        ("POST", "/v1/admin/approvals"),
+        ("POST", "/v1/admin/approvals/{}/approve"),
+        ("POST", "/v1/admin/approvals/{}/reject"),
     }
     assert _app_v1_operations() == expected

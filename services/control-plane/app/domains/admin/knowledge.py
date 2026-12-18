@@ -17,7 +17,12 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response
 from sqlmodel import Session, select
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import (
+    AdminContext,
+    ensure_school_access,
+    get_admin_context,
+    require_idempotency_key,
+)
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.errors import ProblemError
@@ -77,12 +82,13 @@ def admin_list_knowledge_docs(
     q: str | None = Query(default=None, max_length=80),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> KnowledgeDocListOut:
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
     rows = session.exec(
         select(KnowledgeDoc)
         .where(KnowledgeDoc.school_id == school.id)
@@ -119,6 +125,7 @@ def admin_upload_knowledge_doc(
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
 
     ext = extension_of(payload.filename)
     if ext not in ALLOWED_EXTENSIONS:
@@ -222,6 +229,7 @@ def admin_delete_knowledge_doc(
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
     doc = session.get(KnowledgeDoc, doc_id)
     if doc is None or doc.school_id != school.id:
         raise ProblemError("NOT_FOUND", "文档不存在")

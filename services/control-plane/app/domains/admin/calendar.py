@@ -12,7 +12,12 @@ from datetime import date
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import (
+    AdminContext,
+    ensure_school_access,
+    get_admin_context,
+    require_idempotency_key,
+)
 from app.core.db import get_session
 from app.core.errors import ProblemError
 from app.core.security import utcnow
@@ -50,12 +55,13 @@ def serialize_calendar(school_id: uuid.UUID, row: SchoolCalendar | None) -> Scho
 )
 def admin_get_school_calendar(
     school_id: uuid.UUID,
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> SchoolCalendarOut:
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
     row = session.get(SchoolCalendar, school.id)
     return serialize_calendar(school.id, row)
 
@@ -75,6 +81,7 @@ def admin_put_school_calendar(
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
 
     terms_json = [
         term.model_dump(mode="json", by_alias=True) for term in payload.terms

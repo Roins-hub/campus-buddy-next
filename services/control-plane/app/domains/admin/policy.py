@@ -12,7 +12,12 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import (
+    AdminContext,
+    ensure_school_access,
+    get_admin_context,
+    require_idempotency_key,
+)
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.errors import ProblemError
@@ -57,12 +62,13 @@ def serialize_policy(
 )
 def admin_get_moderation_policy(
     school_id: uuid.UUID,
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> SchoolModerationPolicyOut:
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
     row = session.get(SchoolModerationPolicy, school.id)
     effective_limit = (
         row.post_daily_limit
@@ -87,6 +93,7 @@ def admin_put_moderation_policy(
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
 
     now = utcnow()
     row = session.get(SchoolModerationPolicy, school.id)
