@@ -31,6 +31,11 @@ def test_binding_page_flow_and_security(runtime_factory) -> None:
             assert "default-src 'self'" in csp
             assert "http://" not in page.text and "https://" not in page.text
             assert 'name="password"' in page.text and 'type="password"' in page.text
+            assert 'href="/bind/bind.css"' in page.text
+            bind_css = client.get(f"{session.origin}/bind/bind.css")
+            assert bind_css.status_code == 200
+            assert bind_css.headers.get("content-type", "").startswith("text/css")
+            assert "--accent" in bind_css.text and "@media (prefers-color-scheme: dark)" in bind_css.text
 
             cross_origin = client.post(
                 f"{session.origin}/bind/login",

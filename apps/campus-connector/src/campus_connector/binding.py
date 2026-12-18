@@ -30,12 +30,188 @@ logger = logging.getLogger("campus.connector.binding")
 DEFAULT_TOKEN_TTL_SECONDS = 300
 MAX_FORM_BYTES = 8192
 
+# 绑定页静态样式：只通过同源 /bind/bind.css 加载，保持 CSP default-src 'self'，不引用任何外部资源。
+_BIND_CSS = """
+:root {
+  color-scheme: light;
+  --bg: #f7f6f4;
+  --surface: #ffffff;
+  --panel: #f3f2ef;
+  --panel-strong: #eae9e5;
+  --ink: #1f201d;
+  --ink-2: #4f4d47;
+  --muted: #77756f;
+  --subtle: #9b9890;
+  --accent: #1f201d;
+  --accent-ink: #ffffff;
+  --success: #1c7c4d;
+  --success-bg: #eaf6ef;
+  --danger: #b42318;
+  --danger-bg: #fdf0ee;
+  --warn: #775711;
+  --warn-bg: #fbf3e2;
+  --hairline: rgb(31 32 29 / 0.1);
+  --hairline-strong: rgb(31 32 29 / 0.2);
+  --ring: rgb(31 32 29 / 0.08);
+  --shadow: 0 1px 2px rgb(29 28 24 / 0.03), 0 22px 54px -28px rgb(29 28 24 / 0.24);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1a1a18;
+    --surface: #232321;
+    --panel: #2b2b28;
+    --panel-strong: #343430;
+    --ink: #f2f2f0;
+    --ink-2: #cfcec8;
+    --muted: #a3a19a;
+    --subtle: #7e7c75;
+    --accent: #f2f2f0;
+    --accent-ink: #141413;
+    --success: #6ddc9f;
+    --success-bg: #1f3328;
+    --danger: #ff9b91;
+    --danger-bg: #3a2220;
+    --warn: #e7c37a;
+    --warn-bg: #352c1a;
+    --hairline: rgb(242 242 240 / 0.1);
+    --hairline-strong: rgb(242 242 240 / 0.22);
+    --ring: rgb(242 242 240 / 0.1);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 24px 60px -28px rgb(0 0 0 / 0.7);
+  }
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1, p, dl, dd, dt { margin: 0; }
+.bind-shell {
+  width: 100%;
+  max-width: 484px;
+  margin: 0 auto;
+  padding: 20px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.brand { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.brand-name { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.brand-sub { font-size: 12px; line-height: 18px; color: var(--muted); }
+.card {
+  background: var(--surface);
+  border-radius: 26px;
+  padding: 24px 26px;
+  box-shadow: var(--shadow);
+}
+.card h1 { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.03em; }
+.lede { margin-top: 8px; font-size: 13px; line-height: 1.65; color: var(--muted); }
+.hint {
+  margin-top: 14px;
+  border-radius: 16px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  padding: 11px 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.hint strong { font-weight: 600; }
+.form { margin-top: 18px; display: flex; flex-direction: column; gap: 13px; }
+.field { display: flex; flex-direction: column; gap: 7px; }
+.label { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.input {
+  width: 100%;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: var(--panel);
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input::placeholder { color: var(--subtle); }
+.input:hover { border-color: var(--hairline-strong); }
+.input:focus { border-color: var(--hairline-strong); background: var(--surface); box-shadow: 0 0 0 3px var(--ring); }
+.submit {
+  height: 44px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+.submit:hover { opacity: 0.9; }
+.submit:active { transform: scale(0.985); }
+.footnote { margin-top: 14px; display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; line-height: 1.55; color: var(--subtle); }
+.footnote-dot { width: 6px; height: 6px; margin-top: 5px; border-radius: 999px; background: var(--success); flex-shrink: 0; }
+.state { display: flex; flex-direction: column; }
+.state-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.state-icon.ok { background: var(--success-bg); color: var(--success); }
+.state-icon.err { background: var(--danger-bg); color: var(--danger); }
+.facts { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.fact { border-radius: 16px; background: var(--panel); padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.fact dt { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+.fact dd { font-size: 13px; font-weight: 600; color: var(--ink); text-align: right; word-break: break-word; }
+.note { margin-top: 14px; border-radius: 16px; background: var(--panel); padding: 12px 14px; font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+@media (max-width: 420px) {
+  .bind-shell { padding: 18px 14px 24px; }
+  .card { padding: 22px; border-radius: 24px; }
+}
+"""
+
+
+def _brand() -> str:
+    return (
+        '<header class="brand">'
+        '<span class="brand-mark" aria-hidden="true">校</span>'
+        '<div><p class="brand-name">校园搭子</p><p class="brand-sub">校园账号绑定</p></div>'
+        "</header>"
+    )
+
 
 def _page(title: str, body: str) -> str:
     return (
         "<!doctype html>\n"
         '<html lang="zh-CN"><head><meta charset="utf-8">'
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        '<link rel="stylesheet" href="/bind/bind.css">'
         f"<title>{html.escape(title)}</title></head>"
         f"<body>{body}</body></html>"
     )
@@ -43,17 +219,23 @@ def _page(title: str, body: str) -> str:
 
 def _render_form(token: str) -> str:
     body = (
-        '<main data-marker="bind-page">'
-        "<h1>校园搭子 · 校园账号绑定</h1>"
-        "<p>凭据只在本机连接器中用于登录学校系统，不会上传云端，也不会写入日志。</p>"
-        '<form method="post" action="/bind/login">'
+        f'<main class="bind-shell" data-marker="bind-page">{_brand()}'
+        '<section class="card">'
+        "<h1>登录并绑定校园账号</h1>"
+        '<p class="lede">凭据只在本机连接器中用于登录学校系统，不会上传云端，也不会写入日志。</p>'
+        '<form class="form" method="post" action="/bind/login">'
         f'<input type="hidden" name="t" value="{html.escape(token)}">'
-        '<p><label>学号/账号 <input name="username" autocomplete="username" required></label></p>'
-        '<p><label>密码 <input name="password" type="password" autocomplete="current-password" '
-        "required></label></p>"
-        '<p><label>验证码/滑块（如学校要求） <input name="captcha" autocomplete="off"></label></p>'
-        '<p><button type="submit">登录并绑定</button></p>'
-        "</form></main>"
+        '<label class="field"><span class="label">学号 / 账号</span>'
+        '<input class="input" name="username" autocomplete="username" placeholder="请输入学号或账号" required></label>'
+        '<label class="field"><span class="label">密码</span>'
+        '<input class="input" name="password" type="password" autocomplete="current-password" placeholder="请输入校园账号密码" required></label>'
+        '<label class="field"><span class="label">验证码 / 滑块（如学校要求）</span>'
+        '<input class="input" name="captcha" autocomplete="off" placeholder="按学校登录页提示填写"></label>'
+        '<button class="submit" type="submit">登录并绑定</button>'
+        "</form>"
+        '<p class="footnote"><span class="footnote-dot" aria-hidden="true"></span>'
+        "仅在本机 127.0.0.1 提交；凭据不写入日志、不上传云端。</p>"
+        "</section></main>"
     )
     return _page("校园搭子 · 校园绑定", body)
 
@@ -61,23 +243,28 @@ def _render_form(token: str) -> str:
 def _render_success(masked_account: str, capabilities: list[str]) -> str:
     caps = "、".join(html.escape(str(item)) for item in capabilities) or "无"
     body = (
-        '<main data-marker="bind-success">'
+        f'<main class="bind-shell" data-marker="bind-success">{_brand()}'
+        '<section class="card state">'
+        '<span class="state-icon ok" aria-hidden="true">✓</span>'
         "<h1>绑定成功</h1>"
-        f"<p>账号：{html.escape(masked_account)}</p>"
-        f"<p>可用能力：{caps}</p>"
-        "<p>可以关闭此页面并回到应用。</p>"
-        "</main>"
+        '<p class="lede">账号已绑定到本机连接器，可以关闭此页面并回到应用。</p>'
+        '<dl class="facts">'
+        f'<div class="fact"><dt>账号</dt><dd>{html.escape(masked_account)}</dd></div>'
+        f'<div class="fact"><dt>可用能力</dt><dd>{caps}</dd></div>'
+        "</dl></section></main>"
     )
     return _page("绑定成功", body)
 
 
 def _render_error(message: str) -> str:
     body = (
-        '<main data-marker="bind-error">'
+        f'<main class="bind-shell" data-marker="bind-error">{_brand()}'
+        '<section class="card state">'
+        '<span class="state-icon err" aria-hidden="true">!</span>'
         "<h1>绑定未完成</h1>"
-        f"<p>{html.escape(message)}</p>"
-        "<p>请根据提示处理；如链接已失效，请回到应用重新发起绑定。</p>"
-        "</main>"
+        f'<p class="lede">{html.escape(message)}</p>'
+        '<p class="note">请根据提示处理；如链接已失效，请回到应用重新发起绑定。</p>'
+        "</section></main>"
     )
     return _page("绑定未完成", body)
 
@@ -162,6 +349,9 @@ class BindingSession:
 
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if parsed.path == "/bind/bind.css":
+                    self._send(200, _BIND_CSS, "text/css; charset=utf-8")
+                    return
                 if parsed.path != "/bind":
                     self._send(404, _render_error("页面不存在"))
                     return

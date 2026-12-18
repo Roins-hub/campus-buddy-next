@@ -67,6 +67,13 @@ describe('MockConnector 本机回环绑定页', () => {
     const html = await page.text()
     expect(html).not.toMatch(/https?:\/\//)
     expect(html).toContain('name="password"')
+    expect(html).toContain('href="/bind/bind.css"')
+    const bindCss = await fetch(`${origin}/bind/bind.css`)
+    expect(bindCss.status).toBe(200)
+    expect(bindCss.headers.get('content-type')).toContain('text/css')
+    const cssText = await bindCss.text()
+    expect(cssText).toContain('--accent')
+    expect(cssText).toContain('prefers-color-scheme: dark')
 
     const crossOrigin = await fetch(`${origin}/bind/login`, {
       method: 'POST',
