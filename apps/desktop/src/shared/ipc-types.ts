@@ -69,6 +69,8 @@ export interface SchoolItem {
   city?: string
   domains?: string[]
   status: 'draft' | 'pilot' | 'active' | 'suspended'
+  /** 学校来源：platform=平台预置，user=用户自建（P1-G） */
+  source?: 'platform' | 'user'
   campuses: CampusInfo[]
   capabilities: string[]
   policy: SchoolPolicy
@@ -76,6 +78,50 @@ export interface SchoolItem {
 
 export interface SchoolListResult {
   items: SchoolItem[]
+}
+
+/** 用户自建学校的简化适配器配置（P1-G，见 ADR-0014）。 */
+export interface SchoolSelfAdapterConfig {
+  authMode: 'cas' | 'jw_password'
+  authEntryUrl: string
+  academicBaseUrl: string
+  captchaType?: 'none' | 'image' | 'slider' | 'sms'
+  schedulePath?: string
+  gradesPath?: string
+  examsPath?: string
+}
+
+/** 控制面返回的自助适配器可用性与生成的连接器 profile（不含密钥）。 */
+export interface SchoolAdapterInfo {
+  available: boolean
+  profileVersion?: string
+  capabilities: string[]
+  config?: SchoolSelfAdapterConfig
+  profile?: Record<string, unknown>
+}
+
+export interface SchoolCreateInput {
+  slug?: string
+  name: string
+  shortName: string
+  city?: string
+  domains?: string[]
+  adapter?: SchoolSelfAdapterConfig
+}
+
+export interface SchoolMaintainerCredential {
+  role: 'owner'
+  userId: string
+  consoleUsername: string
+  consolePassword: string
+  displayName?: string
+}
+
+export interface SchoolCreateResult {
+  ok: boolean
+  school?: SchoolItem
+  maintainer?: SchoolMaintainerCredential
+  error?: WireError
 }
 
 /** 学校校历配置（P1-E1，10-A2：管理台维护，控制面公共接口读取）。 */

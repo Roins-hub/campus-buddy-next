@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.7.0
+  version: 0.8.0
   description: |
-    校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录、绑定证明、知识库、
+    校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录与用户自建学校、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计、管理台内容配置、管理端角色与双人复核、
-    桌面发布通道。
+    桌面发布通道与自助适配器配置。
 
     约定：
     - 所有业务接口以 `/v1` 为前缀；本文件 servers 已包含 `/v1`。
@@ -232,6 +232,42 @@ paths:
                     items: { $ref: "#/components/schemas/School" }
                   page: { $ref: "#/components/schemas/PageMeta" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Schools]
+      operationId: createSchoolSelf
+      summary: 用户自建学校（提交即生效）
+      description: |
+        已登录用户自由添加自己的学校：提交即进入公共目录（status=active，source=user），无需平台预审；
+        创建者自动成为该校维护者（owner），同时自动创建一个绑定本校的 school_admin 控制台账号，
+        初始密码仅在本次响应返回一次。支持可选的自助适配器配置（仅允许 https 公网域名，只读查询）。
+        查重规则：slug/名称（不区分大小写）/域名（存在交集）重复返回 409；每用户维护学校数超限返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolSelfCreate" }
+      responses:
+        "201":
+          description: 已创建学校与维护者账号（控制台初始密码仅返回一次）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolSelfCreateOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /schools/mine:
+    get:
+      tags: [Schools]
+      operationId: listMySchools
+      summary: 列出当前用户维护（自建）的学校
+      responses:
+        "200":
+          description: 我维护的学校列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolMineList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   /schools/{slug}:
     get:
@@ -313,6 +349,49 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/ConnectorRelease" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /schools/{slug}/adapter:
+    get:
+      tags: [Schools]
+      operationId: getSchoolAdapter
+      summary: 获取用户自建学校的自助适配器配置与生成 profile
+      description: |
+        任意已登录用户可读取：若学校配置了自助适配器，返回 available=true、能力列表、规范化的适配器配置与
+        可直接交给本机连接器使用的 profile（不含任何密钥）；未配置适配器时 available=false（客户端回退 ICS/CSV 手工导入与知识库/助手）。
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+      responses:
+        "200":
+          description: 适配器可用性与 profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolAdapterOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Schools]
+      operationId: updateSchoolAdapter
+      summary: 更新用户自建学校的自助适配器配置（仅该校维护者）
+      description: |
+        仅该校维护者（创建者）可更新；校验规则与创建时一致（https 公网域名、路径安全）；
+        更新后能力列表、profile 版本（YYYY.MM.N 补丁号递增）与 egressAllowlist 自动重新生成，并写审计 school.adapter.update。
+      parameters:
+        - $ref: "#/components/parameters/SchoolSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
+      responses:
+        "200":
+          description: 更新后的适配器配置与生成的 profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolAdapterOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /releases/desktop:
     get:
@@ -2240,7 +2319,7 @@ components:
     School:
       type: object
       additionalProperties: false
-      required: [id, slug, name, shortName, status, campuses, policy]
+      required: [id, slug, name, shortName, status, source, campuses, policy]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
@@ -2253,6 +2332,9 @@ components:
           items: { type: string, maxLength: 253 }
           description: 学校官方域名（用于搜索匹配，不含协议；出站白名单以 profile 为准）
         status: { enum: [draft, pilot, active, suspended] }
+        source:
+          enum: [platform, user]
+          description: 学校来源：platform=平台预置接入，user=用户自建
         campuses:
           type: array
           items: { $ref: "#/components/schemas/Campus" }
@@ -2268,6 +2350,7 @@ components:
         - name
         - shortName
         - status
+        - source
         - campuses
         - policy
         - capabilities
@@ -2284,6 +2367,9 @@ components:
           maxItems: 20
           items: { type: string, maxLength: 253 }
         status: { enum: [draft, pilot, active, suspended] }
+        source:
+          enum: [platform, user]
+          description: 学校来源：platform=平台预置接入，user=用户自建
         campuses:
           type: array
           items: { $ref: "#/components/schemas/Campus" }
@@ -2351,6 +2437,111 @@ components:
           items: { type: string, minLength: 1, maxLength: 64 }
         signatureRequired: { type: boolean }
         downloadUrl: { type: string, format: uri, maxLength: 500 }
+
+    SchoolSelfAdapterConfig:
+      type: object
+      additionalProperties: false
+      description: |
+        用户自助填写的简化适配器参数（仅只读查询）。authEntryUrl 与 academicBaseUrl 必须为 https 公网域名
+        （拒绝 IP、localhost、私有/内网域）；egressAllowlist 由这两个 URL 的主机自动派生。
+      required: [authMode, authEntryUrl, academicBaseUrl]
+      properties:
+        authMode:
+          enum: [cas, jw_password]
+          description: 校园认证方式（cas=统一身份认证入口，jw_password=教务账号密码）
+        authEntryUrl:
+          type: string
+          format: uri
+          maxLength: 300
+          description: 统一认证/登录入口（https）
+        academicBaseUrl:
+          type: string
+          format: uri
+          maxLength: 300
+          description: 教务系统根地址（https，正方 v9 协议族）
+        captchaType:
+          enum: [none, image, slider, sms]
+          default: none
+          description: 登录页验证码类型（由用户在本机绑定页完成，不做自动绕过）
+        schedulePath:
+          type: string
+          maxLength: 200
+          description: 课表页面相对路径（以 / 开头，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
+        gradesPath:
+          type: string
+          maxLength: 200
+          description: 成绩页面相对路径（默认 /jwglxt/cjcx/cjcx_cxDgXscj.html）
+        examsPath:
+          type: string
+          maxLength: 200
+          description: 考试页面相对路径（默认 /jwglxt/kwgl/kscx_cxXsksxxIndex.html）
+
+    SchoolSelfCreate:
+      type: object
+      additionalProperties: false
+      required: [name, shortName]
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{1,62}$"
+          description: 可选；缺省时由名称自动生成并保证唯一
+        name: { type: string, minLength: 2, maxLength: 80 }
+        shortName: { type: string, minLength: 2, maxLength: 24 }
+        city: { type: string, maxLength: 40 }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
+        campuses:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/Campus" }
+          description: 可选；缺省创建主校区（id=main，name=主校区）
+        adapter: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
+
+    SchoolMaintainerCredential:
+      type: object
+      additionalProperties: false
+      required: [role, userId, consoleUsername, consolePassword]
+      properties:
+        role: { enum: [owner] }
+        userId: { type: string, format: uuid, description: 自动创建的 school_admin 账号 ID }
+        consoleUsername: { type: string, maxLength: 32 }
+        consolePassword: { type: string, maxLength: 128, description: 控制台初始密码，仅本次响应返回一次 }
+        displayName: { type: string, maxLength: 64 }
+
+    SchoolSelfCreateOut:
+      type: object
+      additionalProperties: false
+      required: [school, maintainer]
+      properties:
+        school: { $ref: "#/components/schemas/School" }
+        maintainer: { $ref: "#/components/schemas/SchoolMaintainerCredential" }
+
+    SchoolMineList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/School" }
+
+    SchoolAdapterOut:
+      type: object
+      additionalProperties: false
+      required: [available, capabilities]
+      properties:
+        available: { type: boolean }
+        profileVersion: { type: string, maxLength: 32 }
+        capabilities:
+          type: array
+          items: { type: string, maxLength: 64 }
+        config: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
+        profile:
+          type: object
+          additionalProperties: true
+          description: 生成的连接器 profile（camelCase，字段符合 school-profile.schema.json，不含密钥）
 
     SchoolTerm:
       type: object

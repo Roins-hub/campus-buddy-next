@@ -9,21 +9,34 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
-from app.api.v1.deps import AuthContext, get_auth_context
+from app.api.v1.deps import AuthContext, get_auth_context, require_idempotency_key
 from app.core.db import get_session
 from app.core.errors import ProblemError
 from app.domains.admin.calendar import serialize_calendar
 from app.domains.admin.content_schemas import SchoolCalendarOut
 from app.domains.admin.models import SchoolCalendar
-from app.domains.school.models import Campus, ConnectorRelease, School, SchoolProfile
+from app.domains.school import self_service
+from app.domains.school.models import (
+    Campus,
+    ConnectorRelease,
+    School,
+    SchoolMaintainer,
+    SchoolProfile,
+)
 from app.domains.school.schemas import (
     CampusOut,
     ConnectorReleaseListResponse,
     ConnectorReleaseOut,
     PageMeta,
+    SchoolAdapterOut,
     SchoolListResponse,
+    SchoolMaintainerCredentialOut,
+    SchoolMineList,
     SchoolOut,
     SchoolProfileSummaryOut,
+    SchoolSelfAdapterConfig,
+    SchoolSelfCreate,
+    SchoolSelfCreateOut,
 )
 
 router = APIRouter(prefix="/schools", tags=["Schools"])
@@ -39,6 +52,7 @@ def _to_school_out(session: Session, school: School) -> SchoolOut:
         city=school.city,
         domains=list(school.domains or []),
         status=school.status,
+        source=school.source,
         campuses=[CampusOut(id=c.id, name=c.name, code=c.code) for c in campuses],
         policy=dict(school.policy or {}),
     )
@@ -108,6 +122,48 @@ def list_schools(
     )
 
 
+@router.post(
+    "",
+    status_code=201,
+    response_model=SchoolSelfCreateOut,
+    response_model_exclude_none=True,
+)
+def create_school_self(
+    payload: SchoolSelfCreate,
+    ctx: AuthContext = Depends(get_auth_context),
+    session: Session = Depends(get_session),
+    _idempotency_key: str = Depends(require_idempotency_key),
+) -> SchoolSelfCreateOut:
+    """用户自建学校（提交即生效）：自动成为维护者并返回一次性控制台账号初始密码。"""
+    school, admin, password = self_service.create_self_school(session, ctx.user, payload)
+    return SchoolSelfCreateOut(
+        school=_to_school_out(session, school),
+        maintainer=SchoolMaintainerCredentialOut(
+            role="owner",
+            user_id=admin.id,
+            console_username=admin.username,
+            console_password=password,
+            display_name=admin.display_name,
+        ),
+    )
+
+
+@router.get("/mine", response_model=SchoolMineList, response_model_exclude_none=True)
+def list_my_schools(
+    ctx: AuthContext = Depends(get_auth_context),
+    session: Session = Depends(get_session),
+) -> SchoolMineList:
+    school_ids = session.exec(
+        select(SchoolMaintainer.school_id).where(SchoolMaintainer.user_id == ctx.user.id)
+    ).all()
+    schools = (
+        session.exec(select(School).where(School.id.in_(list(school_ids))).order_by(School.slug)).all()
+        if school_ids
+        else []
+    )
+    return SchoolMineList(items=[_to_school_out(session, school) for school in schools])
+
+
 @router.get("/{slug}", response_model=SchoolOut, response_model_exclude_none=True)
 def get_school(
     slug: str,
@@ -157,6 +213,37 @@ def get_school_calendar(
     if row is None:
         raise ProblemError("NOT_FOUND", "学校尚未配置校历")
     return serialize_calendar(school.id, row)
+
+
+@router.get(
+    "/{slug}/adapter",
+    response_model=SchoolAdapterOut,
+    response_model_exclude_none=True,
+)
+def get_school_adapter(
+    slug: str,
+    _ctx: AuthContext = Depends(get_auth_context),
+    session: Session = Depends(get_session),
+) -> SchoolAdapterOut:
+    school = _get_school_by_slug(session, slug)
+    return self_service.build_adapter_out(session, school)
+
+
+@router.put(
+    "/{slug}/adapter",
+    response_model=SchoolAdapterOut,
+    response_model_exclude_none=True,
+)
+def put_school_adapter(
+    slug: str,
+    payload: SchoolSelfAdapterConfig,
+    ctx: AuthContext = Depends(get_auth_context),
+    session: Session = Depends(get_session),
+    _idempotency_key: str = Depends(require_idempotency_key),
+) -> SchoolAdapterOut:
+    school = _get_school_by_slug(session, slug)
+    self_service.update_adapter(session, school, ctx.user, payload)
+    return self_service.build_adapter_out(session, school)
 
 
 @router.get("/{slug}/connectors", response_model=ConnectorReleaseListResponse)

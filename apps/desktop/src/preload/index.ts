@@ -48,6 +48,8 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolCreateInput,
+  SchoolCreateResult,
   SchoolListResult,
   SchoolSelectResult,
   TimetableImportRequest,
@@ -82,7 +84,9 @@ const campusBuddy: CampusBuddyBridge = {
   school: {
     list: (payload?: { query?: string }) => invoke<SchoolListResult>('campus:school:list', payload),
     select: (payload: { schoolSlug: string }) =>
-      invoke<SchoolSelectResult>('campus:school:select', payload)
+      invoke<SchoolSelectResult>('campus:school:select', payload),
+    create: (payload: SchoolCreateInput) =>
+      invoke<SchoolCreateResult>('campus:school:create', payload)
   },
   connector: {
     status: () => invoke<ConnectorStatus>('campus:connector:status'),

@@ -316,6 +316,7 @@ class AdminSchoolOut(CamelModel):
     city: str | None = None
     domains: list[str] = Field(default_factory=list)
     status: str
+    source: str = "platform"
     campuses: list[CampusOut]
     policy: dict[str, Any]
     profile_version: str | None = None

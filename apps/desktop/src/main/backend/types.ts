@@ -43,7 +43,10 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolAdapterInfo,
   SchoolCalendarConfig,
+  SchoolCreateInput,
+  SchoolCreateResult,
   SchoolItem,
   SchoolSelectResult,
   UserProfileResult,
@@ -74,6 +77,10 @@ export interface ControlPlaneBackend {
   verifyEmail(email: string, code: string, purpose: EmailPurpose): MaybePromise<EmailVerifyResult>
   listSchools(query?: string): MaybePromise<SchoolItem[]>
   selectSchool(slug: string): MaybePromise<SchoolSelectResult>
+  /** 真实控制面：用户自建学校（提交即生效；一次性返回控制台维护者账号） */
+  createSchool?(input: SchoolCreateInput): MaybePromise<SchoolCreateResult>
+  /** 真实控制面：读取用户自建学校的自助适配器配置与生成 profile（未配置/失败返回 undefined） */
+  getSchoolAdapter?(slug: string): Promise<SchoolAdapterInfo | undefined>
   /** 真实控制面：读取学校校历配置（未配置/404 返回 undefined，由调用方回退连接器） */
   getSchoolCalendar?(slug: string): Promise<SchoolCalendarConfig | undefined>
   /** 真实控制面：用设备私钥对 canonical 原文签名 */

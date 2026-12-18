@@ -87,5 +87,8 @@ class Settings(BaseSettings):
     # Prometheus /metrics 监控令牌：配置后需 Authorization: Bearer <token>；未配置时仅 local/dev/test 可访问
     metrics_token: str = ""
 
+    # P1-G 用户自建学校（见 ADR-0014）：每位用户最多维护（自建）学校数量
+    user_school_limit: int = 5
+
 
 settings = Settings()

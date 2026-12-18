@@ -1,6 +1,12 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useState, type FormEvent, type JSX } from 'react'
 
-import type { SchoolItem, WireError } from '../../../shared/ipc-types'
+import type {
+  SchoolCreateInput,
+  SchoolCreateResult,
+  SchoolItem,
+  SchoolSelfAdapterConfig,
+  WireError
+} from '../../../shared/ipc-types'
 import {
   Badge,
   btnPrimary,
@@ -18,16 +24,51 @@ interface SchoolSelectProps {
   description?: string
   onSelect: (schoolSlug: string) => Promise<void>
   onCancel?: () => void
+  /** 创建新学校后通知上层刷新学校列表（保证新学校先进入列表再被选择） */
+  onSchoolsChanged?: () => Promise<void> | void
 }
 
-/** 学校选择 / 切换：按名称、城市、域名搜索，展示校区与可用能力标签。 */
+interface CreateFormState {
+  name: string
+  shortName: string
+  city: string
+  domains: string
+  slug: string
+  advanced: boolean
+  authMode: 'cas' | 'jw_password'
+  captchaType: 'none' | 'image' | 'slider' | 'sms'
+  authEntryUrl: string
+  academicBaseUrl: string
+  schedulePath: string
+  gradesPath: string
+  examsPath: string
+}
+
+const EMPTY_FORM: CreateFormState = {
+  name: '',
+  shortName: '',
+  city: '',
+  domains: '',
+  slug: '',
+  advanced: false,
+  authMode: 'cas',
+  captchaType: 'none',
+  authEntryUrl: '',
+  academicBaseUrl: '',
+  schedulePath: '',
+  gradesPath: '',
+  examsPath: ''
+}
+
+/** 学校选择 / 切换：按名称、城市、域名搜索；支持用户自由添加自己的学校与可选的教务适配器配置。 */
 export function SchoolSelect({
   initialSchools,
   currentSlug,
   title = '选择你的学校',
   description = '学校是独立的数据空间；切换学校会清空上一所学校的绑定与缓存。',
   onSelect,
-  onCancel
+  onCancel,
+  onSchoolsChanged
 }: SchoolSelectProps): JSX.Element {
   const api = window.campusBuddy
   const [query, setQuery] = useState('')
@@ -35,6 +76,11 @@ export function SchoolSelect({
   const [error, setError] = useState<WireError | null>(null)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState<CreateFormState>(EMPTY_FORM)
+  const [formError, setFormError] = useState<WireError | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [created, setCreated] = useState<SchoolCreateResult | null>(null)
 
   const load = async (keyword: string): Promise<void> => {
     setLoading(true)
@@ -66,6 +112,82 @@ export function SchoolSelect({
     }
   }
 
+  const submitCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    setFormError(null)
+    const name = form.name.trim()
+    const shortName = form.shortName.trim()
+    if (name.length < 2 || shortName.length < 2) {
+      setFormError({
+        kind: 'BAD_REQUEST',
+        message: '学校名称与简称至少 2 个字符',
+        retryable: false
+      })
+      return
+    }
+    const payload: SchoolCreateInput = { name, shortName }
+    if (form.city.trim()) payload.city = form.city.trim()
+    if (form.slug.trim()) payload.slug = form.slug.trim().toLowerCase()
+    const domains = form.domains
+      .split(/[\n,，]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+    if (domains.length > 0) payload.domains = domains
+    if (form.advanced) {
+      const authEntryUrl = form.authEntryUrl.trim()
+      const academicBaseUrl = form.academicBaseUrl.trim()
+      if (!authEntryUrl || !academicBaseUrl) {
+        setFormError({
+          kind: 'BAD_REQUEST',
+          message: '填写适配器配置时，认证入口地址与教务系统根地址均为必填',
+          retryable: false
+        })
+        return
+      }
+      const adapter: SchoolSelfAdapterConfig = {
+        authMode: form.authMode,
+        authEntryUrl,
+        academicBaseUrl,
+        captchaType: form.captchaType
+      }
+      if (form.schedulePath.trim()) adapter.schedulePath = form.schedulePath.trim()
+      if (form.gradesPath.trim()) adapter.gradesPath = form.gradesPath.trim()
+      if (form.examsPath.trim()) adapter.examsPath = form.examsPath.trim()
+      payload.adapter = adapter
+    }
+    setSubmitting(true)
+    try {
+      const result = await api.school.create(payload)
+      if (!result.ok || !result.school || !result.maintainer) {
+        setFormError(
+          result.error ?? {
+            kind: 'INTERNAL',
+            message: '创建学校失败，请稍后重试',
+            retryable: true
+          }
+        )
+        return
+      }
+      setCreated(result)
+      setForm(EMPTY_FORM)
+      setShowForm(false)
+      setQuery('')
+      await load('')
+      await onSchoolsChanged?.()
+    } catch {
+      setFormError({
+        kind: 'INTERNAL',
+        message: '创建学校失败，请稍后重试',
+        retryable: true
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const createdSchool = created?.school
+  const createdMaintainer = created?.maintainer
+
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -73,12 +195,249 @@ export function SchoolSelect({
           <h1 className="text-2xl font-semibold text-slate-50">{title}</h1>
           <p className="mt-1 text-sm text-slate-400">{description}</p>
         </div>
-        {onCancel ? (
-          <button type="button" className={btnSecondary} onClick={onCancel}>
-            取消
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className={btnSecondary}
+            onClick={() => {
+              setShowForm((value) => !value)
+              setFormError(null)
+            }}
+          >
+            {showForm ? '收起添加表单' : '添加我的学校'}
           </button>
-        ) : null}
+          {onCancel ? (
+            <button type="button" className={btnSecondary} onClick={onCancel}>
+              取消
+            </button>
+          ) : null}
+        </div>
       </header>
+
+      {created && createdSchool && createdMaintainer ? (
+        <Card className="flex flex-col gap-3 border-emerald-400/30 bg-emerald-500/[0.06]">
+          <div>
+            <h2 className="text-base font-semibold text-emerald-200">
+              已添加学校：{createdSchool.name}（{createdSchool.slug}）
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              学校已提交即生效进入公共目录，你已成为该校维护者。系统已自动创建绑定本校的管理台账号，
+              <span className="font-medium text-amber-200">初始密码仅显示这一次，请立即保存</span>
+              ；该账号可维护本校校历、知识库、审核策略与审核队列。
+            </p>
+          </div>
+          <div className="grid gap-2 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-sm md:grid-cols-2">
+            <div>
+              <p className="text-xs text-slate-400">控制台登录用户名</p>
+              <p className="mt-0.5 font-mono text-slate-100">{createdMaintainer.consoleUsername}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">控制台初始密码</p>
+              <p className="mt-0.5 font-mono text-slate-100">
+                {createdMaintainer.consolePassword}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={selecting !== null}
+              onClick={() => void choose(createdSchool.slug)}
+            >
+              {selecting === createdSchool.slug ? '进入中…' : '我已保存，进入学校'}
+            </button>
+            <span className="text-xs text-slate-400">
+              进入后可继续配置校园账号绑定、手工导入课表或使用助手。
+            </span>
+          </div>
+        </Card>
+      ) : null}
+
+      {showForm ? (
+        <Card className="flex flex-col gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-50">添加我的学校</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              填写学校基础信息即可提交（无需平台预审）；如本校有统一身份认证/教务系统，可展开高级配置生成只读查询连接器，
+              否则可先添加学校再使用 ICS/CSV 手工导入课表与知识库/助手。
+            </p>
+          </div>
+          <form className="flex flex-col gap-4" onSubmit={(event) => void submitCreate(event)}>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                学校名称 *
+                <input
+                  className={inputCls}
+                  value={form.name}
+                  placeholder="如 示例理工大学"
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                简称 *
+                <input
+                  className={inputCls}
+                  value={form.shortName}
+                  placeholder="如 示例理工"
+                  onChange={(event) => setForm({ ...form, shortName: event.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                所在城市
+                <input
+                  className={inputCls}
+                  value={form.city}
+                  placeholder="如 示例市"
+                  onChange={(event) => setForm({ ...form, city: event.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                学校域名（多个用逗号分隔，可选）
+                <input
+                  className={inputCls}
+                  value={form.domains}
+                  placeholder="如 example.edu.cn"
+                  onChange={(event) => setForm({ ...form, domains: event.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                自定义标识 slug（可选，小写字母/数字/连字符）
+                <input
+                  className={inputCls}
+                  value={form.slug}
+                  placeholder="留空自动生成，如 my-univ"
+                  onChange={(event) => setForm({ ...form, slug: event.target.value })}
+                />
+              </label>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-slate-200">
+              <input
+                type="checkbox"
+                checked={form.advanced}
+                onChange={(event) => setForm({ ...form, advanced: event.target.checked })}
+              />
+              高级：配置教务适配器（可选，生成只读连接器 profile）
+            </label>
+
+            {form.advanced ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <p className="text-xs leading-relaxed text-slate-400">
+                  仅允许 https 公网域名（拒绝 IP、localhost、内网域与查询参数）；出站白名单只包含以下两个地址的主机；
+                  校园账号密码只在本机绑定页输入并保存在本机，不上云。
+                </p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-xs text-slate-300">
+                    认证方式
+                    <select
+                      className={inputCls}
+                      value={form.authMode}
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          authMode: event.target.value as CreateFormState['authMode']
+                        })
+                      }
+                    >
+                      <option value="cas">统一身份认证（CAS）</option>
+                      <option value="jw_password">教务账号密码</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300">
+                    登录页验证码类型
+                    <select
+                      className={inputCls}
+                      value={form.captchaType}
+                      onChange={(event) =>
+                        setForm({
+                          ...form,
+                          captchaType: event.target.value as CreateFormState['captchaType']
+                        })
+                      }
+                    >
+                      <option value="none">无需验证码</option>
+                      <option value="image">图形验证码</option>
+                      <option value="slider">滑块验证</option>
+                      <option value="sms">短信验证码</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
+                    认证入口地址 *
+                    <input
+                      className={inputCls}
+                      value={form.authEntryUrl}
+                      placeholder="https://ids.example.edu.cn/authserver"
+                      onChange={(event) =>
+                        setForm({ ...form, authEntryUrl: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
+                    教务系统根地址 *
+                    <input
+                      className={inputCls}
+                      value={form.academicBaseUrl}
+                      placeholder="https://jw.example.edu.cn"
+                      onChange={(event) =>
+                        setForm({ ...form, academicBaseUrl: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
+                    课表页面路径（可选，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
+                    <input
+                      className={inputCls}
+                      value={form.schedulePath}
+                      placeholder="/jwglxt/kbcx/xskbcx_cxXsKb.html"
+                      onChange={(event) =>
+                        setForm({ ...form, schedulePath: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300">
+                    成绩页面路径（可选）
+                    <input
+                      className={inputCls}
+                      value={form.gradesPath}
+                      placeholder="/jwglxt/cjcx/cjcx_cxDgXscj.html"
+                      onChange={(event) => setForm({ ...form, gradesPath: event.target.value })}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-300">
+                    考试页面路径（可选）
+                    <input
+                      className={inputCls}
+                      value={form.examsPath}
+                      placeholder="/jwglxt/kwgl/kscx_cxXsksxxIndex.html"
+                      onChange={(event) => setForm({ ...form, examsPath: event.target.value })}
+                    />
+                  </label>
+                </div>
+              </div>
+            ) : null}
+
+            {formError ? <ErrorNotice error={formError} /> : null}
+
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className={btnPrimary} disabled={submitting}>
+                {submitting ? '正在创建…' : '提交并创建学校'}
+              </button>
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={submitting}
+                onClick={() => {
+                  setShowForm(false)
+                  setFormError(null)
+                }}
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
 
       <div className="flex gap-2">
         <input
@@ -105,6 +464,16 @@ export function SchoolSelect({
           <button type="button" className={`${btnSecondary} ml-3`} onClick={() => void load(query)}>
             重试
           </button>
+          <button
+            type="button"
+            className={`${btnSecondary} ml-2`}
+            onClick={() => {
+              setShowForm(true)
+              setFormError(null)
+            }}
+          >
+            添加我的学校
+          </button>
         </Card>
       ) : null}
 
@@ -124,7 +493,10 @@ export function SchoolSelect({
                       : ''}
                   </p>
                 </div>
-                {isCurrent ? <Badge tone="emerald">当前学校</Badge> : null}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {school.source === 'user' ? <Badge tone="amber">用户自建</Badge> : null}
+                  {isCurrent ? <Badge tone="emerald">当前学校</Badge> : null}
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {capabilityLabels(school.capabilities).map((label) => (

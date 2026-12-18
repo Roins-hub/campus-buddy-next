@@ -665,6 +665,9 @@ export function SchoolsPanel({
                     <span className={statusBadgeClass(school.status)}>
                       {STATUS_LABELS[school.status] ?? school.status}
                     </span>
+                    <span className="badge">
+                      {school.source === 'user' ? '用户自建' : '平台预置'}
+                    </span>
                     {school.city ? <span className="badge">{school.city}</span> : null}
                     <span className="badge">
                       profile {school.profileVersion ?? '未发布'}

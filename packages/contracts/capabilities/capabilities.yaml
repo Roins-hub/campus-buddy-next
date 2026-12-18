@@ -36,7 +36,7 @@ capabilities:
 
   - id: CAP-SCHOOL
     name: 学校目录与策略
-    summary: 学校/校区目录、学校策略、校历与学期、profile 版本与适配器可用性。
+    summary: 学校/校区目录、学校策略、校历与学期、profile 版本、用户自建学校与自助适配器配置。
     stage: mvp
     owners: [fullstack, desktop]
     surfaces: [desktop, cloud, console]
@@ -46,17 +46,24 @@ capabilities:
     contracts:
       openapi:
         - GET /v1/schools
+        - POST /v1/schools
+        - GET /v1/schools/mine
         - GET /v1/schools/{slug}
         - GET /v1/schools/{slug}/profile
         - GET /v1/schools/{slug}/calendar
         - GET /v1/schools/{slug}/connectors
-      ipc: [campus:school:list, campus:school:select]
-      events: [school.profile.updated, school.calendar.updated]
+        - GET /v1/schools/{slug}/adapter
+        - PUT /v1/schools/{slug}/adapter
+      ipc: [campus:school:list, campus:school:select, campus:school:create]
+      events: [school.profile.updated, school.calendar.updated, school.self_created, school.adapter.updated]
     acceptance:
       - 客户端可按名称、简称、城市、域名搜索并选择学校。
       - 学校停用后客户端进入只读/提示状态。
       - profile 升级可要求最低客户端版本。
       - 学校校历包含学期起止、第 1 周周一与假期；管理台保存后客户端刷新或次日生效，未配置时回退连接器/本地校历。
+      - 用户可自由添加自己的学校（不依赖平台预置）：提交即生效进入公共目录（source=user）、创建者自动成为维护者并自动获得绑定本校的 school_admin 控制台账号（初始密码仅返回一次）；学校 slug/名称/域名查重、每用户维护数量上限与封禁账号拒绝提交。
+      - 创建或维护学校时可自助填写简化适配器配置（cas/jw_password + 认证入口与教务根地址，必须 https 公网域名）；服务端自动派生 egressAllowlist 并生成只读连接器 profile（YYYY.MM.N 版本递增）与能力列表；未配置适配器时回退 ICS/CSV 手工导入、知识库与助手。
+      - 仅学校维护者可更新适配器配置（其他用户 403）；所有创建与适配器更新写审计（school.self_create / school.adapter.update），审计不含控制台初始密码。
 
   - id: CAP-CAMPUS-AUTH
     name: 校园统一认证与绑定

@@ -96,6 +96,11 @@ function App(): JSX.Element {
     setCommunityPostId(null)
   }, [])
 
+  const refreshSchools = useCallback(async (): Promise<void> => {
+    const result = await window.campusBuddy.school.list()
+    setSchools(result.items)
+  }, [])
+
   const loadCore = useCallback(async (): Promise<void> => {
     const api = window.campusBuddy
     const [infoRes, statusRes, listRes] = await Promise.all([
@@ -392,6 +397,7 @@ function App(): JSX.Element {
               await selectSchool(slug)
               setNotice({ tone: 'ok', text: '已选择学校，下一步绑定校园账号或导入手工课表' })
             }}
+            onSchoolsChanged={refreshSchools}
           />
         </div>
       </main>
@@ -602,6 +608,7 @@ function App(): JSX.Element {
                 await selectSchool(slug)
                 setNotice({ tone: 'ok', text: '已切换学校，原学校的绑定状态与缓存已清空' })
               }}
+              onSchoolsChanged={refreshSchools}
               onCancel={() => setShowSwitch(false)}
             />
           </div>

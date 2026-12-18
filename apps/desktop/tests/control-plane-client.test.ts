@@ -82,6 +82,7 @@ class FakeControlPlane {
     }
   }
   lastEmailCode = '654321'
+  createdSchools = new Map<string, { school: Record<string, any>; adapter: Record<string, any> | null }>()
   private server: Server
   private port = 0
 
@@ -300,6 +301,91 @@ class FakeControlPlane {
         channel: channel === 'beta' ? 'beta' : 'stable'
       }
       return this.send(res, 200, response)
+    }
+    if (method === 'POST' && path === '/v1/schools') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!req.headers['idempotency-key']) return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
+      const slug = String(body.slug ?? 'self-univ')
+      if (this.createdSchools.has(slug)) {
+        return this.problem(res, 409, 'CONFLICT', 'slug 已被占用')
+      }
+      const school = {
+        id: randomUUID(),
+        slug,
+        name: String(body.name ?? ''),
+        shortName: String(body.shortName ?? ''),
+        ...(typeof body.city === 'string' ? { city: body.city } : {}),
+        domains: Array.isArray(body.domains) ? body.domains.map(String) : [],
+        status: 'active',
+        source: 'user',
+        campuses: [{ id: 'main', name: '主校区' }],
+        policy: {}
+      }
+      const adapter =
+        body.adapter && typeof body.adapter === 'object'
+          ? (body.adapter as Record<string, any>)
+          : null
+      this.createdSchools.set(slug, { school, adapter })
+      return this.send(res, 201, {
+        school,
+        maintainer: {
+          role: 'owner',
+          userId: randomUUID(),
+          consoleUsername: 'owner-1234abcd',
+          consolePassword: 'init-pass-123456',
+          displayName: `${school.name}维护员`
+        }
+      })
+    }
+    const createdMatch = /^\/v1\/schools\/([a-z0-9-]+)(\/profile|\/adapter)?$/.exec(path)
+    if (method === 'GET' && createdMatch && this.createdSchools.has(createdMatch[1])) {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const slug = createdMatch[1]
+      const entry = this.createdSchools.get(slug)!
+      if (!createdMatch[2]) return this.send(res, 200, entry.school)
+      if (createdMatch[2] === '/profile') {
+        const capabilities = entry.adapter
+          ? [`auth.${entry.adapter.authMode}`, 'academic.calendar', 'academic.schedule']
+          : []
+        return this.send(res, 200, {
+          schoolId: entry.school.id,
+          profileVersion: '2026.12.1',
+          minClient: '1.0.0',
+          capabilities,
+          signatureRequired: false
+        })
+      }
+      if (!entry.adapter) return this.send(res, 200, { available: false, capabilities: [] })
+      const capabilities = [
+        `auth.${entry.adapter.authMode}`,
+        'academic.calendar',
+        'academic.schedule'
+      ]
+      return this.send(res, 200, {
+        available: true,
+        profileVersion: '2026.12.1',
+        capabilities,
+        config: entry.adapter,
+        profile: {
+          schemaVersion: 1,
+          profileVersion: '2026.12.1',
+          school: {
+            id: slug,
+            name: entry.school.name,
+            shortName: entry.school.shortName,
+            campuses: entry.school.campuses,
+            timezone: 'Asia/Shanghai',
+            locale: 'zh-CN'
+          },
+          adapter: {
+            kit: 'jwglxt_v9',
+            apiVersion: '1.2',
+            minClient: '1.0.0',
+            capabilities
+          },
+          egressAllowlist: ['ids.self.edu.cn', 'jw.self.edu.cn']
+        }
+      })
     }
     if (method === 'GET' && path.startsWith('/v1/schools/') && path !== '/v1/schools/example-univ/profile') {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
@@ -597,6 +683,72 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     const offline = await client.requestEmailCode('alice@example.com', 'bind_email')
     expect(offline.ok).toBe(false)
     expect(offline.error?.kind).toBe('UPSTREAM_DOWN')
+  })
+
+  it('P1-G 用户自建学校与自助适配器 profile 读取', async () => {
+    const server = new FakeControlPlane()
+    servers.push(server)
+    const baseUrl = await server.start()
+    const client = new ControlPlaneClient({
+      baseUrl,
+      stateFilePath: makeTempStateFile(),
+      appVersion: '0.1.0',
+      codec: plainCodec
+    })
+    const created = await client.createSchool({
+      slug: 'my-univ',
+      name: '我的大学',
+      shortName: '我的大',
+      city: '我的市',
+      domains: ['my.edu.cn'],
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'https://ids.self.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.self.edu.cn',
+        captchaType: 'slider'
+      }
+    })
+    expect(created.ok).toBe(true)
+    expect(created.school).toMatchObject({
+      id: expect.any(String),
+      slug: 'my-univ',
+      name: '我的大学',
+      source: 'user',
+      status: 'active',
+      capabilities: ['auth.cas', 'academic.calendar', 'academic.schedule']
+    })
+    expect(created.maintainer).toMatchObject({
+      role: 'owner',
+      consoleUsername: 'owner-1234abcd',
+      consolePassword: 'init-pass-123456'
+    })
+    expect(created.maintainer?.userId).toBeTruthy()
+
+    const adapter = await client.getSchoolAdapter('my-univ')
+    expect(adapter).toMatchObject({
+      available: true,
+      profileVersion: '2026.12.1',
+      capabilities: ['auth.cas', 'academic.calendar', 'academic.schedule'],
+      config: { authMode: 'cas', authEntryUrl: 'https://ids.self.edu.cn/authserver' }
+    })
+    expect(adapter?.profile).toMatchObject({
+      schemaVersion: 1,
+      profileVersion: '2026.12.1',
+      egressAllowlist: ['ids.self.edu.cn', 'jw.self.edu.cn']
+    })
+
+    const manual = await client.createSchool({ name: '手工导入大学', shortName: '手工大' })
+    expect(manual.ok).toBe(true)
+    expect(manual.school?.slug).toBe('self-univ')
+    expect(manual.school?.capabilities).toEqual([])
+    const manualAdapter = await client.getSchoolAdapter('self-univ')
+    expect(manualAdapter).toEqual({ available: false, capabilities: [] })
+    expect(await client.getSchoolAdapter('missing-univ')).toBeUndefined()
+
+    // 服务端冲突（409）映射为 CONFLICT
+    const duplicate = await client.createSchool({ slug: 'my-univ', name: '我的大学', shortName: '我的大' })
+    expect(duplicate.ok).toBe(false)
+    expect(duplicate.error?.kind).toBe('CONFLICT')
   })
 
   it('P1-E 更新检查：解析发布清单与不可用响应', async () => {

@@ -659,3 +659,43 @@ python scripts\validate_contracts.py
 - **收尾（F4）**：根 README、控制面/管理台/桌面端 README、`.env.example`、ADR 索引与本手记更新；CI 9/9 全绿后合并 main。
 - **下一步**：真实学校授权与真实模型接入、真实证书签名/公证/备案与生产监控后端接入；自动静默更新安装器、真实崩溃上报与
   Python 侧车分发正式方案；异步导出队列/定时清理任务；独立审计全文搜索引擎与审批超时提醒（当前子串匹配与人工处理）。
+
+## 18. P1-G 用户自建学校与自助适配器配置落地进展（2026-12-18 更新）
+
+- **范围与拍板**：学校接入不再依赖平台预置/预设列表：用户可在桌面端自由添加自己的学校，提交即生效进入公共目录
+  （无需平台预审，写查重/配额/审计/`source=user` 标识）；创建者自动成为该校维护者并获得绑定本校的 `school_admin`
+  控制台账号（初始密码仅响应返回一次，可维护校历/知识库/审核策略/审核队列/审计）；可选自助填写简化适配器配置
+  （cas/jw_password、认证入口与教务根地址、验证码类型、可选路径，仅允许 https 公网域名），服务端自动派生
+  egressAllowlist 并生成 `jwglxt_v9` 只读连接器 profile（`YYYY.MM.N` 版本递增）；未配置适配器时回退 ICS/CSV 手工导入 +
+  知识库/助手。不做平台预审/举报下架工作流、自定义字段映射/学期编码、任意脚本或非 https 地址、代理/存储校园密码、
+  新增第三方依赖。计划见 `docs/handover/P1-G-PLAN.md`，架构决策见 `docs/adr/0014-user-created-schools-and-self-adapter.md`。
+- **契约（G0）**：OpenAPI 升至 0.8.0：新增 `POST /v1/schools`、`GET /v1/schools/mine`、`GET/PUT /v1/schools/{slug}/adapter`
+  与 `SchoolSelfAdapterConfig/SchoolSelfCreate/SchoolMaintainerCredential/SchoolSelfCreateOut/SchoolMineList/SchoolAdapterOut`
+  6 个 schema；`School/AdminSchool` 增加 `source`；`ipc/channels.yaml` 新增 `campus:school:create`；
+  `capabilities.yaml` CAP-SCHOOL 同步；契约校验 21 checks、交叉引用 263 checks、文档链接通过。
+- **控制面（G1）**：新增迁移 `0008_user_created_schools`（`school.source` 默认 platform、`school_profile.adapter_config`
+  可空 JSON、`school_maintainer` 复合主键表）；`app/domains/school/self_service.py` 实现提交即生效建校（slug 自动生成、
+  名称去空白不区分大小写/域名交集/slug 查重 409、每用户维护数上限 `CAMPUS_CP_USER_SCHOOL_LIMIT=5` 409、封禁 403）、
+  自动写维护者与随机 `school_admin` 账号（用户名 `owner-<8hex>`、PBKDF2 密码哈希、审计 `school.self_create` 不含密码）、
+  自助适配器校验（https 公网域名、拒绝 IP/localhost/私有域/非 443 端口/查询片段，路径安全字符且禁 `..`/`//`）、
+  profile 生成（能力 = 所选认证 + academic.*、egressAllowlist 仅两个 URL 主机、legal.readOnly=true/
+  authorizationRef=USER-SELF-DECLARED、calendar 同步 `SchoolCalendar` 未配置时 terms 为空不编造学期、默认限速）；
+  `GET /schools/{slug}/adapter` 任意登录用户可读，`PUT` 仅维护者（其他用户 403、版本补丁号递增、审计
+  `school.adapter.update`）；公共/管理端学校视图返回 `source`；**97 pytest**（ruff 通过），新增 `test_user_schools.py`
+  与 `test_openapi_contract.py` 端点集更新。
+- **桌面端 / 管理台（G2）**：`SchoolSelect` 新增「添加我的学校」表单（基础信息 + 可选高级适配器配置），创建成功一次性展示
+  控制台维护者用户名/初始密码（提示立即保存）后再进入学校；`source=user` 卡片显示「用户自建」；IPC/类型/bridge/preload/
+  zod/mock/`ControlPlaneClient` 扩展 `createSchool`/`getSchoolAdapter`；`connector/launch.ts` 支持按学校 profile 覆盖与
+  禁用 fixture，新增 `connector/profile-files.ts`（写入 `userData/profiles/<slug>.profile.json` 并按校解析启动配置）；
+  `McpConnectorClient.reconfigure` 切校/切适配器版本时重启子进程（修复旧子进程退出误伤新进程 pending 请求）；
+  真实主进程在选校/连接器/教务 IPC 前按校准备连接器；管理台学校列表展示来源标签。桌面 **81 vitest**（新增
+  `connector-profile.test.ts`、MCP reconfigure、控制面客户端自建学校/适配器、IPC 全链路自建学校用例）；
+  typecheck/build 与管理台 typecheck/build 通过。
+- **真实集成（G3）**：新增 `apps/desktop/tests/integration-user-school.test.ts` 并加入 `test:integration`（八组），
+  真实控制面下覆盖用户 JWT 建校（含适配器）→ 公共目录/搜索可见 → `/schools/mine` 隔离 → adapter profile 写入本机 →
+  自动 `school_admin` 登录管理本校校历/知识库上传与检索/审核策略/审核队列 → 校历同步 profile → school_admin 越权 403 →
+  其他用户更新适配器 403、维护者更新刷新能力/白名单/版本 → 重复名称 409 → 审计可查且不含初始密码；本地真实集成 1/1 通过。
+- **收尾（G4）**：根 README、控制面/管理台/桌面端 README、`.env.example`、ADR 索引与本手记更新；
+  全量校验通过后分支 `feat/p1-g-user-created-schools` → PR → CI 9/9 全绿 → merge main。
+- **下一步**：真实学校网页结构差异下的适配器扩展（更多 kit、字段映射/学期编码可视化配置）、违规学校用户侧举报与平台处置联动、
+  真实学校授权与真实模型接入、真实证书签名/公证/备案与生产监控后端接入、自动静默更新安装器与崩溃上报、异步导出/清理定时任务。
