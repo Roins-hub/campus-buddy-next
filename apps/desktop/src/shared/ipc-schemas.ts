@@ -291,7 +291,24 @@ export const ipcSchemas = {
     })
     .strict(),
   'campus:privacy:export': empty,
-  'campus:privacy:delete': z.object({ confirm: z.literal(true) }).strict()
+  'campus:privacy:delete': z.object({ confirm: z.literal(true) }).strict(),
+  'campus:model:get': empty,
+  'campus:model:set': z
+    .object({
+      enabled: z.boolean(),
+      baseUrl: z.string().max(2048),
+      model: z.string().max(128),
+      apiKey: z.string().max(512).optional(),
+      clearApiKey: z.boolean().optional()
+    })
+    .strict(),
+  'campus:model:test': z
+    .object({
+      baseUrl: z.string().max(2048),
+      model: z.string().max(128),
+      apiKey: z.string().max(512).optional()
+    })
+    .strict()
 } as const
 
 export type IpcChannel = keyof typeof ipcSchemas

@@ -16,7 +16,7 @@ from typing import Any
 from .config import Settings
 from .config import settings as default_settings
 from .errors import AgentError
-from .model_client import ControlPlaneModelClient, ModelClient, ModelToolCall
+from .model_client import ByokModelClient, ControlPlaneModelClient, ModelClient, ModelToolCall
 from .policy import (
     build_context,
     extract_citations,
@@ -253,7 +253,21 @@ class AgentRuntime:
                 *history,
                 {"role": "user", "content": request.text},
             ]
-            model = self._resolve_model(token, request.school_id)
+            model = (
+                request.byok_model.model
+                if request.byok_model is not None
+                else self._resolve_model(token, request.school_id)
+            )
+            chat_client: ModelClient = (
+                ByokModelClient(
+                    request.byok_model.base_url,
+                    request.byok_model.api_key,
+                    request.byok_model.model,
+                    self.settings.request_timeout_seconds,
+                )
+                if request.byok_model is not None
+                else self.model_client
+            )
             provider = self.tool_provider_factory(request)
             citations: dict[tuple[str, int], dict[str, Any]] = {}
             tool_call_count = 0
@@ -276,7 +290,7 @@ class AgentRuntime:
                     payload["schoolId"] = request.school_id
                 answer_parts: list[str] = []
                 tool_calls: list[ModelToolCall] = []
-                for kind, value in self.model_client.stream_chat(token, payload):
+                for kind, value in chat_client.stream_chat(token, payload):
                     if state.cancel.is_set():
                         state.finish(
                             "failed",

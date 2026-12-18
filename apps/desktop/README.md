@@ -282,14 +282,21 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 
 已在本机验证：`npm run package:dir` 与 `npm run package:win` 成功生成 `win-unpacked/`（`app.asar` 含 `out/main`、`out/preload`、`out/renderer`、`node_modules/zod` 与 `package.json`）、NSIS 安装包与便携版 exe（未签名）。
 
+## BYOK 自定义模型（P1-J）
+
+- “我的”页“助手模型（BYOK 自定义模型）”卡片：启用开关、常用预设（OpenAI / DeepSeek / 通义千问兼容 / Ollama 本地 / LM Studio 本地）、自定义 Base URL（仅 http/https、禁止内嵌凭据与查询参数，自动兼容粘贴完整 `/chat/completions`）、模型名称、API Key（留空保持已保存值、支持一键清除）、保存设置与测试连接（优先 `GET /models` 返回模型列表，404/405 回退最小 `/chat/completions` 校验模型名与地址）。
+- 存储与安全：非密钥配置写 `userData/model/model-settings.json`；API Key 经 Electron `safeStorage` 加密写 `userData/model/model-secret.json`（开发/测试不可用时退回 `plain:` 演示编码）；渲染层只拿 `apiKeySet` 与 `apiKeyMasked`（如 `••••1234`），不回传明文。
+- 直连链路：启用后桌面主进程每次发送消息把 `byokModel` 附带到本机 agent-runtime 运行请求，由 `ByokModelClient` 直连用户配置的 OpenAI 兼容 `/chat/completions`（支持流式 SSE 与非流式 JSON、工具调用与工具结果回传），不经过控制面模型网关；知识库检索仍走控制面，工具桥仍只读。关闭后沿用控制面默认模型网关。
+- 错误与提示：401/403 → `MODEL_AUTH_FAILED`；400/404/422 → `MODEL_CONFIG_INVALID`；超时/网络/5xx → `MODEL_UNAVAILABLE`；429 → `RATE_LIMITED`。API Key 不写入日志、事件或错误信封；助手页在启用时显示“自定义模型 · 模型名”徽标。离线演示（mock）模式下设置可保存/测试，对话仍使用本地演示回答。
+
 ## 当前限制（M4 范围外）
 
-- 真实学校默认仍为 `example-univ` 虚构 profile + 匿名化 HTML fixture；P1-G 起用户可在桌面端提交即生效添加自己的学校并自助配置只读适配器（仅 https 公网域名），P1-I 起可选择 `jwglxt_v9`/`jwglxt_v9_json` 协议族并可视化配置课表字段映射与学期编码（保存前可先诊断）；真实学校页面/接口结构差异导致解析失败时仍按 `SCHEMA_CHANGED` 返回而不是伪造数据，真实学校接入需授权与实测，见 [docs/pilot/](../../docs/pilot/README.md)。
+- 真实学校默认仍为 `example-univ` 虚构 profile + 匿名化 HTML fixture；P1-G 起用户可在桌面端提交即生效添加自己的学校并自助配置只读适配器（仅 https 公网域名），P1-I 起可选择 `jwglxt_v9`/`jwglxt_v9_json` 协议族并可视化配置课表字段映射与学期编码（保存前可先诊断）；P1-J 起连接器支持按 `authMode` 分支（CAS / 教务密码）、正方 v9 RSA 公钥识别加密密码、会话失效自动重登一次、真实表头列映射与 JSON POST 表单；真实学校页面/接口结构差异导致解析失败时仍按 `SCHEMA_CHANGED` 返回而不是伪造数据，真实学校接入仍需授权样例实测（特别是真实正方 RSA 登录页与真实表格字段），见 [docs/pilot/](../../docs/pilot/README.md)。
 - `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
 - 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
-- 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。
-- 学校目录为控制面返回的学校（seed 的 `example-univ`、管理台新建/编辑/停用学校与 P1-G 用户自建学校）；用户自建学校适配器暂仅支持 `jwglxt_v9` 默认字段映射与 cas/jw_password 认证，暂不支持自定义字段映射/学期编码、平台预审或用户自助下架；知识库管理后台上传、自动更新、诊断包导出、离线缓存策略与历史学期切换不在本切片。
+- 连接器进程重启后内存会话丢失，但钥匙串保留凭据时会在下次教务查询时自动重登一次；需要验证码/二次验证或密码已变更时会返回 `AUTH_REQUIRED` 并提示重新绑定（错误密码会清除本机凭据，避免重复尝试锁号）。
+- 学校目录为控制面返回的学校（seed 的 `example-univ`、管理台新建/编辑/停用学校与 P1-G 用户自建学校）；用户自建学校适配器支持 `jwglxt_v9` / `jwglxt_v9_json`、cas / jw_password 与自定义字段映射/学期编码（桌面端维护者与 P1-J 管理台均可编辑）；平台预审、用户自助下架、知识库管理后台上传、自动静默安装、诊断包导出、离线缓存策略与历史学期切换不在当前切片。
 - 隐私 P1-D 边界：不做跨设备导出包推送与邮件发送、不做异步导出队列；用途同意按 `purpose + policyVersion` 记录（当前主要门禁 `privacy_summary@2026-12-17`）；删除账号后到期硬删由运维执行控制面 `python -m app.privacy_purge`。
 - 搭子 P1-C 边界：不做失物招领/二手/活动报名/实时 IM/图片上传/跨校社交/作者删除帖子/申请撤回/评论点赞；mock 模式以自动复核模拟管理台（真实模式的新帖先审后发，需由 `apps/console` 管理台处置）；帖子编辑仅支持待审/驳回状态，已发布帖子只能切换联系方式可见性、关闭或删除（不做）。
-- 助手 P1-B 边界：默认使用控制面 `mock` 模型回放（确定性规则），不代表真实模型效果；真实云端模型需在控制面配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*`（OpenAI 兼容协议）后启用。会话历史仅保存在本地 agent-runtime 内存，重启应用/运行进程即清空；暂不支持跨设备同步与多会话列表。
+- 助手 P1-B 边界：默认使用控制面 `mock` 模型回放（确定性规则），不代表真实模型效果；真实云端模型可由部署方在控制面配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*`，或由用户在桌面端“我的 → 助手模型（BYOK）”配置自己的 OpenAI 兼容模型（自定义 Base URL/模型/API Key，本机加密存储并直连，P1-J）。会话历史仅保存在本地 agent-runtime 内存，重启应用/运行进程即清空；暂不支持跨设备同步与多会话列表。
 - 打包产物当前只包含桌面端（mock 模式可离线演示；`real` 模式需要本机 Python 的 agent-runtime 与连接器，侧车打包属于试点发布待办）。

@@ -91,6 +91,7 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
   const [activeRunId, setActiveRunId] = useState<string | null>(null)
   const [noticeAcknowledged, setNoticeAcknowledged] = useState<boolean | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [byokModel, setByokModel] = useState<string | null>(null)
 
   const activeRunIdRef = useRef<string | null>(null)
   const lastPromptRef = useRef<string>('')
@@ -112,6 +113,21 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
       }
     })
     return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void window.campusBuddy.model
+      .get()
+      .then((result) => {
+        if (active && result.ok && result.config?.enabled && result.config.model) {
+          setByokModel(result.config.model)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
   }, [])
 
   useEffect(() => {
@@ -259,13 +275,16 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
           title="助手"
           description={`${school.name} · 校内制度检索与只读查询（回答仅供参考，以学校官方为准）`}
         />
-        <button
-          type="button"
-          className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
-          onClick={() => void clearConversation()}
-        >
-          清空会话
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {byokModel ? <Badge tone="slate">自定义模型 · {byokModel}</Badge> : null}
+          <button
+            type="button"
+            className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
+            onClick={() => void clearConversation()}
+          >
+            清空会话
+          </button>
+        </div>
       </div>
 
       {noticeAcknowledged === false ? (

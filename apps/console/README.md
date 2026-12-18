@@ -107,6 +107,12 @@ npm run dev   # http://127.0.0.1:3100
 - 发布管理不接触签名私钥与证书（私钥只在发布流水线环境变量）；控制面仅校验签名格式并存储公开清单字段，
   桌面端自行用构建期公钥校验清单签名后才提示更新；发布回滚写审计，不影响已发布客户端的数据与登录状态。
 
+## 自建学校适配器配置（P1-J）
+
+- `SchoolsPanel` 每所学校条目新增“适配器配置”按钮：打开面板读取 `GET /api/admin/schools/{id}/adapter` 并预填现有配置（未配置时给默认值），可编辑认证方式（cas / jw_password）、验证码类型、协议族 kit（jwglxt_v9 / jwglxt_v9_json）、认证入口 URL、教务系统根地址、课表/成绩/考试路径、课表字段映射（6 项）与学期编码（3 项），保存调用 `PUT /api/admin/schools/{id}/adapter` 并展示新的 profile 版本与能力。
+- 权限与校验：控制面仅允许 `platform_admin`（任意学校）或本校 `school_admin`（仅 `schoolId` 对应学校）访问；校验规则与用户自助配置一致（https 公网域名、路径安全、字段/编码格式），保存写审计 `school.adapter.update`（`actor_type=admin`）并递增 profile 版本。
+- BFF 白名单 `app/api/admin/[...path]/route.ts` 仅放行 `GET/PUT schools/{uuid}/adapter`；说明文案提示仅配置只读入口并需学校授权。
+
 ## 脚本与 CI
 
 ```powershell

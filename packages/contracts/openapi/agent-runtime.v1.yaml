@@ -191,6 +191,20 @@ components:
           type: boolean
           default: false
           description: 为 true 时清空该 conversationId 的历史上下文（换号/切校/手动清空时使用）
+        byokModel:
+          $ref: "#/components/schemas/ByokModel"
+          description: |
+            桌面端 BYOK 自定义模型配置（可选）。存在时本次运行由本机直连用户配置的
+            OpenAI 兼容 `/chat/completions`（Base URL 如 https://api.openai.com/v1），不经过控制面模型网关；
+            API Key 仅用于本次请求头，不落盘、不写日志。未提供时沿用控制面 `/v1/ai/chat`。
+    ByokModel:
+      type: object
+      additionalProperties: false
+      required: [baseUrl, model]
+      properties:
+        baseUrl: { type: string, format: uri, minLength: 8, maxLength: 2048 }
+        apiKey: { type: string, maxLength: 512, default: "" }
+        model: { type: string, minLength: 1, maxLength: 128 }
     RunAccepted:
       type: object
       additionalProperties: false

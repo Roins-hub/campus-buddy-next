@@ -19,6 +19,12 @@ export interface AgentRunCreatePayload {
   capabilities?: string[]
   toolBridge?: AgentToolBridge
   resetHistory?: boolean
+  /** BYOK 自定义模型（仅本次运行使用；API Key 只在内存与请求体中，不落盘、不写日志） */
+  byokModel?: {
+    baseUrl: string
+    apiKey: string
+    model: string
+  }
 }
 
 export interface AgentRunEvent {

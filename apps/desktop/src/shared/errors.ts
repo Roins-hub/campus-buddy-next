@@ -21,7 +21,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   FORBIDDEN: '没有权限执行该操作',
   NOT_FOUND: '请求的内容不存在',
   CONFLICT: '操作冲突，请刷新后重试',
-  INTERNAL: '服务内部错误，请稍后重试'
+  INTERNAL: '服务内部错误，请稍后重试',
+  MODEL_CONFIG_INVALID: '自定义模型配置无效，请检查 Base URL 与模型名称',
+  MODEL_AUTH_FAILED: '自定义模型服务认证失败，请检查 API Key',
+  MODEL_UNAVAILABLE: '自定义模型服务暂时不可用，请检查 Base URL 与网络'
 }
 
 export function describeError(error?: { kind?: string; message?: string } | null): string {

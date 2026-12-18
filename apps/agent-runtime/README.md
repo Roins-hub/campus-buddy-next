@@ -102,6 +102,13 @@ SSE 每帧带 `id`（递增 seq）与 `event`，`data` 为 `{runId, seq, event, 
 | `run.completed` | `{content, citations, toolCalls}`，`citations` 含文档标题/页码/来源/摘录 |
 | `run.failed` | `{kind, message, retryable}`（取消时为 `CANCELLED`） |
 
+## BYOK 自定义模型（P1-J）
+
+- `POST /v1/runs` 可选字段 `byokModel: { baseUrl, apiKey?, model }`（OpenAPI `agent-runtime.v1.yaml` 已定义并校验 http/https、禁止内嵌凭据/查询参数、自动剥离 `/chat/completions`）。
+- 存在 `byokModel` 时本次运行由 `ByokModelClient` 直连 `${baseUrl}/chat/completions`（OpenAI 兼容），不调用控制面 `/v1/ai/chat` 与 `/v1/ai/models`；支持流式 SSE 与非流式 JSON、工具定义下发（`tools` 中白名单工具）、`toolCalls/toolCallId` 与标准 OpenAI 格式互转、`knowledge_search` 仍由原控制面客户端处理。
+- 错误映射：401/403 → `MODEL_AUTH_FAILED`；400/404/422 → `MODEL_CONFIG_INVALID`；429 → `RATE_LIMITED`；超时/网络/5xx → `MODEL_UNAVAILABLE`；API Key 仅用于本次请求头，不写日志、不进入事件或错误信封。
+- 未提供 `byokModel` 时沿用控制面模型网关（`/v1/ai/chat`），行为不变。
+
 ## 安全与隐私边界
 
 - 不接收、不记录校园密码/Cookie/验证码；工具只读（写操作不提供）。

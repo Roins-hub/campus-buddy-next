@@ -1728,6 +1728,63 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
+  /admin/schools/{id}/adapter:
+    get:
+      tags: [Admin]
+      operationId: adminGetSchoolAdapter
+      summary: 读取学校自助适配器配置与生成的 profile（管理端）
+      description: |
+        仅 platform_admin 或本校 school_admin 可访问；返回 available、config、capabilities 与不含密钥的 profile。
+        尚未配置适配器时 available=false。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 适配器配置与 profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolAdapterOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Admin]
+      operationId: adminPutSchoolAdapter
+      summary: 更新学校自助适配器配置（管理端）
+      description: |
+        校验规则与用户自助配置一致（https 公网域名、路径安全、kit/字段映射/学期编码）；更新后 capabilities、
+        profileVersion（YYYY.MM.N 补丁号递增）与 egressAllowlist 自动重算，并写审计 school.adapter.update
+        （actor_type=admin）。仅 platform_admin 或本校 school_admin 可调用。
+      security:
+        - adminAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
+      responses:
+        "200":
+          description: 更新后的适配器配置与 profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolAdapterOut" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
   /admin/schools/{id}/knowledge/docs:
     get:
       tags: [Admin]

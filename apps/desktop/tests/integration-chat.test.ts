@@ -381,8 +381,9 @@ describeIntegration('真实助手闭环集成（控制面 + agent-runtime + 连�
       expect(serialized).not.toContain('20230134')
       expect(serialized).not.toContain('20239999')
       expect(serialized).not.toContain('20****34')
-      expect(toolBridge.activeTokenCount).toBe(0)
+      // 先等后端运行清理完成（finally 中吊销工具桥令牌），再断言令牌已归零，避免竞态误报
       await waitFor(() => (chat.activeRunCount === 0 ? true : undefined), '运行清理')
+      expect(toolBridge.activeTokenCount).toBe(0)
     } finally {
       chat.dispose()
       supervisor.stop()

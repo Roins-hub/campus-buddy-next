@@ -20,6 +20,7 @@
 | [0016](0016-adapter-config-and-kits.md) | 自助适配器可配置协议族 kit（`jwglxt_v9` HTML / `jwglxt_v9_json` JSON）、课表字段映射与学期编码覆盖合并；连接器实际使用字段映射/学期编码；桌面端「我维护的学校」在线编辑保存与草稿诊断 | 已接受 |
 | [0017](0017-desktop-experience-and-update-install.md) | 桌面端体验完善：课表/成绩/考试排序分组与概览、主进程桌面通知轮询（基线防补弹+开关+点击跳转）、更新安装包流式下载 sha256 复核与限定目录启动安装、Windows 未签名预览打包 | 已接受 |
 | [0018](0018-desktop-original-design-system-and-motion.md) | 桌面端界面对齐原项目（`Roins-hub/campus-buddy`）暖中性设计系统：浅/深/跟随系统令牌、胶囊按钮与卡片、圆角侧边栏与滑动选中填充、自定义 Select 替换全部原生下拉、页面/列表/消息/弹层/主题过渡与原项目 motion 令牌动效 | 已接受 |
+| [0019](0019-real-login-byok-and-admin-adapter-editor.md) | 连接器真实登录补齐（按 `authMode` 分支、正方 v9 RSA 公钥识别加密、单次静默重登、真实表头/JSON POST 解析扩展）、桌面端 BYOK 自定义模型（本机加密存储 + agent-runtime 直连自定义 URL）、管理台自建学校适配器编辑与学生端/管理端契约放宽 | 已接受 |
 
 ## 何时新增 ADR
 

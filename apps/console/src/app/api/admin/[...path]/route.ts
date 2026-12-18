@@ -25,12 +25,14 @@ function allowedRoute(method: string, segments: string[]): boolean {
     ) {
       return true
     }
-    // P1-E1：学校校历 / 知识库文档列表 / 审核策略
+    // P1-E1/P1-J：学校校历 / 适配器配置 / 审核策略
     if (
       segments.length === 3 &&
       segments[0] === 'schools' &&
       UUID_RE.test(segments[1]) &&
-      (segments[2] === 'calendar' || segments[2] === 'moderation-policy')
+      (segments[2] === 'calendar' ||
+        segments[2] === 'adapter' ||
+        segments[2] === 'moderation-policy')
     ) {
       return true
     }
@@ -109,7 +111,9 @@ function allowedRoute(method: string, segments: string[]): boolean {
       segments.length === 3 &&
       segments[0] === 'schools' &&
       UUID_RE.test(segments[1]) &&
-      (segments[2] === 'calendar' || segments[2] === 'moderation-policy')
+      (segments[2] === 'calendar' ||
+        segments[2] === 'adapter' ||
+        segments[2] === 'moderation-policy')
     )
   }
   if (method === 'DELETE') {

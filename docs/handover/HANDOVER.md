@@ -813,3 +813,21 @@ python scripts\validate_contracts.py
   `release/campus-buddy-0.1.0-x64-setup.exe`（123,097,539 bytes，sha256 `BC6DD40F6E649C1A5246DBA6A511DBC4993E92E16BC5CB8A3D6BCD9A766F6B47`）与
   `release/campus-buddy-0.1.0-x64-portable.exe`（111,611,482 bytes，sha256 `00748FEC96748B6EBF8F54D30AAF6DD218F2683DB156430E9CF12949DA4942E0`）。
 - **收尾**：新增 ADR-0018、ADR 索引、桌面端 README 与根 README 更新；分支 `feat/p1-j-ui-original-style-motion` → PR → CI 9/9 → merge main。
+
+## 22. 真实登录/解析补齐、桌面端 BYOK 自定义模型与管理台适配器编辑（2026-12-18 更新）
+
+- **范围与拍板**：用户要求补齐三项：① 连接器真实登录能力（`authMode` 分支、正方 v9 RSA 公钥加密、验证码/MFA/失败即停、会话失效单次静默重登、真实 HTML 表格/JSON POST 解析）；② 模型接入，明确选择**桌面端 BYOK 自定义模型（自定义 Base URL/模型/API Key）**；③ 管理台自建学校适配器编辑界面。架构决策见 `docs/adr/0019-real-login-byok-and-admin-adapter-editor.md`。
+- **连接器（P1-J）**：
+  - `cas.py` 按 `profile.auth.primary/methods` 分支 `cas` / `jw_password`；`jw_password` 走教务登录页并识别内联 PEM / `modulus+exponent` / 正方 `login_getPublicKey.html` 公钥，使用新增 `rsa_util.py`（纯标准库、零新增依赖）做 PKCS#1 v1.5 随机填充加密后提交；无法获取/解析公钥返回 `SCHEMA_CHANGED` 且不 POST 密码；验证码缺失 `CAPTCHA_REQUIRED`、MFA `MFA_REQUIRED`、错误密码只 POST 一次。
+  - `runtime.py` 会话失效（未绑定、Cookie 清空、401/403/登录页）时读取钥匙串凭据自动重登**一次**并重试一次；验证码/MFA 阻断返回 `AUTH_REQUIRED` 并提示重绑；`AUTH_FAILED` 同时清除本机凭据防止重复尝试锁号。
+  - `jwglxt.py`：真实 HTML 表格支持表头别名→列下标映射（课表/成绩/考试，非默认列序与无 `data-role` 按表头/`id` 识别，`data-*` 属性保持优先）；`jwglxt_v9_json` 优先 POST 表单 `xnm/xqm`，404/405 回退 GET，未传学期时按 profile 校历与当前日期推断当前学期。
+  - 新增 `tests/test_real_login_and_parsing.py`（15 项）覆盖 RSA 加密可解密、内联公钥、验证码/MFA/错误密码/公钥失败、401 与 Cookie 清空重登、错误密码清凭据不重试、验证码重登重绑、真实表头列序、JSON POST 与推断学期；连接器全量 **67 pytest + ruff**。
+- **桌面端 BYOK 自定义模型**：
+  - 新增 IPC `campus:model:get/set/test`（channels.yaml + zod + preload/bridge/ipc 全链路）与 `ModelConfigService`：非密钥配置写 `userData/model/model-settings.json`，API Key 经 `safeStorage` 加密写 `model-secret.json`（不可用时 `plain:` 演示编码），渲染层只拿 `apiKeySet/apiKeyMasked`；校验 http/https、禁止内嵌凭据/查询参数、兼容粘贴完整 `/chat/completions`；测试连接优先 `GET /models`（返回模型列表），404/405 回退最小 `/chat/completions`，映射 401/403、400/404/422、429、网络失败。
+  - “我的”页新增“助手模型（BYOK 自定义模型）”卡片：启用开关、常用预设（OpenAI/DeepSeek/通义千问兼容/Ollama/LM Studio）、Base URL、模型名称、API Key（留空保持/清除已保存 Key）、保存与测试连接；助手页启用时显示“自定义模型 · 模型名”徽标；mock 模式说明仍使用本地演示回答。
+  - `RealChatBackend` 在启用时把 `byokModel` 附带到本机 agent-runtime 运行载荷；agent-runtime `RunCreateRequest` 新增 `byokModel`（OpenAPI 已更新），新增 `ByokModelClient` 直连用户配置的 OpenAI 兼容 `/chat/completions`（SSE 与非流式 JSON、工具定义与 `toolCalls/toolCallId` 转换、`knowledge_search` 仍走控制面），错误映射 `MODEL_AUTH_FAILED/MODEL_CONFIG_INVALID/MODEL_UNAVAILABLE/RATE_LIMITED`，API Key 只用于请求头、不进事件/日志/错误信封；未启用时沿用控制面模型网关。
+  - 新增 `tests/model-config.test.ts`（5 项）、`tests/model-byok-chat.test.ts`（2 项）、IPC 用例与 agent-runtime `tests/test_byok.py`（5 项）。
+- **管理台适配器编辑**：控制面新增 `GET/PUT /v1/admin/schools/{school_id}/adapter`（`platform_admin` 任意学校 / `school_admin` 仅本校，沿用自助适配器校验与 profile 生成，审计 `school.adapter.update` actor_type=admin，OpenAPI 与契约操作集更新）；BFF 白名单放行 `schools/{uuid}/adapter`；`SchoolsPanel` 每校新增“适配器配置”面板（认证方式/验证码/kit/URL/三条路径/6 字段映射/3 学期编码、profile 版本与能力展示）；控制面新增 `test_admin_adapter.py`（2 项）全量 **101 pytest + ruff**，console `typecheck` + `build` 通过。
+- **验证**：控制面 101 pytest；连接器 67 pytest；agent-runtime 37 pytest；桌面端 106 vitest（8 组真实集成默认跳过）+ typecheck + build；真实端到端集成 **8/8 通过**（修复 `integration-chat` 令牌吊销断言的既有竞态：先等待运行清理再断言 `activeTokenCount=0`）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项、文档链接检查通过。
+- **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,101,159 bytes，sha256 `EEBFA0BDAFFCCAE30B65CE7DBE26EB68A8D5AC9593135596E1830881CB42F098`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,612,597 bytes，sha256 `F286F95F5E2C19716068D9A08466245FB3F06DC23B6A396BF814EB6B088BA791`）。
+- **仍依赖外部条件**：真实正方 v9 登录页可能存在额外 JS 加密变体（盐值/滑块等）与页面结构差异，需学校书面授权与真实样例联调；BYOK 真实模型效果与可用模型列表取决于用户配置的模型服务网络与密钥；安装包仍未签名，Python 连接器/运行时侧车未随包分发，mock 模式离线可演示、真实模式需本机控制面与 Python 环境。

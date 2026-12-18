@@ -122,6 +122,49 @@ export interface AuditLogListResponse {
 }
 
 // ---------------------------------------------------------------------------
+// P1-J 自建学校适配器配置
+// ---------------------------------------------------------------------------
+export type AdapterAuthMode = 'cas' | 'jw_password'
+export type AdapterCaptchaType = 'none' | 'image' | 'slider' | 'sms'
+export type AdapterKit = 'jwglxt_v9' | 'jwglxt_v9_json'
+
+export interface AdapterFieldMap {
+  courseName?: string
+  teacher?: string
+  weekday?: string
+  periods?: string
+  weeks?: string
+  location?: string
+}
+
+export interface AdapterTermEncoding {
+  '1'?: string
+  '2'?: string
+  '3'?: string
+}
+
+export interface SchoolSelfAdapterConfig {
+  authMode: AdapterAuthMode
+  authEntryUrl: string
+  academicBaseUrl: string
+  captchaType?: AdapterCaptchaType
+  kit?: AdapterKit
+  schedulePath?: string
+  gradesPath?: string
+  examsPath?: string
+  fieldMap?: AdapterFieldMap
+  termEncoding?: AdapterTermEncoding
+}
+
+export interface SchoolAdapterInfo {
+  available: boolean
+  profileVersion?: string
+  capabilities: string[]
+  config?: SchoolSelfAdapterConfig
+  profile?: Record<string, unknown>
+}
+
+// ---------------------------------------------------------------------------
 // P1-E1 内容配置（校历 / 知识库 / 审核策略）
 // ---------------------------------------------------------------------------
 export interface SchoolTerm {

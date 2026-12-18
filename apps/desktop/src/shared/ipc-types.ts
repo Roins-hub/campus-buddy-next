@@ -601,6 +601,45 @@ export interface UpdateInstallResult {
   error?: WireError
 }
 
+/** BYOK 自定义模型设置（API Key 只在主进程加密保存，渲染层只拿掩码状态与保存结果）。 */
+export interface ModelSettings {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  apiKeySet: boolean
+  apiKeyMasked?: string
+}
+
+export interface ModelSettingsInput {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  /** 留空表示保持已保存的 API Key；传入非空值则替换 */
+  apiKey?: string
+  /** 清除已保存的 API Key */
+  clearApiKey?: boolean
+}
+
+export interface ModelSettingsResult {
+  ok: boolean
+  config?: ModelSettings
+  error?: WireError
+}
+
+export interface ModelTestInput {
+  baseUrl: string
+  model: string
+  /** 留空时使用已保存的 API Key 进行测试 */
+  apiKey?: string
+}
+
+export interface ModelTestResult {
+  ok: boolean
+  message?: string
+  models?: string[]
+  error?: WireError
+}
+
 /** 桌面通知点击后主进程推送给渲染进程的事件负载（campus:notify:open）。 */
 export interface NotifyOpenPayload {
   notificationId: string

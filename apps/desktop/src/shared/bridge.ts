@@ -33,6 +33,10 @@ import type {
   LoginRequest,
   LoginResult,
   MarkAllReadResult,
+  ModelSettingsInput,
+  ModelSettingsResult,
+  ModelTestInput,
+  ModelTestResult,
   MyApplicationListResult,
   NotificationListResult,
   NotifyOpenPayload,
@@ -120,6 +124,12 @@ export interface CampusBuddyBridge {
   }
   shell: {
     openExternal: (payload: { url: string }) => Promise<OkResult>
+  }
+  /** BYOK 自定义模型设置（API Key 只保存于主进程加密文件，读取只返回掩码状态） */
+  model: {
+    get: () => Promise<ModelSettingsResult>
+    set: (payload: ModelSettingsInput) => Promise<ModelSettingsResult>
+    test: (payload: ModelTestInput) => Promise<ModelTestResult>
   }
   update: {
     check: (payload?: { channel?: 'stable' | 'beta' }) => Promise<UpdateCheckResult>
