@@ -277,6 +277,22 @@ class SchoolSelfCreate(CamelModel):
         return value
 
 
+class SchoolAdapterPreviewIn(CamelModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    short_name: str | None = Field(default=None, min_length=2, max_length=24)
+    config: SchoolSelfAdapterConfig
+
+    @field_validator("name", "short_name")
+    @classmethod
+    def _clean_optional_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if len(stripped) < 2:
+            raise ValueError("至少 2 个字符")
+        return stripped
+
+
 class SchoolMaintainerCredentialOut(CamelModel):
     role: str
     user_id: uuid.UUID

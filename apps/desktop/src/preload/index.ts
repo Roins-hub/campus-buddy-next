@@ -3,6 +3,8 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { CampusBuddyBridge } from '../shared/bridge'
 import type {
   AcademicResponse,
+  AdapterDiagnosisInput,
+  AdapterDiagnosisResult,
   AppealResult,
   ApplicationListResult,
   ApplicationResult,
@@ -86,7 +88,9 @@ const campusBuddy: CampusBuddyBridge = {
     select: (payload: { schoolSlug: string }) =>
       invoke<SchoolSelectResult>('campus:school:select', payload),
     create: (payload: SchoolCreateInput) =>
-      invoke<SchoolCreateResult>('campus:school:create', payload)
+      invoke<SchoolCreateResult>('campus:school:create', payload),
+    diagnoseAdapter: (payload: AdapterDiagnosisInput) =>
+      invoke<AdapterDiagnosisResult>('campus:school:diagnoseAdapter', payload)
   },
   connector: {
     status: () => invoke<ConnectorStatus>('campus:connector:status'),

@@ -2,6 +2,7 @@
 
 import type {
   AcademicResponse,
+  AdapterDiagnosisResult,
   AppealResult,
   ApplicationListResult,
   ApplicationResult,
@@ -49,6 +50,7 @@ import type {
   SchoolCreateResult,
   SchoolItem,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   UserProfileResult,
   WireError
 } from '../../shared/ipc-types'
@@ -69,6 +71,12 @@ export interface PrivacyExportPayload {
   content: string
 }
 
+export interface SchoolAdapterPreviewResult {
+  ok: boolean
+  adapter?: SchoolAdapterInfo
+  error?: WireError
+}
+
 export interface ControlPlaneBackend {
   status(schoolId?: string): MaybePromise<AuthStatus>
   login(request: LoginRequest): MaybePromise<LoginResult>
@@ -81,6 +89,12 @@ export interface ControlPlaneBackend {
   createSchool?(input: SchoolCreateInput): MaybePromise<SchoolCreateResult>
   /** 真实控制面：读取用户自建学校的自助适配器配置与生成 profile（未配置/失败返回 undefined） */
   getSchoolAdapter?(slug: string): Promise<SchoolAdapterInfo | undefined>
+  /** 真实控制面：预览自助适配器配置生成的 profile（不落库、不访问学校系统） */
+  previewSchoolAdapter?(input: {
+    adapter: SchoolSelfAdapterConfig
+    name?: string
+    shortName?: string
+  }): Promise<SchoolAdapterPreviewResult>
   /** 真实控制面：读取学校校历配置（未配置/404 返回 undefined，由调用方回退连接器） */
   getSchoolCalendar?(slug: string): Promise<SchoolCalendarConfig | undefined>
   /** 真实控制面：用设备私钥对 canonical 原文签名 */
@@ -207,6 +221,8 @@ export interface ConnectorBackend {
   grades(query?: GradesQuery): MaybePromise<AcademicResponse<GradesData>>
   exams(query?: GradesQuery): MaybePromise<AcademicResponse<ExamsData>>
   bind(options: { switchAccount?: boolean }): MaybePromise<ConnectorBindResult>
+  /** P1-H：只读连接诊断（真实连接器调用 adapter_diagnose；mock 返回模拟报告） */
+  diagnoseAdapter?(): MaybePromise<AdapterDiagnosisResult>
 }
 
 export type ChatEventEmitter = (payload: ChatEventPayload) => void

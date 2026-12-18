@@ -16,6 +16,7 @@
 | [0012](0012-release-hardening.md) | P1-E 发布硬化：桌面发布通道（stable/beta、灰度、回滚）、Ed25519 签名更新清单校验、发布管理与 BFF、`/readyz` 与 `/metrics` 可观测性、发布预检/运维/法务文档 | 已接受 |
 | [0013](0013-admin-roles-maker-checker.md) | 管理端角色（platform_admin/school_admin）与会话登录、学校范围隔离、高风险操作双人复核（学校状态变更/发布回滚）、审计关键词检索 | 已接受 |
 | [0014](0014-user-created-schools-and-self-adapter.md) | 用户自建学校（提交即生效、自动维护者与 school_admin 控制台账号、查重与配额）与自助适配器配置（https 公网域名校验、自动派生 egress 白名单与 profile 版本递增、桌面端按校动态配置连接器） | 已接受 |
+| [0015](0015-self-adapter-diagnostics.md) | 自助适配器连接自测与诊断：控制面不落库 profile 预览 + 本机连接器只读诊断工具 `adapter_diagnose`（登录页/路径可达性/校历/只读安全）+ 桌面端添加表单测试按钮与已保存学校复测 | 已接受 |
 
 ## 何时新增 ADR
 

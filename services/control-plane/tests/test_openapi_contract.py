@@ -61,6 +61,7 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("GET", "/v1/schools"),
         ("POST", "/v1/schools"),
         ("GET", "/v1/schools/mine"),
+        ("POST", "/v1/schools/adapter/preview"),
         ("GET", "/v1/schools/{}"),
         ("GET", "/v1/schools/{}/profile"),
         ("GET", "/v1/schools/{}/calendar"),

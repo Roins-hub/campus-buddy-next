@@ -89,7 +89,8 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     setSelectedSchoolSlug: (slug) => {
       settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
     },
-    getSelectedSchool
+    getSelectedSchool,
+    runAdapterDiagnosis: async () => connector.diagnoseAdapter()
   }
   const handlers = createIpcHandlers(services, {
     openExternal: async (url) => {
@@ -317,6 +318,85 @@ describe('学校选择、绑定与学业查询闭环', () => {
     await expect(
       harness.invoke('campus:school:create', { name: '缺简称', shortName: '' })
     ).rejects.toThrow('参数校验失败')
+  })
+
+  it('P1-H 自助适配器诊断：草稿配置预览、已保存学校复测与参数二选一校验', async () => {
+    const harness = makeHarness()
+    const draft = await harness.invoke('campus:school:diagnoseAdapter', {
+      name: '诊断预览大学',
+      shortName: '诊断预览',
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'https://ids.self.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.self.edu.cn'
+      }
+    })
+    expect(draft.ok).toBe(true)
+    expect(draft.report).toMatchObject({
+      overall: 'pass',
+      profileVersion: '2026.12.0',
+      capabilities: [
+        'auth.cas',
+        'academic.calendar',
+        'academic.schedule',
+        'academic.grades',
+        'academic.exams'
+      ],
+      hosts: ['ids.self.edu.cn', 'jw.self.edu.cn']
+    })
+    expect(draft.report.checks).toHaveLength(8)
+    expect(draft.report.checks[0]).toMatchObject({ id: 'profile', status: 'pass' })
+
+    const created = await harness.invoke('campus:school:create', {
+      name: '诊断测试大学',
+      shortName: '诊断测试',
+      adapter: {
+        authMode: 'jw_password',
+        authEntryUrl: 'https://cas.self2.edu.cn/login',
+        academicBaseUrl: 'https://jw.self2.edu.cn'
+      }
+    })
+    expect(created.ok).toBe(true)
+    const saved = await harness.invoke('campus:school:diagnoseAdapter', {
+      schoolSlug: created.school.slug
+    })
+    expect(saved.ok).toBe(true)
+    expect(saved.report.overall).toBe('pass')
+    expect(saved.report.profileVersion).toBe('2026.12.1')
+    expect(saved.report.capabilities[0]).toBe('auth.jw_password')
+    expect(saved.report.hosts).toEqual(['cas.self2.edu.cn', 'jw.self2.edu.cn'])
+
+    const manual = await harness.invoke('campus:school:create', {
+      name: '手工导入大学',
+      shortName: '手工大'
+    })
+    expect(manual.ok).toBe(true)
+    const manualDiag = await harness.invoke('campus:school:diagnoseAdapter', {
+      schoolSlug: manual.school.slug
+    })
+    expect(manualDiag.ok).toBe(true)
+    expect(manualDiag.report.overall).toBe('fail')
+    expect(manualDiag.report.checks[0].id).toBe('profile')
+    expect(manualDiag.report.checks[0].message).toContain('尚未配置自助适配器')
+
+    const missing = await harness.invoke('campus:school:diagnoseAdapter', {
+      schoolSlug: 'missing-school'
+    })
+    expect(missing).toMatchObject({ ok: false, error: { kind: 'NOT_FOUND' } })
+
+    await expect(
+      harness.invoke('campus:school:diagnoseAdapter', {
+        schoolSlug: 'school',
+        adapter: {
+          authMode: 'cas',
+          authEntryUrl: 'https://ids.self.edu.cn/authserver',
+          academicBaseUrl: 'https://jw.self.edu.cn'
+        }
+      })
+    ).rejects.toThrow('参数校验失败')
+    await expect(harness.invoke('campus:school:diagnoseAdapter', {})).rejects.toThrow(
+      '参数校验失败'
+    )
   })
 
   it('切换学校会清空原学校绑定状态并保持数据隔离', async () => {

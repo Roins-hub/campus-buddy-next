@@ -2,7 +2,7 @@
 
 校园连接器：把校园统一认证 / 教务系统封装为 MCP 工具，以 **stdio** 方式供本地智能体运行时与桌面端调用。
 
-当前实现 **P1-A M2**：按「协议族 kit + 学校 profile」接入，代码不写死任何学校；已实现 profile 加载校验、出站白名单、限速、本机回环一次性绑定页、OS 钥匙串存储、内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试）以及不依赖登录的校历/教学周计算。**默认不访问任何真实学校系统**：开发与测试使用契约里的虚构 `example-univ` profile 与匿名化 HTML fixture；真实学校需在取得书面授权后提供 profile（必要时补 kit）。
+当前实现 **P1-A M2 + P1-H 自助适配器诊断**：按「协议族 kit + 学校 profile」接入，代码不写死任何学校；已实现 profile 加载校验、出站白名单、限速、本机回环一次性绑定页、OS 钥匙串存储、内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试）、不依赖登录的校历/教学周计算，以及只读连接诊断工具 `adapter_diagnose`（登录页表单/验证码/二次验证检测、课表/成绩/考试路径可达性、校历与只读安全检查；不登录、不提交凭据、不返回页面原文）。**默认不访问任何真实学校系统**：开发与测试使用契约里的虚构 `example-univ` profile 与匿名化 HTML fixture；真实学校需在取得书面授权后提供 profile（必要时补 kit）或由用户在桌面端自助配置后先做本地诊断。
 
 ## 技术栈
 
@@ -15,8 +15,9 @@
 
 ```
 src/campus_connector/
-├── server.py         # MCP 服务与 7 个契约工具（签名/输出信封以 tools/campus/*.json 为准）
-├── runtime.py        # ConnectorRuntime：profile 状态、内存会话、工具实现、环境变量工厂
+├── server.py         # MCP 服务与 8 个契约工具（签名/输出信封以 tools/campus/*.json 为准）
+├── runtime.py        # ConnectorRuntime：profile 状态、内存会话、工具实现（含 adapter_diagnose）、环境变量工厂
+├── diagnostics.py    # P1-H 自助适配器只读诊断：profile/字段/登录页/三条教务路径/校历/只读安全检查
 ├── profile.py        # 学校 profile 加载与约束校验（kit / 只读 / 白名单 / 主机）
 ├── errors.py         # ConnectorError 与统一错误信封
 ├── egress.py         # 出站域名白名单 + DNS/IP 公网校验
@@ -36,10 +37,11 @@ tests/
 ├── test_http_vault_ratelimit.py
 ├── test_parsers.py         # 周次过滤、课表/成绩/考试解析、SCHEMA_CHANGED
 ├── test_cas_runtime.py     # CAS 错误分类 + 运行时全链路（错误分支、日志脱敏）
-└── test_binding_page.py    # 绑定页安全与成功/失败流程
+├── test_binding_page.py    # 绑定页安全与成功/失败流程
+└── test_diagnostics.py     # P1-H 只读诊断（fixture 全通过/失败分类/空校历告警/未配置 profile/不泄露原文）
 ```
 
-## 7 个 MCP 工具（契约见 `packages/contracts/tools/campus/`）
+## 8 个 MCP 工具（契约见 `packages/contracts/tools/campus/`）
 
 | 工具 | 行为 |
 | --- | --- |
@@ -50,6 +52,7 @@ tests/
 | `academic_get_schedule` | 课表查询：今天/明天/本周/下周、单双周过滤、指定周次；未绑定返回 `AUTH_REQUIRED` |
 | `academic_get_grades` | 成绩查询：学分加权 GPA（仅供参考，以教务处为准） |
 | `academic_get_exams` | 考试安排；空结果返回 `ok=true, items=[]`，页面结构变化返回 `SCHEMA_CHANGED` |
+| `adapter_diagnose` | P1-H 只读连接诊断：依次输出 `checks`（`profile` / `profile_fields` / `auth_page` / `academic_schedule` / `academic_grades` / `academic_exams` / `calendar` / `security`）与 `overall`（`pass/warn/fail`）；登录页只检测表单/验证码/二次验证标记，路径返回 HTTP 状态分类；不登录、不提交凭据、不返回 HTML 原文；未配置 profile 返回 `NOT_CONFIGURED`；不加入智能体工具白名单 |
 
 统一返回信封 `{ok, data?, error?}`；失败时 `error = {kind, message, retryable}`，`kind` 见 `packages/contracts/errors/error-codes.yaml`。
 
@@ -76,7 +79,7 @@ tests/
 uv sync
 uv run ruff check .
 uv run pytest -q
-uv run python scripts/mcp_smoke.py            # 未配置 profile：7 工具 + calendar NOT_CONFIGURED
+uv run python scripts/mcp_smoke.py            # 未配置 profile：8 工具 + calendar NOT_CONFIGURED
 uv run python scripts/mcp_smoke.py --fixture  # 虚构 example-univ + fixture：calendar 教学周/未绑定 AUTH_REQUIRED
 ```
 

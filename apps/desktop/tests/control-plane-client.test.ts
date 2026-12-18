@@ -302,6 +302,37 @@ class FakeControlPlane {
       }
       return this.send(res, 200, response)
     }
+    if (method === 'POST' && path === '/v1/schools/adapter/preview') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      const config = body.config && typeof body.config === 'object' ? (body.config as Record<string, any>) : null
+      if (
+        !config ||
+        typeof config.authEntryUrl !== 'string' ||
+        typeof config.academicBaseUrl !== 'string' ||
+        !config.authEntryUrl.startsWith('https://') ||
+        !config.academicBaseUrl.startsWith('https://')
+      ) {
+        return this.problem(res, 422, 'VALIDATION_FAILED', 'config invalid')
+      }
+      const capabilities = [`auth.${config.authMode}`, 'academic.calendar', 'academic.schedule']
+      return this.send(res, 200, {
+        available: true,
+        profileVersion: '2026.12.0',
+        capabilities,
+        config,
+        profile: {
+          schemaVersion: 1,
+          profileVersion: '2026.12.0',
+          school: {
+            id: 'preview-school',
+            name: typeof body.name === 'string' ? body.name : '配置预览学校',
+            shortName: typeof body.shortName === 'string' ? body.shortName : '配置预览'
+          },
+          adapter: { kit: 'jwglxt_v9', capabilities },
+          egressAllowlist: ['ids.self.edu.cn', 'jw.self.edu.cn']
+        }
+      })
+    }
     if (method === 'POST' && path === '/v1/schools') {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
       if (!req.headers['idempotency-key']) return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
@@ -749,6 +780,37 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     const duplicate = await client.createSchool({ slug: 'my-univ', name: '我的大学', shortName: '我的大' })
     expect(duplicate.ok).toBe(false)
     expect(duplicate.error?.kind).toBe('CONFLICT')
+
+    // P1-H：预览适配器配置（不落库；校验失败映射 VALIDATION_FAILED）
+    const preview = await client.previewSchoolAdapter({
+      name: '预览大学',
+      shortName: '预览大',
+      adapter: {
+        authMode: 'jw_password',
+        authEntryUrl: 'https://cas.preview.edu.cn/login',
+        academicBaseUrl: 'https://jw.preview.edu.cn'
+      }
+    })
+    expect(preview.ok).toBe(true)
+    expect(preview.adapter).toMatchObject({
+      available: true,
+      profileVersion: '2026.12.0',
+      capabilities: ['auth.jw_password', 'academic.calendar', 'academic.schedule'],
+      config: { authMode: 'jw_password', academicBaseUrl: 'https://jw.preview.edu.cn' }
+    })
+    expect(preview.adapter?.profile).toMatchObject({
+      school: { id: 'preview-school', name: '预览大学', shortName: '预览大' },
+      egressAllowlist: ['ids.self.edu.cn', 'jw.self.edu.cn']
+    })
+    const invalidPreview = await client.previewSchoolAdapter({
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'http://ids.self.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.self.edu.cn'
+      }
+    })
+    expect(invalidPreview.ok).toBe(false)
+    expect(invalidPreview.error?.kind).toBe('VALIDATION_FAILED')
   })
 
   it('P1-E 更新检查：解析发布清单与不可用响应', async () => {

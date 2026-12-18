@@ -23,6 +23,7 @@ MINIMAL_ARGS: dict[str, dict[str, Any]] = {
     "academic_get_schedule": {},
     "academic_get_grades": {},
     "academic_get_exams": {},
+    "adapter_diagnose": {},
 }
 
 
@@ -73,6 +74,7 @@ def test_unconfigured_stubs_do_not_return_fake_data() -> None:
         "academic_get_schedule",
         "academic_get_grades",
         "academic_get_exams",
+        "adapter_diagnose",
     ):
         payload = call_tool(name, MINIMAL_ARGS[name])
         assert payload["ok"] is False

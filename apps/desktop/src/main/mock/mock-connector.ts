@@ -19,6 +19,7 @@ import {
 } from '../../shared/format'
 import type {
   AcademicResponse,
+  AdapterDiagnosisResult,
   CalendarData,
   ConnectorBindResult,
   ConnectorStatus,
@@ -271,6 +272,66 @@ export class MockConnector {
       data: {
         term: this.calendarData(this.today()).term,
         items: EXAMPLE_UNIV.exams.map((item) => ({ ...item }))
+      }
+    }
+  }
+
+  /** P1-H：mock 模式的只读诊断报告（不访问网络，结构与真实连接器一致）。 */
+  diagnoseAdapter(): AdapterDiagnosisResult {
+    return {
+      ok: true,
+      report: {
+        overall: 'pass',
+        checks: [
+          {
+            id: 'profile',
+            label: 'profile 配置',
+            status: 'pass',
+            message: 'mock 模式：已加载示例学校适配器配置'
+          },
+          {
+            id: 'profile_fields',
+            label: '配置项完整性',
+            status: 'pass',
+            message: 'mock 模式：路径 3 项与字段映射均已配置'
+          },
+          {
+            id: 'auth_page',
+            label: '认证入口页面',
+            status: 'pass',
+            message: 'mock 模式：已检测到账号密码登录表单'
+          },
+          {
+            id: 'academic_schedule',
+            label: '课表页面',
+            status: 'pass',
+            message: 'mock 模式：页面可访问（未登录仅检查可达，内容结构需绑定后验证）'
+          },
+          {
+            id: 'academic_grades',
+            label: '成绩页面',
+            status: 'pass',
+            message: 'mock 模式：页面可访问（未登录仅检查可达，内容结构需绑定后验证）'
+          },
+          {
+            id: 'academic_exams',
+            label: '考试页面',
+            status: 'pass',
+            message: 'mock 模式：页面可访问（未登录仅检查可达，内容结构需绑定后验证）'
+          },
+          {
+            id: 'calendar',
+            label: '学期校历',
+            status: 'pass',
+            message: 'mock 模式：已配置学期校历（示例学期）'
+          },
+          {
+            id: 'security',
+            label: '只读与登录保护',
+            status: 'pass',
+            message: 'mock 模式：只读查询与登录失败即停保护已开启'
+          }
+        ]
       }
     }
   }

@@ -3,7 +3,12 @@ import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
-import type { AppInfo, ChatEventPayload, SchoolItem } from '../shared/ipc-types'
+import type {
+  AdapterDiagnosisResult,
+  AppInfo,
+  ChatEventPayload,
+  SchoolItem
+} from '../shared/ipc-types'
 import { AgentRuntimeClient } from './chat/agent-client'
 import { RealChatBackend } from './chat/real-chat'
 import {
@@ -234,6 +239,28 @@ function buildServices(): DesktopServices {
       connectorConfiguredKey = key
     }
     const connector = new RealConnectorAdapter(mcpClient, openBindWindow)
+    // P1-H：用独立临时连接器按预览/保存的 profile 做只读诊断，不打断当前学校绑定会话
+    const runAdapterDiagnosis = async (
+      profile: Record<string, unknown>,
+      slug?: string
+    ): Promise<AdapterDiagnosisResult> => {
+      const profilePath = writeSchoolProfile(userData, slug ?? 'diagnose-preview', profile)
+      const diagnosticsLaunch = resolveSchoolConnectorLaunch(repoRoot, process.env, platform, {
+        slug: slug ?? 'diagnose-preview',
+        adapterAvailable: true,
+        profilePath
+      })
+      const diagnosticClient = new McpConnectorClient({
+        ...diagnosticsLaunch,
+        defaultTimeoutMs: 45_000
+      })
+      try {
+        const adapter = new RealConnectorAdapter(diagnosticClient)
+        return await adapter.diagnoseAdapter()
+      } finally {
+        diagnosticClient.close()
+      }
+    }
     // 助手链路：主进程 → 本机 agent-runtime（按需拉起）→ 控制面模型网关；工具查询经本机回环 toolBridge 复用连接器会话
     const toolBridge = new ToolBridgeServer({ connector })
     const runtimeUrl = resolveAgentRuntimeUrl(process.env)
@@ -266,7 +293,8 @@ function buildServices(): DesktopServices {
       getSelectedSchoolSlug,
       setSelectedSchoolSlug,
       getSelectedSchool,
-      prepareConnector
+      prepareConnector,
+      runAdapterDiagnosis
     }
   }
 
@@ -298,7 +326,22 @@ function buildServices(): DesktopServices {
     exportsDirectory: join(userData, 'exports'),
     getSelectedSchoolSlug,
     setSelectedSchoolSlug,
-    getSelectedSchool
+    getSelectedSchool,
+    runAdapterDiagnosis: async () => {
+      if (!connector.diagnoseAdapter) return errorUnsupportedDiagnosis()
+      return await connector.diagnoseAdapter()
+    }
+  }
+}
+
+function errorUnsupportedDiagnosis(): AdapterDiagnosisResult {
+  return {
+    ok: false,
+    error: {
+      kind: 'UNSUPPORTED_CAPABILITY',
+      message: '当前模式不支持适配器诊断',
+      retryable: false
+    }
   }
 }
 

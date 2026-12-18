@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type JSX } from 'react'
 
 import type {
+  AdapterDiagnosisInput,
+  AdapterDiagnosisReport,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
@@ -60,6 +62,99 @@ const EMPTY_FORM: CreateFormState = {
   examsPath: ''
 }
 
+function buildAdapterFromForm(
+  form: CreateFormState
+): { adapter?: SchoolSelfAdapterConfig; error?: string } {
+  const authEntryUrl = form.authEntryUrl.trim()
+  const academicBaseUrl = form.academicBaseUrl.trim()
+  if (!authEntryUrl || !academicBaseUrl) {
+    return { error: '填写适配器配置时，认证入口地址与教务系统根地址均为必填' }
+  }
+  const adapter: SchoolSelfAdapterConfig = {
+    authMode: form.authMode,
+    authEntryUrl,
+    academicBaseUrl,
+    captchaType: form.captchaType
+  }
+  if (form.schedulePath.trim()) adapter.schedulePath = form.schedulePath.trim()
+  if (form.gradesPath.trim()) adapter.gradesPath = form.gradesPath.trim()
+  if (form.examsPath.trim()) adapter.examsPath = form.examsPath.trim()
+  return { adapter }
+}
+
+function DiagnosisPanel({
+  label,
+  report,
+  onClose
+}: {
+  label: string
+  report: AdapterDiagnosisReport
+  onClose: () => void
+}): JSX.Element {
+  const tone =
+    report.overall === 'pass' ? 'emerald' : report.overall === 'warn' ? 'amber' : 'rose'
+  const overallLabel =
+    report.overall === 'pass' ? '诊断通过' : report.overall === 'warn' ? '有提醒' : '未通过'
+  return (
+    <Card
+      className={`flex flex-col gap-3 ${
+        report.overall === 'pass'
+          ? 'border-emerald-400/30 bg-emerald-500/[0.05]'
+          : report.overall === 'warn'
+            ? 'border-amber-400/30 bg-amber-500/[0.05]'
+            : 'border-rose-400/30 bg-rose-500/[0.05]'
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-slate-50">适配器诊断结果</h2>
+            <Badge tone={tone}>{overallLabel}</Badge>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">{label}</p>
+        </div>
+        <button type="button" className="text-xs text-slate-300 hover:text-white" onClick={onClose}>
+          关闭
+        </button>
+      </div>
+      {report.capabilities && report.capabilities.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-slate-400">将开通能力：</span>
+          {capabilityLabels(report.capabilities).map((item) => (
+            <Badge key={item}>{item}</Badge>
+          ))}
+        </div>
+      ) : null}
+      {report.hosts && report.hosts.length > 0 ? (
+        <p className="text-xs text-slate-400">
+          出站白名单：<span className="text-slate-200">{report.hosts.join(' · ')}</span>
+        </p>
+      ) : null}
+      {report.profileVersion ? (
+        <p className="text-xs text-slate-500">profile 版本：{report.profileVersion}</p>
+      ) : null}
+      <ul className="flex flex-col gap-2">
+        {report.checks.map((check) => (
+          <li
+            key={check.id}
+            className="flex items-start gap-2 rounded-lg border border-white/10 bg-slate-950/40 px-3 py-2 text-xs"
+          >
+            <Badge
+              tone={check.status === 'pass' ? 'emerald' : check.status === 'warn' ? 'amber' : 'rose'}
+            >
+              {check.status === 'pass' ? '通过' : check.status === 'warn' ? '提醒' : '失败'}
+            </Badge>
+            <div>
+              <p className="font-medium text-slate-200">{check.label}</p>
+              <p className="mt-0.5 leading-relaxed text-slate-400">{check.message}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 /** 学校选择 / 切换：按名称、城市、域名搜索；支持用户自由添加自己的学校与可选的教务适配器配置。 */
 export function SchoolSelect({
   initialSchools,
@@ -81,6 +176,16 @@ export function SchoolSelect({
   const [formError, setFormError] = useState<WireError | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [created, setCreated] = useState<SchoolCreateResult | null>(null)
+  const [diagnosingKey, setDiagnosingKey] = useState<string | null>(null)
+  const [diagnosis, setDiagnosis] = useState<{
+    scope: 'form' | string
+    label: string
+    report: AdapterDiagnosisReport
+  } | null>(null)
+  const [diagnosisError, setDiagnosisError] = useState<{
+    scope: 'form' | string
+    error: WireError
+  } | null>(null)
 
   const load = async (keyword: string): Promise<void> => {
     setLoading(true)
@@ -112,9 +217,98 @@ export function SchoolSelect({
     }
   }
 
+  const diagnoseForm = async (): Promise<void> => {
+    setFormError(null)
+    setDiagnosisError(null)
+    setDiagnosis(null)
+    if (!form.advanced) {
+      setFormError({
+        kind: 'BAD_REQUEST',
+        message: '请先勾选并填写高级教务适配器配置后再诊断',
+        retryable: false
+      })
+      return
+    }
+    const built = buildAdapterFromForm(form)
+    if (!built.adapter) {
+      setFormError({
+        kind: 'BAD_REQUEST',
+        message: built.error ?? '适配器配置不完整',
+        retryable: false
+      })
+      return
+    }
+    const payload: AdapterDiagnosisInput = { adapter: built.adapter }
+    const name = form.name.trim()
+    const shortName = form.shortName.trim()
+    if (name.length >= 2) payload.name = name
+    if (shortName.length >= 2) payload.shortName = shortName
+    setDiagnosingKey('form')
+    try {
+      const result = await api.school.diagnoseAdapter(payload)
+      if (!result.ok || !result.report) {
+        setDiagnosisError({
+          scope: 'form',
+          error: result.error ?? {
+            kind: 'INTERNAL',
+            message: '诊断失败，请稍后重试',
+            retryable: true
+          }
+        })
+        return
+      }
+      setDiagnosis({
+        scope: 'form',
+        label: name ? `添加学校配置预览：${name}` : '添加学校配置预览',
+        report: result.report
+      })
+    } catch {
+      setDiagnosisError({
+        scope: 'form',
+        error: { kind: 'INTERNAL', message: '诊断失败，请稍后重试', retryable: true }
+      })
+    } finally {
+      setDiagnosingKey(null)
+    }
+  }
+
+  const diagnoseSchool = async (school: SchoolItem): Promise<void> => {
+    setDiagnosisError(null)
+    setDiagnosis(null)
+    setDiagnosingKey(school.slug)
+    try {
+      const result = await api.school.diagnoseAdapter({ schoolSlug: school.slug })
+      if (!result.ok || !result.report) {
+        setDiagnosisError({
+          scope: school.slug,
+          error: result.error ?? {
+            kind: 'INTERNAL',
+            message: '诊断失败，请稍后重试',
+            retryable: true
+          }
+        })
+        return
+      }
+      setDiagnosis({
+        scope: school.slug,
+        label: `已保存学校：${school.name}`,
+        report: result.report
+      })
+    } catch {
+      setDiagnosisError({
+        scope: school.slug,
+        error: { kind: 'INTERNAL', message: '诊断失败，请稍后重试', retryable: true }
+      })
+    } finally {
+      setDiagnosingKey(null)
+    }
+  }
+
   const submitCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     setFormError(null)
+    setDiagnosis(null)
+    setDiagnosisError(null)
     const name = form.name.trim()
     const shortName = form.shortName.trim()
     if (name.length < 2 || shortName.length < 2) {
@@ -134,26 +328,16 @@ export function SchoolSelect({
       .filter(Boolean)
     if (domains.length > 0) payload.domains = domains
     if (form.advanced) {
-      const authEntryUrl = form.authEntryUrl.trim()
-      const academicBaseUrl = form.academicBaseUrl.trim()
-      if (!authEntryUrl || !academicBaseUrl) {
+      const built = buildAdapterFromForm(form)
+      if (!built.adapter) {
         setFormError({
           kind: 'BAD_REQUEST',
-          message: '填写适配器配置时，认证入口地址与教务系统根地址均为必填',
+          message: built.error ?? '适配器配置不完整',
           retryable: false
         })
         return
       }
-      const adapter: SchoolSelfAdapterConfig = {
-        authMode: form.authMode,
-        authEntryUrl,
-        academicBaseUrl,
-        captchaType: form.captchaType
-      }
-      if (form.schedulePath.trim()) adapter.schedulePath = form.schedulePath.trim()
-      if (form.gradesPath.trim()) adapter.gradesPath = form.gradesPath.trim()
-      if (form.examsPath.trim()) adapter.examsPath = form.examsPath.trim()
-      payload.adapter = adapter
+      payload.adapter = built.adapter
     }
     setSubmitting(true)
     try {
@@ -325,7 +509,8 @@ export function SchoolSelect({
               <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
                 <p className="text-xs leading-relaxed text-slate-400">
                   仅允许 https 公网域名（拒绝 IP、localhost、内网域与查询参数）；出站白名单只包含以下两个地址的主机；
-                  校园账号密码只在本机绑定页输入并保存在本机，不上云。
+                  校园账号密码只在本机绑定页输入并保存在本机，不上云。保存后开通能力 = 所选认证方式 + 校历/课表/成绩/考试；
+                  页面路径留空时使用正方 v9 默认路径（见占位符），字段映射固定为正方 v9 默认字段（kcmc/xm/xqj/jcs/zcd/cdmc）。
                 </p>
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="flex flex-col gap-1 text-xs text-slate-300">
@@ -417,6 +602,33 @@ export function SchoolSelect({
               </div>
             ) : null}
 
+            {form.advanced ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={diagnosingKey !== null}
+                  onClick={() => void diagnoseForm()}
+                >
+                  {diagnosingKey === 'form' ? '正在诊断…' : '测试配置并诊断连接'}
+                </button>
+                <span className="text-xs text-slate-500">
+                  从本机只读探测登录页与教务页面，不登录、不提交凭据、不上云
+                </span>
+              </div>
+            ) : null}
+
+            {diagnosis && diagnosis.scope === 'form' ? (
+              <DiagnosisPanel
+                label={diagnosis.label}
+                report={diagnosis.report}
+                onClose={() => setDiagnosis(null)}
+              />
+            ) : null}
+            {diagnosisError && diagnosisError.scope === 'form' ? (
+              <ErrorNotice error={diagnosisError.error} />
+            ) : null}
+
             {formError ? <ErrorNotice error={formError} /> : null}
 
             <div className="flex flex-wrap gap-2">
@@ -457,6 +669,17 @@ export function SchoolSelect({
       </div>
 
       {error ? <ErrorNotice error={error} /> : null}
+
+      {diagnosis && diagnosis.scope !== 'form' ? (
+        <DiagnosisPanel
+          label={diagnosis.label}
+          report={diagnosis.report}
+          onClose={() => setDiagnosis(null)}
+        />
+      ) : null}
+      {diagnosisError && diagnosisError.scope !== 'form' ? (
+        <ErrorNotice error={diagnosisError.error} />
+      ) : null}
 
       {!loading && schools.length === 0 ? (
         <Card className="text-center text-sm text-slate-400">
@@ -509,7 +732,7 @@ export function SchoolSelect({
               {school.domains && school.domains.length > 0 ? (
                 <p className="text-xs text-slate-500">{school.domains.join(' · ')}</p>
               ) : null}
-              <div className="mt-auto pt-1">
+              <div className="mt-auto flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   className={btnPrimary}
@@ -518,6 +741,17 @@ export function SchoolSelect({
                 >
                   {isCurrent ? '已选择' : selecting === school.slug ? '切换中…' : '确认选择'}
                 </button>
+                {school.source === 'user' &&
+                school.capabilities.some((capability) => capability.startsWith('academic.')) ? (
+                  <button
+                    type="button"
+                    className={btnSecondary}
+                    disabled={diagnosingKey !== null}
+                    onClick={() => void diagnoseSchool(school)}
+                  >
+                    {diagnosingKey === school.slug ? '诊断中…' : '诊断适配器'}
+                  </button>
+                ) : null}
               </div>
             </Card>
           )

@@ -26,6 +26,7 @@ from app.domains.school.models import Campus, School, SchoolMaintainer, SchoolPr
 from app.domains.school.schemas import (
     CampusOut,
     SchoolAdapterOut,
+    SchoolAdapterPreviewIn,
     SchoolSelfAdapterConfig,
     SchoolSelfCampusIn,
     SchoolSelfCreate,
@@ -438,6 +439,54 @@ def update_adapter(
     session.commit()
     session.refresh(profile)
     return profile
+
+
+def preview_adapter(payload: SchoolAdapterPreviewIn) -> SchoolAdapterOut:
+    """生成不落库、不发外部请求的预览 profile（P1-H，见 ADR-0015）。"""
+    now = utcnow()
+    config = payload.config
+    raw = config.to_config_dict()
+    capabilities = derive_capabilities(raw)
+    school = School(
+        slug="preview-school",
+        name=payload.name or "配置预览学校",
+        short_name=payload.short_name or "配置预览",
+        city=None,
+        domains=[],
+        status="active",
+        source="user",
+        policy={},
+        created_at=now,
+        updated_at=now,
+    )
+    school_id = school.id
+    campus = Campus(school_id=school_id, id="main", name="主校区", code=None)
+    version = f"{now.year:04d}.{now.month:02d}.0"
+    profile = SchoolProfile(
+        school_id=school_id,
+        version=version,
+        min_client="1.0.0",
+        capabilities=capabilities,
+        signature_required=False,
+        adapter_config=raw,
+        published_at=now,
+        created_at=now,
+    )
+    profile_payload = build_profile_payload(
+        school,
+        [campus],
+        None,
+        profile,
+        config,
+        now.date().isoformat(),
+    )
+    return SchoolAdapterOut(
+        available=True,
+        profile_version=version,
+        capabilities=capabilities,
+        config=config,
+        profile=profile_payload,
+    )
 
 
 def build_adapter_out(session: Session, school: School) -> SchoolAdapterOut:

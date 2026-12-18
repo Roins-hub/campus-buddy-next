@@ -9,6 +9,9 @@ import { isoDateOf } from '../shared/format'
 import { validateRequest, type IpcChannel } from '../shared/ipc-schemas'
 import type {
   AcademicResponse,
+  AdapterDiagnosisInput,
+  AdapterDiagnosisReport,
+  AdapterDiagnosisResult,
   AppealResult,
   ApplicationListResult,
   ApplicationResult,
@@ -53,6 +56,7 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolAdapterInfo,
   SchoolCalendarConfig,
   SchoolCreateInput,
   SchoolCreateResult,
@@ -98,6 +102,11 @@ export interface DesktopServices {
   getSelectedSchool: () => MaybePromise<SchoolItem | undefined>
   /** P1-G 真实模式：按当前所选学校写入/刷新连接器 profile 并重启子进程（mock 模式可省略） */
   prepareConnector?: () => MaybePromise<void>
+  /** P1-H：用独立临时连接器按给定 profile 做只读诊断（不打断当前学校绑定会话） */
+  runAdapterDiagnosis?: (
+    profile: Record<string, unknown>,
+    slug?: string
+  ) => MaybePromise<AdapterDiagnosisResult>
 }
 
 export interface IpcDeps {
@@ -229,6 +238,75 @@ export function createIpcHandlers(
         return errorResult<SchoolCreateResult>('UNSUPPORTED_CAPABILITY')
       }
       return await controlPlane.createSchool(payload as SchoolCreateInput)
+    },
+
+    'campus:school:diagnoseAdapter': async (payload): Promise<AdapterDiagnosisResult> => {
+      const input = payload as AdapterDiagnosisInput
+      if (!services.runAdapterDiagnosis) {
+        return errorResult<AdapterDiagnosisResult>('UNSUPPORTED_CAPABILITY')
+      }
+      let adapter: SchoolAdapterInfo | undefined
+      let slug: string | undefined
+      if (input.adapter) {
+        if (!controlPlane.previewSchoolAdapter) {
+          return errorResult<AdapterDiagnosisResult>('UNSUPPORTED_CAPABILITY')
+        }
+        const preview = await controlPlane.previewSchoolAdapter({
+          adapter: input.adapter,
+          name: input.name,
+          shortName: input.shortName
+        })
+        if (!preview.ok || !preview.adapter) {
+          return { ok: false, error: preview.error ?? wireErrorOf('INTERNAL') }
+        }
+        adapter = preview.adapter
+      } else if (input.schoolSlug) {
+        if (!controlPlane.getSchoolAdapter) {
+          return errorResult<AdapterDiagnosisResult>('UNSUPPORTED_CAPABILITY')
+        }
+        slug = input.schoolSlug
+        adapter = await controlPlane.getSchoolAdapter(slug)
+        if (!adapter) return { ok: false, error: wireErrorOf('NOT_FOUND') }
+        if (!adapter.available) {
+          return {
+            ok: true,
+            report: {
+              overall: 'fail',
+              capabilities: [...adapter.capabilities],
+              checks: [
+                {
+                  id: 'profile',
+                  label: 'profile 配置',
+                  status: 'fail',
+                  message:
+                    '该校尚未配置自助适配器，当前可使用 ICS/CSV 手工导入课表与知识库/助手'
+                }
+              ]
+            }
+          }
+        }
+      } else {
+        return { ok: false, error: wireErrorOf('BAD_REQUEST') }
+      }
+      if (!adapter.profile) return { ok: false, error: wireErrorOf('INTERNAL') }
+      let diagnosis: AdapterDiagnosisResult
+      try {
+        diagnosis = await services.runAdapterDiagnosis(adapter.profile, slug)
+      } catch {
+        return errorResult<AdapterDiagnosisResult>('UPSTREAM_DOWN')
+      }
+      if (!diagnosis.ok || !diagnosis.report) return diagnosis
+      const report: AdapterDiagnosisReport = {
+        ...diagnosis.report,
+        capabilities: [...adapter.capabilities],
+        ...(adapter.profileVersion ? { profileVersion: adapter.profileVersion } : {})
+      }
+      const allowlist = adapter.profile.egressAllowlist
+      if (Array.isArray(allowlist)) {
+        const hosts = allowlist.filter((item): item is string => typeof item === 'string')
+        if (hosts.length > 0) report.hosts = hosts
+      }
+      return { ok: true, report }
     },
 
     'campus:school:select': async (payload): Promise<SchoolSelectResult> => {

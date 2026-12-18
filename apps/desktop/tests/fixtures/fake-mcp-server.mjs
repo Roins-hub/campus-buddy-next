@@ -47,7 +47,8 @@ rl.on('line', (line) => {
         tools: [
           { name: 'auth_get_status' },
           { name: 'auth_bind' },
-          { name: 'academic_get_calendar' }
+          { name: 'academic_get_calendar' },
+          { name: 'adapter_diagnose' }
         ]
       }
     })
@@ -92,6 +93,32 @@ rl.on('line', (line) => {
               term: '2026-2027 学年第一学期',
               teachingWeek: 15,
               calendarNote: 'fixture'
+            }
+          },
+          content: [{ type: 'text', text: '{}' }],
+          isError: false
+        }
+      })
+      return
+    }
+    if (name === 'adapter_diagnose') {
+      send({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: {
+          structuredContent: {
+            ok: true,
+            data: {
+              overall: 'warn',
+              checks: [
+                { id: 'profile', label: 'profile 配置', status: 'pass', message: 'profile 已加载' },
+                {
+                  id: 'calendar',
+                  label: '学期校历',
+                  status: 'warn',
+                  message: '尚未配置学期校历'
+                }
+              ]
             }
           },
           content: [{ type: 'text', text: '{}' }],

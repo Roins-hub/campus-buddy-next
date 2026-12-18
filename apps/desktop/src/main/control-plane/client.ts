@@ -70,7 +70,8 @@ import type {
   ControlPlaneBackend,
   DesktopUpdateReleasePayload,
   DesktopUpdateResponse,
-  PrivacyExportPayload
+  PrivacyExportPayload,
+  SchoolAdapterPreviewResult
 } from '../backend/types'
 import { JsonStore } from '../state/store'
 
@@ -550,26 +551,47 @@ export class ControlPlaneClient implements ControlPlaneBackend {
     }
   }
 
+  private parseAdapterResponse(raw: Record<string, any>): SchoolAdapterInfo {
+    const info: SchoolAdapterInfo = {
+      available: raw.available === true,
+      capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : []
+    }
+    if (typeof raw.profileVersion === 'string') info.profileVersion = raw.profileVersion
+    if (raw.config && typeof raw.config === 'object') {
+      info.config = raw.config as SchoolSelfAdapterConfig
+    }
+    if (raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile)) {
+      info.profile = raw.profile as Record<string, unknown>
+    }
+    return info
+  }
+
   /** P1-G：读取用户自建学校的自助适配器配置与生成的连接器 profile（无适配器/失败返回 undefined 之外的 available=false）。 */
   async getSchoolAdapter(slug: string): Promise<SchoolAdapterInfo | undefined> {
     try {
       await this.ensureAccessToken()
       const response = await this.raw('GET', `/schools/${encodeURIComponent(slug)}/adapter`)
-      const raw = response.json
-      const info: SchoolAdapterInfo = {
-        available: raw.available === true,
-        capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : []
-      }
-      if (typeof raw.profileVersion === 'string') info.profileVersion = raw.profileVersion
-      if (raw.config && typeof raw.config === 'object') {
-        info.config = raw.config as SchoolSelfAdapterConfig
-      }
-      if (raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile)) {
-        info.profile = raw.profile as Record<string, unknown>
-      }
-      return info
+      return this.parseAdapterResponse(response.json)
     } catch {
       return undefined
+    }
+  }
+
+  /** P1-H：预览自助适配器配置生成的 profile（不落库、不发起学校系统请求）；校验/网络错误映射为 WireError。 */
+  async previewSchoolAdapter(input: {
+    adapter: SchoolSelfAdapterConfig
+    name?: string
+    shortName?: string
+  }): Promise<SchoolAdapterPreviewResult> {
+    try {
+      await this.ensureAccessToken()
+      const body: Record<string, unknown> = { config: input.adapter }
+      if (input.name?.trim()) body.name = input.name.trim()
+      if (input.shortName?.trim()) body.shortName = input.shortName.trim()
+      const response = await this.raw('POST', '/schools/adapter/preview', { body })
+      return { ok: true, adapter: this.parseAdapterResponse(response.json) }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
     }
   }
 
