@@ -831,3 +831,14 @@ python scripts\validate_contracts.py
 - **验证**：控制面 101 pytest；连接器 67 pytest；agent-runtime 37 pytest；桌面端 106 vitest（8 组真实集成默认跳过）+ typecheck + build；真实端到端集成 **8/8 通过**（修复 `integration-chat` 令牌吊销断言的既有竞态：先等待运行清理再断言 `activeTokenCount=0`）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项、文档链接检查通过。
 - **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,101,159 bytes，sha256 `EEBFA0BDAFFCCAE30B65CE7DBE26EB68A8D5AC9593135596E1830881CB42F098`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,612,597 bytes，sha256 `F286F95F5E2C19716068D9A08466245FB3F06DC23B6A396BF814EB6B088BA791`）。
 - **仍依赖外部条件**：真实正方 v9 登录页可能存在额外 JS 加密变体（盐值/滑块等）与页面结构差异，需学校书面授权与真实样例联调；BYOK 真实模型效果与可用模型列表取决于用户配置的模型服务网络与密钥；安装包仍未签名，Python 连接器/运行时侧车未随包分发，mock 模式离线可演示、真实模式需本机控制面与 Python 环境。
+
+## 23. 桌面端全局布局重构（2026-12-18 更新）
+
+- **范围与拍板**：用户反馈页面布局简陋、窄单栏堆叠且大量留白，要求使用 `design-taste-frontend` 原则重新设计应用全局布局，并保持原项目暖中性风格；随后明确要求去掉主内容区顶部、助手输入区与右侧栏之间「很丑」的分界。架构决策见 `docs/adr/0020-desktop-global-layout-redesign.md`。
+- **布局基础**：`main.css` 增加 `--shell-bg`（浅色 `#e8e8e4` / 深色 `#0d0d0c`）、反色焦点面板 `.ds-hero`（浅色墨黑、深色自动反转暖白，带网格与径向高光）、`.ds-lift` 悬浮反馈与壳层投影；`ui.tsx` 的 `PageHeading` 支持 eyebrow/actions 与 28px 标题，`Card` 支持 `padding` 档位，`EmptyState` 支持图标/说明/操作，正文基准 14px。
+- **壳层**：`App.tsx` 改为无缝工作台壳层：外层 `bg-shell` + 248px 圆角侧栏（品牌、学校空间卡与绑定状态、「切换学校」、分组导航滑动选中、账户卡与主题切换）+ 圆角内容面板；面板顶部 52px 全局上下文条（面包屑、日期、校园绑定状态快捷入口），**移除顶栏下边框**；主内容宽度放宽至 `max-w-[1200px]`，助手页全高常驻挂载，其余页面独立滚动。
+- **页面编排**：助手页为全高工作区（欢迎 hero + 2×2 建议卡 + 无顶部分隔线/底色差的输入区 + 右侧上下文栏，右栏也无竖线/底色差；空会话不再自动滚动）；今天页为反色日期 hero + 今日课程时间线 + 绑定/概览与快捷入口右栏；课表页为分段控件 + 三格概览条 + 自适应卡片网格/骨架屏；成绩页为 GPA 反色卡 + 学期概览 + 成绩表，考试页为最近一场 hero + 双列考试卡，未绑定态为「绑定卡 + 视图预览」；社区页为频道导航 + 筛选工具条 + 双列卡片；我的页为账户卡/设置导航 + 分区卡片；通知页为未读概览/筛选 + 收件箱列表；导入页为编辑卡 + 格式说明/深色示例侧栏；隐私页为摘要/同意主栏 + 导出/删除侧栏；登录页为分屏品牌反色面板 + 登录卡；首次选校页为分步引导壳层与三列学校卡片；`BindingCard` 重新设计为状态/能力/隐私说明分区卡。
+- **兼容性**：导航标签、按钮文案、IPC/API 契约、BYOK/绑定/隐私/社区/更新等全部逻辑与测试契约保持不变；未新增任何依赖。
+- **验证**：`npm run typecheck`、`npm test`（**106 vitest 通过**，8 组真实集成默认跳过）、`npm run build` 通过；Electron + CDP 实际截图核对浅色/深色主题的助手、今天、课表、广场、通知、导入、我的、隐私与首次选校页面，控制台无错误；确认顶部/输入区/右侧栏已无可见分界横竖线。
+- **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,112,805 bytes，sha256 `61394F0B42A38ACEB883A913B603CF1BD6F64A4775C44957BB07732FD9C10905`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,632,361 bytes，sha256 `ABBE4954C15005B84E3EE641BB58FB4F17D6DADF4A8A48296AA43DD91E225CFF`）。
+- **收尾**：新增 ADR-0020、ADR 索引、桌面端 README 与根 README 同步；分支 `feat/p1-k-desktop-global-layout` → PR → CI 9/9 → merge main。

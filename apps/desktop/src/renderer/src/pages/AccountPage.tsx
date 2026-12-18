@@ -23,6 +23,17 @@ import {
 import { Select } from '../components/Select'
 import { BindingCard } from './BindingCard'
 
+type AccountSection = 'email' | 'school' | 'model' | 'notify' | 'update' | 'privacy'
+
+const ACCOUNT_SECTIONS: Array<{ id: AccountSection; label: string; targetId: string }> = [
+  { id: 'email', label: '账号与邮箱', targetId: 'account-email' },
+  { id: 'school', label: '学校与绑定', targetId: 'account-school' },
+  { id: 'model', label: '助手模型', targetId: 'account-model' },
+  { id: 'notify', label: '桌面通知', targetId: 'account-notify' },
+  { id: 'update', label: '检查更新', targetId: 'account-update' },
+  { id: 'privacy', label: '隐私与关于', targetId: 'account-privacy' }
+]
+
 const MODEL_PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
   { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
   { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
@@ -97,6 +108,12 @@ export function AccountPage({
   const [modelError, setModelError] = useState<WireError | null>(null)
   const [modelTestMessage, setModelTestMessage] = useState<string | null>(null)
   const [modelTestModels, setModelTestModels] = useState<string[]>([])
+  const [activeSection, setActiveSection] = useState<AccountSection>('email')
+
+  const jumpToSection = (section: AccountSection, targetId: string): void => {
+    setActiveSection(section)
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   useEffect(() => {
     let active = true
@@ -343,152 +360,284 @@ export function AccountPage({
     }
   }
 
-  return (
-    <div className="ds-stagger flex flex-col gap-5">
-      <PageHeading title="我的" description="账号、邮箱绑定、校园绑定状态与隐私说明。" />
+  const accountLabel = auth.emailMasked ?? '设备账号'
 
-      <Card className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-100">账号与邮箱</h3>
-          <Badge tone="emerald">设备账号</Badge>
-        </div>
-        <div className="grid gap-1 text-sm text-slate-300">
-          <p>
-            账号标识：
-            <span className="font-mono text-xs text-slate-200">
-              {auth.userId ? `${auth.userId.slice(0, 8)}…` : '—'}
-            </span>
-          </p>
-          <p>
-            绑定邮箱：{auth.emailMasked ? <Badge tone="emerald">{auth.emailMasked}</Badge> : <span className="text-slate-500">未绑定（可用于跨设备登录与找回）</span>}
-          </p>
-        </div>
-        {!auth.emailMasked ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/40 p-4">
-            <div className="grid gap-3 md:grid-cols-2">
-              <input
-                className={inputCls}
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-              <div className="flex gap-2">
-                <input
-                  className={inputCls}
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="6 位验证码"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className={`${btnSecondary} shrink-0`}
-                  disabled={sending}
-                  onClick={() => void sendCode()}
-                >
-                  {sending ? '发送中…' : '获取验证码'}
-                </button>
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeading
+        title="我的"
+        eyebrow="ACCOUNT & SETTINGS"
+        description="账号、邮箱绑定、校园绑定状态、助手模型与隐私说明。"
+      />
+
+      <div className="grid gap-5 min-[1100px]:grid-cols-[216px_minmax(0,1fr)] min-[1100px]:items-start">
+        <aside className="flex min-w-0 flex-col gap-3 min-[1100px]:sticky min-[1100px]:top-0">
+          <div className="ds-hero rounded-[22px] p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-accent-ink/15 bg-accent-ink/10 text-[17px] font-semibold text-accent-ink">
+                {auth.emailMasked ? auth.emailMasked.slice(0, 1).toUpperCase() : '校'}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold tracking-[0.16em] text-accent-ink/60 uppercase">
+                  ACCOUNT
+                </p>
+                <p className="mt-0.5 truncate text-[13px] font-semibold text-accent-ink">
+                  {accountLabel}
+                </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                className={btnPrimary}
-                disabled={verifying}
-                onClick={() => void verify()}
-              >
-                {verifying ? '绑定中…' : '绑定邮箱'}
-              </button>
-              <span className="text-xs text-slate-500">演示环境验证码固定为 123456</span>
+            <div className="mt-4 flex flex-col gap-1.5 border-t border-accent-ink/15 pt-3 text-[11.5px] text-accent-ink/70">
+              <p className="truncate">{school.name}</p>
+              <p className="flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    connector?.bound ? 'bg-accent-ink' : 'bg-accent-ink/40'
+                  }`}
+                />
+                {connector?.bound ? '校园账号已绑定' : '校园账号未绑定'}
+              </p>
             </div>
           </div>
-        ) : null}
-        {hint ? <p className="text-xs text-slate-400">{hint}</p> : null}
-        {error ? (
-          <p role="alert" className="text-sm text-rose-300">
-            {error.message}
-          </p>
-        ) : null}
-        <div>
-          <button
-            type="button"
-            className={btnDanger}
-            onClick={() => void onLogoutAccount()}
+
+          <Card
+            padding="sm"
+            className="flex flex-row gap-1 overflow-x-auto min-[1100px]:flex-col"
           >
-            退出登录
-          </button>
-        </div>
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-100">学校与校园绑定</h3>
-          <button type="button" className={btnSecondary} onClick={onOpenSchoolSwitch}>
-            切换学校
-          </button>
-        </div>
-        <div className="grid gap-1 text-sm text-slate-300">
-          <p>
-            {school.name}（{school.shortName}）
-            {school.city ? ` · ${school.city}` : ''}
-          </p>
-          <p className="text-xs text-slate-500">
-            校区：{school.campuses.map((campus) => campus.name).join(' / ') || '未配置'} · 能力：
-            {capabilityLabels(school.capabilities).join('、') || '无'}
-          </p>
-        </div>
-        <BindingCard
-          school={school}
-          status={connector}
-          busy={bindBusy}
-          onBind={onBind}
-          onLogout={onLogoutBind}
-        />
-      </Card>
-
-      <Card className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">助手模型（BYOK 自定义模型）</h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              启用后，真实模式下本机助手直连你的 OpenAI 兼容模型服务（
-              <span className="font-mono text-[11px]">/chat/completions</span>
-              ），不经过校园搭子云端模型网关；API Key 经系统安全存储加密后只保存在本机。关闭后使用默认网关模型。
+            <p className="hidden px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase min-[1100px]:block">
+              设置导航
             </p>
-          </div>
-          <label className="flex shrink-0 items-center gap-2 text-xs text-slate-300">
-            <input
-              type="checkbox"
-              aria-label="启用自定义模型"
-              checked={modelEnabled}
-              onChange={(event) => setModelEnabled(event.target.checked)}
-            />
-            {modelEnabled ? '已启用' : '未启用'}
-          </label>
-        </div>
+            {ACCOUNT_SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-[12px] px-3 text-[13px] font-medium transition-colors min-[1100px]:w-full min-[1100px]:justify-between ${
+                  activeSection === item.id
+                    ? 'bg-accent text-accent-ink shadow-ds-control'
+                    : 'text-muted hover:bg-hover hover:text-ink'
+                }`}
+                onClick={() => jumpToSection(item.id, item.targetId)}
+              >
+                <span>{item.label}</span>
+                {activeSection === item.id ? (
+                  <span aria-hidden className="hidden text-[11px] opacity-70 min-[1100px]:inline">
+                    →
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </Card>
+        </aside>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-          <span>常用预设：</span>
-          {MODEL_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className="rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11px] text-ink-2 transition-colors hover:border-hairline-strong hover:bg-hover hover:text-ink"
-              onClick={() => {
-                setModelBaseUrl(preset.baseUrl)
-                setModelName(preset.model)
-                setModelError(null)
-                setModelHint(null)
-                setModelTestMessage(null)
-                setModelTestModels([])
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card id="account-email" className="flex scroll-mt-4 flex-col gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[17px] font-semibold tracking-tight text-ink">账号与邮箱</h3>
+                <p className="mt-1 text-[12.5px] text-muted">
+                  设备账号默认可用；绑定邮箱后支持跨设备登录与找回。
+                </p>
+              </div>
+              <Badge tone="emerald">设备账号</Badge>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+                  账号标识
+                </p>
+                <p className="mt-1 truncate font-mono text-[13px] text-ink">
+                  {auth.userId ? `${auth.userId.slice(0, 8)}…` : '—'}
+                </p>
+              </div>
+              <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+                  绑定邮箱
+                </p>
+                <div className="mt-1.5">
+                  {auth.emailMasked ? (
+                    <Badge tone="emerald">{auth.emailMasked}</Badge>
+                  ) : (
+                    <span className="text-[12.5px] text-muted">
+                      未绑定（可用于跨设备登录与找回）
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            {!auth.emailMasked ? (
+              <div className="flex flex-col gap-3 rounded-[16px] border border-hairline bg-panel p-4">
+                <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <input
+                    className={inputCls}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      className={inputCls}
+                      inputMode="numeric"
+                      maxLength={8}
+                      placeholder="6 位验证码"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className={`${btnSecondary} shrink-0`}
+                      disabled={sending}
+                      onClick={() => void sendCode()}
+                    >
+                      {sending ? '发送中…' : '获取验证码'}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    disabled={verifying}
+                    onClick={() => void verify()}
+                  >
+                    {verifying ? '绑定中…' : '绑定邮箱'}
+                  </button>
+                  <span className="text-[12px] text-muted">演示环境验证码固定为 123456</span>
+                </div>
+              </div>
+            ) : null}
+            {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
+            {error ? (
+              <p role="alert" className="text-[13px] text-danger">
+                {error.message}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+              <p className="text-[12px] text-muted">退出登录会回到登录页，不会删除本机数据。</p>
+              <button
+                type="button"
+                className={`${btnDanger} h-8 px-3 text-[12px]`}
+                onClick={() => void onLogoutAccount()}
+              >
+                退出登录
+              </button>
+            </div>
+          </Card>
+
+          <section id="account-school" className="flex scroll-mt-4 flex-col gap-3">
+            <Card className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-accent text-[15px] font-semibold text-accent-ink">
+                    {(school.shortName || school.name).slice(0, 1)}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[17px] font-semibold tracking-tight text-ink">
+                      学校与校园绑定
+                    </h3>
+                    <p className="mt-0.5 truncate text-[12.5px] text-muted">
+                      {school.name}（{school.shortName}）
+                      {school.city ? ` · ${school.city}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                  onClick={onOpenSchoolSwitch}
+                >
+                  切换学校
+                </button>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                  <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+                    校区
+                  </p>
+                  <p className="mt-1 text-[13px] font-medium text-ink">
+                    {school.campuses.map((campus) => campus.name).join(' / ') || '未配置'}
+                  </p>
+                </div>
+                <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                  <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+                    可用能力
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {capabilityLabels(school.capabilities).length > 0 ? (
+                      capabilityLabels(school.capabilities).map((label) => (
+                        <span
+                          key={label}
+                          className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2"
+                        >
+                          {label}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[12.5px] text-muted">无</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <BindingCard
+              school={school}
+              status={connector}
+              busy={bindBusy}
+              onBind={onBind}
+              onLogout={onLogoutBind}
+            />
+          </section>
+
+          <Card id="account-model" className="flex scroll-mt-4 flex-col gap-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-accent text-[11.5px] font-semibold text-accent-ink">
+                  AI
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[17px] font-semibold tracking-tight text-ink">
+                    助手模型（BYOK 自定义模型）
+                  </h3>
+                  <p className="mt-1 max-w-[540px] text-[12.5px] leading-relaxed text-muted">
+                    启用后，真实模式下本机助手直连你的 OpenAI 兼容模型服务（
+                    <span className="font-mono text-[11px]">/chat/completions</span>
+                    ），不经过校园搭子云端模型网关；API Key 经系统安全存储加密后只保存在本机。关闭后使用默认网关模型。
+                  </p>
+                </div>
+              </div>
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-hairline bg-panel px-3 py-1.5 text-[12px] font-medium text-ink-2">
+                <input
+                  type="checkbox"
+                  aria-label="启用自定义模型"
+                  checked={modelEnabled}
+                  onChange={(event) => setModelEnabled(event.target.checked)}
+                />
+                {modelEnabled ? '已启用' : '未启用'}
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-[16px] border border-hairline bg-panel p-4">
+              <span className="text-[11px] font-semibold text-ink-2">常用预设</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {MODEL_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11.5px] text-ink-2 transition-colors hover:border-hairline-strong hover:bg-hover hover:text-ink"
+                    onClick={() => {
+                      setModelBaseUrl(preset.baseUrl)
+                      setModelName(preset.model)
+                      setModelError(null)
+                      setModelHint(null)
+                      setModelTestMessage(null)
+                      setModelTestModels([])
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
         <div className="grid gap-3 md:grid-cols-2">
           <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2 md:col-span-2">
@@ -501,7 +650,7 @@ export function AccountPage({
               value={modelBaseUrl}
               onChange={(event) => setModelBaseUrl(event.target.value)}
             />
-            <span className="text-[11px] font-normal text-slate-500">
+            <span className="text-[11.5px] font-normal leading-relaxed text-muted">
               仅支持 http/https；填到 <span className="font-mono">/v1</span>{' '}
               即可，自动拼接 <span className="font-mono">/chat/completions</span>
               ；本地 Ollama / LM Studio 地址也可直接使用。
@@ -564,13 +713,13 @@ export function AccountPage({
             </button>
           ) : null}
           {modelKeySet ? (
-            <span className="text-xs text-slate-500">已保存 API Key：{modelKeyMasked ?? '••••'}</span>
+            <span className="text-[12px] text-muted">已保存 API Key：{modelKeyMasked ?? '••••'}</span>
           ) : null}
         </div>
 
-        {modelHint ? <p className="text-xs leading-relaxed text-slate-500">{modelHint}</p> : null}
+        {modelHint ? <p className="text-[12px] leading-relaxed text-muted">{modelHint}</p> : null}
         {modelTestMessage ? (
-          <div className="rounded-[12px] border border-success-border bg-success-bg px-3.5 py-2.5 text-xs leading-relaxed text-emerald-200">
+          <div className="rounded-[12px] border border-success-border bg-success-bg px-3.5 py-2.5 text-[12px] leading-relaxed text-success">
             <p>{modelTestMessage}</p>
             {modelTestModels.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -587,136 +736,180 @@ export function AccountPage({
           </div>
         ) : null}
         {modelError ? <ErrorNotice error={modelError} /> : null}
-        <p className="text-xs leading-relaxed text-slate-500">
+        <p className="border-t border-hairline pt-4 text-[12px] leading-relaxed text-muted">
           说明：自定义模型由本机直接请求你填写的地址，问题和查询结果会发送给该模型服务；离线演示模式下对话仍使用本地演示回答。
           切换或清空 API Key 后请重新保存。
         </p>
-      </Card>
+          </Card>
 
-      <Card className="flex flex-col gap-2 text-sm leading-relaxed text-slate-400">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-100">隐私与只读声明</h3>
-          <button type="button" className={btnSecondary} onClick={onOpenPrivacy}>
-            前往隐私中心
-          </button>
-        </div>
-        <p>· 校园账号密码只在本机 127.0.0.1 的一次性绑定页输入，并保存进操作系统钥匙串；Cookie 只存在内存。</p>
-        <p>· 云端只保存随机绑定标识与掩码账号（如 20****34），不保存密码、Cookie 或完整学号。</p>
-        <p>· 教务数据默认只保存在本机与短期缓存，服务端不落库；手工导入课表按学校分文件存储。</p>
-        <p>· 校园系统仅支持只读查询，不代提交选课、评教、请假或缴费等写操作；需要办理时请前往学校官方入口。</p>
-        <p>· 在隐私中心可管理用途同意、一键导出数据或删除账号；删除账号会立即清除本机凭据与缓存，云端匿名化并于 30 天后硬删残留。</p>
-      </Card>
-
-      <Card className="flex flex-col gap-3 text-sm text-slate-400">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">桌面通知</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              本机运行期间收到新的未读通知时弹出系统通知；点击通知会跳转到「通知」页。关闭后仍可在应用内查看未读徽标。
-            </p>
-          </div>
-          <label className="flex shrink-0 items-center gap-2 text-xs text-slate-300">
-            <input
-              type="checkbox"
-              aria-label="开启桌面通知"
-              checked={notifyEnabled}
-              onChange={(event) => void toggleNotify(event.target.checked)}
-            />
-            {notifyEnabled ? '已开启' : '已关闭'}
-          </label>
-        </div>
-        {notifyHint ? <p className="text-xs text-slate-500">{notifyHint}</p> : null}
-      </Card>
-
-      <Card className="flex flex-col gap-3 text-sm text-slate-400">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-100">检查更新</h3>
-          <div className="flex items-center gap-2">
-            <Select
-              ariaLabel="更新渠道"
-              triggerClassName="w-28"
-              value={updateChannel}
-              options={[
-                { value: 'stable', label: 'stable' },
-                { value: 'beta', label: 'beta' }
-              ]}
-              onChange={(value) => setUpdateChannel(value as 'stable' | 'beta')}
-            />
-            <button
-              type="button"
-              className={btnSecondary}
-              disabled={updateBusy}
-              onClick={() => void checkUpdate()}
-            >
-              {updateBusy ? '检查中…' : '检查更新'}
-            </button>
-          </div>
-        </div>
-        {updateResult?.available ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-xs leading-relaxed text-emerald-200">
-              发现{updateResult.direction === 'rollback' ? '回滚版本' : '新版本'} v
-              {updateResult.version}（{updateResult.channel}，sha256 {updateResult.sha256?.slice(0, 12)}…）
-              {updateResult.releaseNotes ? `：${updateResult.releaseNotes}` : ''}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
+          <Card id="account-privacy" className="flex scroll-mt-4 flex-col gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[17px] font-semibold tracking-tight text-ink">隐私与只读声明</h3>
+                <p className="mt-1 text-[12.5px] text-muted">只读查询、最小化采集与本机凭据保护。</p>
+              </div>
               <button
                 type="button"
-                className={btnSecondary}
-                disabled={downloading || installing}
-                onClick={() => void downloadUpdate()}
+                className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                onClick={onOpenPrivacy}
               >
-                {downloading ? '正在下载并校验…' : downloaded ? '重新下载更新包' : '下载更新包'}
+                前往隐私中心
               </button>
-              {downloaded ? (
+            </div>
+            <ul className="flex flex-col gap-2.5">
+              {[
+                '校园账号密码只在本机 127.0.0.1 的一次性绑定页输入，并保存进操作系统钥匙串；Cookie 只存在内存。',
+                '云端只保存随机绑定标识与掩码账号（如 20****34），不保存密码、Cookie 或完整学号。',
+                '教务数据默认只保存在本机与短期缓存，服务端不落库；手工导入课表按学校分文件存储。',
+                '校园系统仅支持只读查询，不代提交选课、评教、请假或缴费等写操作；需要办理时请前往学校官方入口。',
+                '在隐私中心可管理用途同意、一键导出数据或删除账号；删除账号会立即清除本机凭据与缓存，云端匿名化并于 30 天后硬删残留。'
+              ].map((line) => (
+                <li
+                  key={line}
+                  className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-ink-2"
+                >
+                  <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card id="account-notify" className="flex scroll-mt-4 flex-col gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="max-w-[520px]">
+                <h3 className="text-[17px] font-semibold tracking-tight text-ink">桌面通知</h3>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
+                  本机运行期间收到新的未读通知时弹出系统通知；点击通知会跳转到「通知」页。关闭后仍可在应用内查看未读徽标。
+                </p>
+              </div>
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-hairline bg-panel px-3 py-1.5 text-[12px] font-medium text-ink-2">
+                <input
+                  type="checkbox"
+                  aria-label="开启桌面通知"
+                  checked={notifyEnabled}
+                  onChange={(event) => void toggleNotify(event.target.checked)}
+                />
+                {notifyEnabled ? '已开启' : '已关闭'}
+              </label>
+            </div>
+            {notifyHint ? <p className="text-[12px] text-muted">{notifyHint}</p> : null}
+          </Card>
+
+          <Card id="account-update" className="flex scroll-mt-4 flex-col gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[17px] font-semibold tracking-tight text-ink">检查更新</h3>
+                <p className="mt-1 text-[12.5px] text-muted">
+                  通过签名清单校验新版本，并在下载后复核 sha256。
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Select
+                  ariaLabel="更新渠道"
+                  triggerClassName="w-28"
+                  value={updateChannel}
+                  options={[
+                    { value: 'stable', label: 'stable' },
+                    { value: 'beta', label: 'beta' }
+                  ]}
+                  onChange={(value) => setUpdateChannel(value as 'stable' | 'beta')}
+                />
                 <button
                   type="button"
-                  className={btnPrimary}
-                  disabled={installing}
-                  onClick={() => void installUpdate()}
+                  className={`${btnSecondary} h-9 px-3.5 text-[12px]`}
+                  disabled={updateBusy}
+                  onClick={() => void checkUpdate()}
                 >
-                  {installing ? '正在启动安装程序…' : '启动安装程序'}
+                  {updateBusy ? '检查中…' : '检查更新'}
                 </button>
-              ) : null}
-              <span className="text-xs text-slate-500">
-                下载到本机更新目录并复核 sha256；校验不通过会自动删除文件
+              </div>
+            </div>
+            {updateResult?.available ? (
+              <div className="flex flex-col gap-2.5 rounded-[14px] border border-success-border bg-success-bg p-3.5">
+                <p className="text-[12.5px] leading-relaxed text-success">
+                  发现{updateResult.direction === 'rollback' ? '回滚版本' : '新版本'} v
+                  {updateResult.version}（{updateResult.channel}，sha256{' '}
+                  {updateResult.sha256?.slice(0, 12)}…）
+                  {updateResult.releaseNotes ? `：${updateResult.releaseNotes}` : ''}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                    disabled={downloading || installing}
+                    onClick={() => void downloadUpdate()}
+                  >
+                    {downloading
+                      ? '正在下载并校验…'
+                      : downloaded
+                        ? '重新下载更新包'
+                        : '下载更新包'}
+                  </button>
+                  {downloaded ? (
+                    <button
+                      type="button"
+                      className={`${btnPrimary} h-8 px-3 text-[12px]`}
+                      disabled={installing}
+                      onClick={() => void installUpdate()}
+                    >
+                      {installing ? '正在启动安装程序…' : '启动安装程序'}
+                    </button>
+                  ) : null}
+                  <span className="text-[11.5px] text-muted">
+                    下载到本机更新目录并复核 sha256；校验不通过会自动删除文件
+                  </span>
+                </div>
+                {downloaded ? (
+                  <p className="text-[12px] leading-relaxed text-success">
+                    已下载并校验通过 v{downloaded.version}（
+                    {downloaded.sizeBytes > 0
+                      ? `${(downloaded.sizeBytes / 1024 / 1024).toFixed(2)} MB`
+                      : '大小未知'}
+                    ）：
+                    <span className="break-all font-mono text-[11px]">{downloaded.filePath}</span>
+                  </p>
+                ) : null}
+                {installNotice ? (
+                  <p role="status" className="text-[12px] leading-relaxed text-success">
+                    {installNotice}
+                  </p>
+                ) : null}
+                {updateError ? <ErrorNotice error={updateError} /> : null}
+              </div>
+            ) : null}
+            {updateHint ? <p className="text-[12px] text-muted">{updateHint}</p> : null}
+            <p className="text-[11.5px] leading-relaxed text-muted">
+              更新清单需通过 Ed25519 签名校验后才会提示；下载仅允许 https 地址并复核 sha256，
+              安装仅允许启动本机更新目录内、平台支持的安装包。未配置签名公钥的环境默认不提示更新。
+            </p>
+          </Card>
+
+          <Card
+            id="account-about"
+            padding="sm"
+            className="flex scroll-mt-4 flex-col gap-1.5 text-[12px] text-muted"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold tracking-tight text-ink">关于</h3>
+              <span className="rounded-full border border-hairline bg-panel px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
+                {info ? `v${info.version}` : 'desktop'}
               </span>
             </div>
-            {downloaded ? (
-              <p className="text-xs leading-relaxed text-emerald-200">
-                已下载并校验通过 v{downloaded.version}（
-                {downloaded.sizeBytes > 0
-                  ? `${(downloaded.sizeBytes / 1024 / 1024).toFixed(2)} MB`
-                  : '大小未知'}
-                ）：<span className="break-all font-mono text-[11px]">{downloaded.filePath}</span>
-              </p>
-            ) : null}
-            {installNotice ? (
-              <p role="status" className="text-xs leading-relaxed text-emerald-200">
-                {installNotice}
-              </p>
-            ) : null}
-            {updateError ? <ErrorNotice error={updateError} /> : null}
-          </div>
-        ) : null}
-        {updateHint ? <p className="text-xs text-slate-500">{updateHint}</p> : null}
-        <p className="text-xs text-slate-500">
-          更新清单需通过 Ed25519 签名校验后才会提示；下载仅允许 https 地址并复核 sha256，
-          安装仅允许启动本机更新目录内、平台支持的安装包。未配置签名公钥的环境默认不提示更新。
-        </p>
-      </Card>
-
-      <Card className="flex flex-col gap-1 text-xs text-slate-500">
-        <h3 className="mb-1 text-sm font-semibold text-slate-100">关于</h3>
-        <p>
-          校园搭子桌面端{info ? ` v${info.version}` : ''}
-          {info ? ` · ${info.platform}/${info.arch}` : ''}
-          {window.campusBuddy?.versions?.electron
-            ? ` · Electron ${window.campusBuddy.versions.electron}`
-            : ''}
-        </p>
-        <p>默认 mock 模式使用本地示例数据离线演示；real 模式连接控制面与本机连接器，真实学校接入需书面授权与 profile 配置。</p>
-      </Card>
+            <p>
+              校园搭子桌面端{info ? ` v${info.version}` : ''}
+              {info ? ` · ${info.platform}/${info.arch}` : ''}
+              {window.campusBuddy?.versions?.electron
+                ? ` · Electron ${window.campusBuddy.versions.electron}`
+                : ''}
+            </p>
+            <p>
+              默认 mock 模式使用本地示例数据离线演示；real 模式连接控制面与本机连接器，真实学校接入需书面授权与 profile
+              配置。
+            </p>
+          </Card>
+        </div>
+      </div>
     </div>
   )
 }

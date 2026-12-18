@@ -163,6 +163,16 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - **自定义下拉框**：`components/Select.tsx` 使用 Portal 弹层（圆角 16px、hairline、浮层投影、选中对勾、悬停高亮、顶部/底部空间自适应与滚动重定位、完整键盘导航）替换全部原生 `<select>`（适配器配置、社区筛选/发帖/详情、成绩排序、导入格式、更新渠道），浅色/深色主题均一致。
 - **动效体系**：按原项目 motion 令牌（control 200ms / enter 280ms / exit 180ms / page 420ms / press 120ms / slide 360ms / stagger 45ms；ease-out 与 travel 缓动）实现页面进入、列表错峰、消息进入、弹层/遮罩、提示条、下拉与对勾、骨架微光、按钮按压回弹、卡片悬停上浮、导航图标缩放与主题切换 View Transitions 过渡；尊重 `prefers-reduced-motion: reduce`。
 
+### 全局布局重构（ADR-0020）
+
+在既有暖中性设计令牌上对应用全局信息架构做重设计，不新增依赖（见 [ADR-0020](../../docs/adr/0020-desktop-global-layout-redesign.md)）：
+
+- **壳层**：外层 `bg-shell` + 248px 圆角侧栏（品牌、学校空间卡、分组导航、账户/主题坞）+ 圆角内容面板；面板顶部 52px 全局上下文条（面包屑、日期、校园绑定状态），**顶栏与内容之间不加分隔线**，保持连续画布。
+- **视觉体系**：新增反色焦点面板 `.ds-hero`（浅色墨黑 / 深色自动反转为暖白）、`.ds-lift` 悬浮反馈、`bg-shell` 令牌；页面标题 28px + eyebrow + actions，正文基准 14px，`Card` 支持 `padding` 档位，`EmptyState` 支持图标/说明/操作。
+- **无缝细节**：助手页输入区不加顶部分割线与底色差，右侧上下文栏不加竖线/底色差，靠浮起的输入卡与工具卡建立层次；空会话不再自动滚动，避免裁掉顶部告知与欢迎区。
+- **各页编排**：助手全高工作区（欢迎 hero + 2×2 建议卡 + 右侧上下文栏）；今天为日期 hero + 课程时间线 + 绑定/概览双栏；课表为分段工具条 + 概览条 + 自适应卡片网格；成绩为 GPA 反色卡 + 成绩表；考试为最近一场 hero + 双列卡片；社区/账号为左侧频道/设置导航 + 右侧内容区；通知、导入、隐私为左右分栏；登录为分屏品牌面板 + 登录卡；首次选校为分步引导壳层。
+- **兼容性**：保留全部导航标签、文案、IPC/API 契约、BYOK/绑定/隐私/社区等交互逻辑与测试契约；旧页面兼容映射层继续生效。
+
 ## 安全基线
 
 - 主窗口：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`；preload 只暴露具名 `window.campusBuddy` 方法，不暴露 `ipcRenderer`。

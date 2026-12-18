@@ -494,14 +494,19 @@ export function SchoolSelect({
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-50">{title}</h1>
-          <p className="mt-1 text-sm text-slate-400">{description}</p>
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-semibold tracking-[0.18em] text-muted uppercase">
+            SCHOOL DIRECTORY
+          </p>
+          <h1 className="mt-1.5 text-[22px] leading-7 font-semibold tracking-[-0.03em] text-ink">
+            {title}
+          </h1>
+          <p className="mt-1 max-w-[720px] text-[12.5px] leading-relaxed text-muted">{description}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className={btnSecondary}
+            className={`${btnSecondary} h-8 px-3 text-[12px]`}
             onClick={() => {
               setShowForm((value) => !value)
               setFormError(null)
@@ -510,7 +515,11 @@ export function SchoolSelect({
             {showForm ? '收起添加表单' : '添加我的学校'}
           </button>
           {onCancel ? (
-            <button type="button" className={btnSecondary} onClick={onCancel}>
+            <button
+              type="button"
+              className={`${btnSecondary} h-8 px-3 text-[12px]`}
+              onClick={onCancel}
+            >
               取消
             </button>
           ) : null}
@@ -761,16 +770,16 @@ export function SchoolSelect({
         </Card>
       ) : null}
 
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2 rounded-[18px] border border-hairline bg-surface p-2 shadow-ds-elevated">
         <input
-          className={inputCls}
+          className={`${inputCls} border-transparent bg-panel shadow-none hover:border-transparent focus:border-hairline-strong`}
           value={query}
           placeholder="搜索学校名称、城市或域名（如 示例 / example.edu.cn）"
           onChange={(event) => setQuery(event.target.value)}
         />
         <button
           type="button"
-          className={`${btnSecondary} shrink-0`}
+          className={`${btnSecondary} h-9 shrink-0 px-4`}
           disabled={loading}
           onClick={() => void load(query)}
         >
@@ -812,25 +821,32 @@ export function SchoolSelect({
         </Card>
       ) : null}
 
-      <div className="ds-stagger grid gap-4 md:grid-cols-2">
+      <div className="ds-stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {schools.map((school) => {
           const isCurrent = school.slug === currentSlug
           const maintained = maintainedSlugs.has(school.slug)
           return (
             <Card
               key={school.slug}
-              className="flex flex-col gap-3 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-ds-pop"
+              className="ds-lift flex flex-col gap-3"
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-50">{school.name}</h2>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {school.shortName}
-                    {school.city ? ` · ${school.city}` : ''}
-                    {school.campuses.length > 0
-                      ? ` · ${school.campuses.map((campus) => campus.name).join(' / ')}`
-                      : ''}
-                  </p>
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-accent text-[15px] font-semibold text-accent-ink">
+                    {(school.shortName || school.name).slice(0, 1)}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
+                      {school.name}
+                    </h2>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+                      {school.shortName}
+                      {school.city ? ` · ${school.city}` : ''}
+                      {school.campuses.length > 0
+                        ? ` · ${school.campuses.map((campus) => campus.name).join(' / ')}`
+                        : ''}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {school.source === 'user' ? <Badge tone="amber">用户自建</Badge> : null}
@@ -849,10 +865,10 @@ export function SchoolSelect({
               {school.domains && school.domains.length > 0 ? (
                 <p className="text-xs text-slate-500">{school.domains.join(' · ')}</p>
               ) : null}
-              <div className="mt-auto flex flex-wrap gap-2 pt-1">
+              <div className="mt-auto flex flex-wrap gap-2 border-t border-hairline pt-3">
                 <button
                   type="button"
-                  className={btnPrimary}
+                  className={`${btnPrimary} h-8 px-3.5 text-[12px]`}
                   disabled={isCurrent || selecting !== null}
                   onClick={() => void choose(school.slug)}
                 >
@@ -861,7 +877,7 @@ export function SchoolSelect({
                 {maintained ? (
                   <button
                     type="button"
-                    className={btnSecondary}
+                    className={`${btnSecondary} h-8 px-3 text-[12px]`}
                     disabled={editLoading || editSaving}
                     onClick={() => void openEdit(school)}
                   >
@@ -872,7 +888,7 @@ export function SchoolSelect({
                 school.capabilities.some((capability) => capability.startsWith('academic.')) ? (
                   <button
                     type="button"
-                    className={btnSecondary}
+                    className={`${btnSecondary} h-8 px-3 text-[12px]`}
                     disabled={diagnosingKey !== null}
                     onClick={() => void diagnoseSchool(school)}
                   >

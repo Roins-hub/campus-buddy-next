@@ -10,6 +10,7 @@ import type {
   SchoolItem,
   WireError
 } from '../../../shared/ipc-types'
+import { NavIcon } from '../components/Icons'
 import { Badge, btnSecondary, Card, EmptyState, ErrorNotice, PageHeading } from '../ui'
 import { BindingCard } from './BindingCard'
 
@@ -33,22 +34,50 @@ interface SchedulePageProps {
 
 function CourseCard({ course }: { course: CourseItem }): JSX.Element {
   return (
-    <Card className="py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-base font-medium text-slate-100">{course.name}</p>
-          <p className="mt-1 text-sm text-slate-400">
-            {course.periods || '时间未填写'}
-            {course.location ? ` · ${course.location}` : ''}
-            {course.teacher ? ` · ${course.teacher}` : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <article className="ds-lift flex items-center gap-3.5 rounded-[20px] border border-hairline bg-surface p-4 shadow-ds-elevated">
+      <div className="flex h-[54px] w-[60px] shrink-0 flex-col items-center justify-center rounded-[14px] border border-hairline bg-panel">
+        <span className="text-[9.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+          节次
+        </span>
+        <span className="max-w-full truncate px-1 text-[13.5px] font-semibold text-ink">
+          {course.periods || '待定'}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <h4 className="truncate text-[15px] leading-6 font-semibold tracking-tight text-ink">
+          {course.name}
+        </h4>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-muted">
+          {course.location ? <span>{course.location}</span> : null}
+          {course.teacher ? <span>{course.teacher}</span> : null}
+          {!course.location && !course.teacher ? <span>地点与教师未填写</span> : null}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <Badge>{WEEKDAY_NAMES[course.weekday] ?? `周${course.weekday}`}</Badge>
           <Badge>周次 {course.weeks || '—'}</Badge>
         </div>
       </div>
-    </Card>
+    </article>
+  )
+}
+
+function ScheduleSkeleton(): JSX.Element {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {[0, 1, 2, 3].map((item) => (
+        <div
+          key={item}
+          className="flex items-center gap-3.5 rounded-[20px] border border-hairline bg-surface p-4"
+        >
+          <div className="ds-skeleton h-[54px] w-[60px] shrink-0" />
+          <div className="flex-1">
+            <div className="ds-skeleton h-4 w-1/2" />
+            <div className="ds-skeleton mt-2 h-3 w-3/4" />
+            <div className="ds-skeleton mt-2.5 h-4 w-24 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -93,22 +122,27 @@ export function SchedulePage({
   const isWeekView = day === 'this_week' || day === 'next_week'
   const sortedCourses = data ? sortCourses(data.courses) : []
   const groups = data ? groupCoursesByWeekday(data.courses) : []
+  const currentViewLabel = DAY_OPTIONS.find((option) => option.value === day)?.label ?? '今天'
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeading title="课表" description="支持今天 / 明天 / 本周 / 下周视图与单双周过滤。" />
+      <PageHeading
+        title="课表"
+        eyebrow="SCHEDULE"
+        description="支持今天 / 明天 / 本周 / 下周视图与单双周过滤。"
+      />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 rounded-full border border-hairline bg-panel p-1">
           {DAY_OPTIONS.map((option) => (
             <button
               key={option.value}
               type="button"
-              className={
+              className={`h-8 rounded-full px-4 text-[13px] font-medium transition-colors ${
                 day === option.value
-                  ? 'rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-slate-950'
-                  : 'rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10'
-              }
+                  ? 'bg-accent text-accent-ink shadow-ds-control'
+                  : 'text-muted hover:bg-hover hover:text-ink'
+              }`}
               onClick={() => setDay(option.value)}
             >
               {option.label}
@@ -119,13 +153,18 @@ export function SchedulePage({
           {data ? <Badge tone="sky">{data.courses.length} 门课</Badge> : null}
           {data?.source === 'manual_import' ? <Badge tone="amber">来自手工导入</Badge> : null}
           {data?.teachingWeek ? <Badge>第 {data.teachingWeek} 教学周</Badge> : null}
-          <button type="button" className={btnSecondary} onClick={() => void load(day)}>
-            刷新
+          <button
+            type="button"
+            className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
+            disabled={loading}
+            onClick={() => void load(day)}
+          >
+            {loading ? '刷新中…' : '刷新'}
           </button>
         </div>
-      </div>
+      </Card>
 
-      {!connector?.bound && !data ? (
+      {!connector?.bound && !data && !loading ? (
         <BindingCard
           school={school}
           status={connector}
@@ -135,22 +174,75 @@ export function SchedulePage({
         />
       ) : null}
 
-      {loading ? <p className="text-sm text-slate-400">正在加载课表…</p> : null}
+      {data && !loading ? (
+        <Card padding="none" className="overflow-hidden">
+          <div className="grid grid-cols-3 divide-x divide-hairline">
+            <div className="px-5 py-4">
+              <p className="text-[10.5px] font-semibold tracking-[0.14em] text-subtle-ink uppercase">
+                当前视图
+              </p>
+              <p className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="text-[24px] leading-7 font-semibold tracking-[-0.03em] tabular-nums text-ink">
+                  {data.courses.length}
+                </span>
+                <span className="text-[12px] font-medium text-muted">门课程</span>
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-muted">{currentViewLabel}</p>
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-[10.5px] font-semibold tracking-[0.14em] text-subtle-ink uppercase">
+                教学周
+              </p>
+              <p className="mt-1.5 text-[24px] leading-7 font-semibold tracking-[-0.03em] tabular-nums text-ink">
+                {data.teachingWeek ? `第 ${data.teachingWeek} 周` : '未确定'}
+              </p>
+              <p className="mt-0.5 truncate text-[11.5px] text-muted">
+                {data.source === 'manual_import' ? '来自本机手工导入' : '来自校园系统同步'}
+              </p>
+            </div>
+            <div className="min-w-0 px-5 py-4">
+              <p className="text-[10.5px] font-semibold tracking-[0.14em] text-subtle-ink uppercase">
+                当前学期
+              </p>
+              <p
+                className="mt-1.5 truncate text-[15px] leading-7 font-semibold tracking-tight text-ink"
+                title={data.term ?? ''}
+              >
+                {data.term || '未确定'}
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-muted">单双周已按周次过滤</p>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {loading ? <ScheduleSkeleton /> : null}
 
       {!loading && data ? (
         data.courses.length === 0 ? (
-          <EmptyState text={isWeekView ? '该周没有课程' : '该时间段没有课程'} />
+          <EmptyState
+            icon={<NavIcon name="schedule" className="h-5 w-5" />}
+            text={isWeekView ? '该周没有课程' : '该时间段没有课程'}
+            hint="可以切换其他时间视图，或刷新课表后再看看。"
+          />
         ) : isWeekView ? (
-          <div className="ds-stagger flex flex-col gap-4">
+          <div className="ds-stagger grid gap-x-4 gap-y-5 lg:grid-cols-2">
             {groups.map((group) => (
-              <div key={group.weekday} className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-slate-200">
-                    {WEEKDAY_NAMES[group.weekday] ?? `周${group.weekday}`}
-                  </h3>
-                  <span className="text-xs text-slate-500">{group.courses.length} 门</span>
+              <section key={group.weekday} className="flex min-w-0 flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-accent text-[11px] font-semibold tabular-nums text-accent-ink">
+                      {group.weekday}
+                    </span>
+                    <h3 className="text-[15px] font-semibold tracking-tight text-ink">
+                      {WEEKDAY_NAMES[group.weekday] ?? `周${group.weekday}`}
+                    </h3>
+                  </div>
+                  <span className="text-[11.5px] text-subtle-ink">
+                    {group.courses.length} 门
+                  </span>
                 </div>
-                <div className="ds-stagger flex flex-col gap-3">
+                <div className="flex flex-col gap-2.5">
                   {group.courses.map((course, index) => (
                     <CourseCard
                       key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
@@ -158,11 +250,15 @@ export function SchedulePage({
                     />
                   ))}
                 </div>
-              </div>
+              </section>
             ))}
           </div>
         ) : (
-          <div className="ds-stagger flex flex-col gap-3">
+          <div
+            className={`ds-stagger grid gap-3 ${
+              sortedCourses.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
             {sortedCourses.map((course, index) => (
               <CourseCard
                 key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
@@ -173,8 +269,8 @@ export function SchedulePage({
         )
       ) : null}
 
-      {!loading && needBinding ? (
-        <p className="text-sm text-slate-400">
+      {!loading && needBinding && !data ? (
+        <p className="rounded-[14px] border border-dashed border-hairline-strong bg-panel/60 px-4 py-3 text-[12.5px] leading-relaxed text-muted">
           尚未绑定校园账号，也没有手工导入的课表。请先在上方完成绑定，或到「导入」页导入 ICS/CSV
           课表。
         </p>
@@ -183,13 +279,15 @@ export function SchedulePage({
       {!loading && error && !needBinding ? (
         <div className="flex items-center gap-3">
           <ErrorNotice error={error} />
-          <button type="button" className={btnSecondary} onClick={() => void load(day)}>
+          <button
+            type="button"
+            className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
+            onClick={() => void load(day)}
+          >
             重试
           </button>
         </div>
       ) : null}
-
-      {data?.term ? <p className="text-xs text-slate-500">当前学期：{data.term}</p> : null}
     </div>
   )
 }
