@@ -737,3 +737,51 @@ python scripts\validate_contracts.py
   分支 `feat/p1-h-adapter-diagnostics` → PR → CI 9/9 全绿 → merge main。
 - **下一步**：更多真实校园教务协议族 kit 与字段映射/学期编码可视化配置；基于诊断结果的一键修复建议；
   用户自建学校适配器在线编辑（PUT 已有但桌面端暂未提供表单）；真实学校账号实测与真实模型接入。
+
+## 20. P1-I 桌面端适配器在线编辑、协议族可配置与体验完善落地进展（2026-12-18 更新）
+
+- **范围与拍板**：把桌面端推进为完整可交付应用——① 桌面端编辑已保存自建学校的适配器配置（预填/保存/先测后存）；
+  ② 自助适配器新增协议族 `kit`（`jwglxt_v9` HTML 页面 / `jwglxt_v9_json` JSON 接口）与课表字段映射/学期编码可视化配置，
+  服务端校验后与默认值合并写入 profile，连接器实际使用映射/编码；③ 体验打磨：课表排序与按周分组、成绩概览与着色/排序、
+  考试时间排序与最近一场提示、主进程桌面通知轮询（基线防补弹/开关/点击跳转）、更新安装包流式下载 sha256 复核与限定目录启动安装、
+  Windows 打包产物。**不做**：未经验证的第三厂商 kit（强智/学工等，待授权样例后按 ADR-0004 扩展）、任意选择器/脚本映射、
+  非 https 下载地址、updates 目录外安装包、静默自动安装（无签名证书）。计划见 `docs/handover/P1-I-PLAN.md`，
+  架构决策见 `docs/adr/0016-adapter-config-and-kits.md` 与 `docs/adr/0017-desktop-experience-and-update-install.md`。
+- **契约（I0）**：OpenAPI 升至 0.10.0：`SchoolSelfAdapterConfig` 新增 `kit`（`jwglxt_v9`/`jwglxt_v9_json`）、
+  `fieldMap`（仅 6 个课表字段键，值为合法标识符）与 `termEncoding`（仅学期键 `1/2/3`，值为 1～3 位数字）；
+  `ipc/channels.yaml` 新增 `campus:school:mine`/`getAdapter`/`updateAdapter`、`campus:update:download`/`install` 与主→渲染事件
+  `campus:notify:open`；`school-profile.schema.json` 增加 `jwglxt_v9_json` 并允许空学期列表；
+  `capabilities.yaml` CAP-SCHOOL/CAP-NOTIFY/CAP-RELEASE 同步；契约校验 22 checks、交叉引用 277 checks、文档链接 114 条通过。
+- **控制面（I1）**：`app/domains/school/schemas.py` 新增默认值常量与 `fieldMap`/`termEncoding` 校验（非法键/值/kit 422）；
+  `self_service.build_profile_payload` 按 key 合并默认值输出 `fieldMap`/`termEncoding` 并写入 `adapter.kit`/`systems.academic.protocol`，
+  创建/更新/预览一致，更新审计 `changed` 含覆盖项键；**99 pytest**（ruff 通过；新增 kit/覆盖项/非法 422/预览合并不落库用例）。
+- **连接器（I2）**：`profile.py` 支持两 kit 并校验字段映射/学期编码格式；`jwglxt.py` HTML 解析按 `fieldMap` 读取
+  `data-<字段名>`（缺失回退逻辑名/列序）、新增 JSON 接口解析（课表 `kbList/items/courses`，成绩 `xf/cj/jd/kcxzmc`，
+  考试 `kssj/cdmc/zwh`，非法 JSON/缺列表/字段失败 `SCHEMA_CHANGED`）、显式学期按 `termEncoding` 追加 `xnm`/`xqm` 查询参数；
+  `runtime.py` 透传 `term`；`diagnostics.py` 补充学期编码缺失告警与 kit 展示；example-univ fixture 课表属性更新为
+  `data-kcmc/xm/xqj/jcs/zcd/cdmc`；**52 pytest**（ruff 通过；新增自定义字段映射、JSON kit 解析与失败、JSON kit + 学期编码查询参数端到端用例）。
+- **桌面端主进程/共享（I3）**：类型/bridge/preload/zod/backend types 扩展；新增 `shared/adapter-config.ts`（默认值/标签/合并）
+  与 `shared/adapter-form.ts`（表单状态→配置转换，仅提交与默认不同的覆盖项）；`ControlPlaneClient` 新增
+  `listMySchools`/`getSchoolAdapterResult`/`updateSchoolAdapter`；`MockControlPlane` 等价实现（版本补丁递增、非维护者 403、不存在 404、
+  profile 合并覆盖项）；IPC 新增学校编辑三通道与更新下载/安装两通道；`update-download.ts`（https/sha256/版本校验、流式写盘、
+  512MB 上限、sha256 复核不匹配删除、安全文件名）、`update-install.ts`（updates 目录前缀/存在非空/平台扩展名校验 + `shell.openPath`）、
+  `notify-poller.ts`（基线防补弹、开关关闭记录已见、单轮最多 3 条、并发防重入）；settings 白名单增加 `desktopNotifyEnabled`；
+  `main/index.ts` 装配下载/安装服务与 30s 通知轮询，点击通知聚焦窗口并推送 `campus:notify:open`。
+- **桌面端界面（I4）**：`AdapterConfigFields.tsx` + `SchoolSelect.tsx`（维护者校卡“我维护的”徽标/「编辑适配器」卡片/预填/保存/
+  草稿诊断/取消/错误提示，添加表单同步支持 kit 与可视化字段映射/学期编码/恢复默认）；`SchedulePage.tsx` 排序与按周分组；
+  `GradesExamsPage.tsx` 概览卡片/成绩着色/排序/考试最近一场；`AccountPage.tsx` 桌面通知开关与更新下载→校验→启动安装流程；
+  `App.tsx` 订阅通知点击事件；`ui.tsx` Badge 增加 sky 色调；**98 vitest**（新增 `update-download`/`update-install`/`notify-poller`/
+  `desktop-ui-helpers` 4 个文件 14 项，扩展 IPC 编辑闭环/控制面客户端/zod 校验用例；8 组真实集成默认跳过）；typecheck/build 通过。
+- **真实集成（I5）**：`integration-user-school.test.ts` 扩展：客户端维护学校列表与带错误语义读取（含不存在 404）、
+  预览与更新合并 `kit=jwglxt_v9_json` 与 `fieldMap`/`termEncoding` 覆盖项（默认值补齐/不落库）、维护者更新后版本递增、
+  非维护者 403 与非法覆盖 422；本地真实端到端 **8/8 通过**（三端闭环、助手、广场审核、隐私管理台、管理台内容配置、
+  用户自建学校、发布硬化、管理端角色与双人复核）。
+- **打包（I5）**：`npm run package:win` 成功产出 `apps/desktop/release/campus-buddy-0.1.0-x64-setup.exe`
+  （123,071,102 bytes，sha256 `9C41A80DDAB45C599C1578BF332CC476993369A78E85E77F15480E816A34CA69`）与
+  `campus-buddy-0.1.0-x64-portable.exe`（111,582,577 bytes，sha256 `C977D531422DF4A559CCA41A50ECFEF50D574D6FF0653ACA0B01913C75C85C20`）
+  及 `release/win-unpacked/`；未配置代码签名证书（未签名预览包，正式发布需外部证书并走 `package:win:release` 预检）；
+  `win-unpacked/campus-buddy.exe` 启动冒烟存活 4 秒后清理。
+- **收尾（I6）**：根/控制面/连接器/桌面端 README、`docs/pilot/SCHOOL-ONBOARDING.md` 与 `FIXTURE-GUIDE.md`、ADR 索引与本手记更新；
+  全量校验通过后分支 `feat/p1-i-desktop-adapter-edit` → PR → CI 9/9 全绿 → merge main。
+- **下一步**：真实学校授权样例下实测 HTML/JSON 两种协议族并补充真实 fixture；取得样例后按 ADR-0004 扩展第三厂商 kit；
+  代码签名证书与正式签名发布、Python 连接器侧车打包分发、静默自动更新与真实模型接入。

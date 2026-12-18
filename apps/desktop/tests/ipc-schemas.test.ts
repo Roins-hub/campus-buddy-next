@@ -134,6 +134,56 @@ describe('IPC zod 入参校验', () => {
     expect(() => validateRequest('campus:privacy:delete', {})).toThrow()
   })
 
+  it('校验 P1-I 适配器编辑与更新下载通道参数', () => {
+    const adapter = {
+      authMode: 'cas',
+      authEntryUrl: 'https://ids.self.edu.cn/authserver',
+      academicBaseUrl: 'https://jw.self.edu.cn',
+      kit: 'jwglxt_v9_json',
+      fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+      termEncoding: { '2': '22' }
+    }
+    expect(
+      validateRequest('campus:school:updateAdapter', {
+        schoolSlug: 'my-univ',
+        adapter
+      })
+    ).toMatchObject({ schoolSlug: 'my-univ', adapter: { kit: 'jwglxt_v9_json' } })
+    expect(() => validateRequest('campus:school:mine', { extra: 1 })).toThrow()
+    for (const bad of [
+      { ...adapter, kit: 'qz' },
+      { ...adapter, fieldMap: { unknownField: 'x' } },
+      { ...adapter, fieldMap: { courseName: '1bad' } },
+      { ...adapter, fieldMap: { courseName: 'bad key' } },
+      { ...adapter, termEncoding: { '2': 'abc' } },
+      { ...adapter, termEncoding: { '4': '12' } }
+    ]) {
+      expect(() =>
+        validateRequest('campus:school:updateAdapter', { schoolSlug: 'my-univ', adapter: bad })
+      ).toThrow()
+    }
+    expect(() =>
+      validateRequest('campus:school:getAdapter', { schoolSlug: 'Bad Slug' })
+    ).toThrow()
+
+    const download = {
+      downloadUrl: 'https://downloads.example.com/app.exe',
+      sha256: 'a'.repeat(64),
+      version: '0.2.0'
+    }
+    expect(validateRequest('campus:update:download', download)).toEqual(download)
+    expect(() =>
+      validateRequest('campus:update:download', { ...download, sha256: 'xyz' })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:update:download', { ...download, version: '../0.2.0' })
+    ).toThrow()
+    expect(validateRequest('campus:update:install', { filePath: '/tmp/app.exe' })).toEqual({
+      filePath: '/tmp/app.exe'
+    })
+    expect(() => validateRequest('campus:update:install', { filePath: '' })).toThrow()
+  })
+
   it('校验助手对话通道参数', () => {
     expect(
       validateRequest('campus:chat:send', { conversationId: 'conv-12345678', text: '明天有课吗' })

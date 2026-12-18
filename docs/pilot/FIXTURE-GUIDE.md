@@ -45,11 +45,12 @@
 
 ## 页面结构与解析约定
 
-当前 `jwglxt_v9` 解析器按以下约定读取（接入真实学校时按真实 HTML 扩展解析器，并保持"解析失败 → `SCHEMA_CHANGED`，不得返回空数组冒充成功"）：
+当前 `jwglxt_v9`（HTML）与 `jwglxt_v9_json`（JSON 接口）解析器按以下约定读取（接入真实学校时按真实 HTML/JSON 扩展解析器，并保持"解析失败 → `SCHEMA_CHANGED`，不得返回空数组冒充成功"）：
 
-- 课表：`<table data-role="schedule">`，每行 `data-course / data-teacher / data-weekday(1-7) / data-periods / data-weeks / data-location`，或按列顺序读取同名单元格。
-- 成绩：`<table data-role="grades">`，每行 `data-course / data-credit / data-score / data-gradepoint / data-nature`（HTML 属性名小写）。
-- 考试：`<table data-role="exams">`，每行 `data-course / data-time / data-location / data-seat`；表格存在但无数据行是**合法空结果**，缺少表格才是改版。
+- 课表（HTML）：`<table data-role="schedule">`，每行按 profile `fieldMap` 读取 `data-kcmc / data-xm / data-xqj(1-7) / data-jcs / data-zcd / data-cdmc`（默认映射，可在控制面/桌面端覆盖为合法字段标识符），属性缺失时回退逻辑名（`data-course` 等）与列顺序。
+- 课表（JSON）：`jwglxt_v9_json` 接口返回 `{"kbList":[...]}` 或 `{"items":[...]}`/列表，每项按 `fieldMap` 读取同名字段（如 `kcmc/xm/xqj/jcs/zcd/cdmc`）；显式传入学期时按 `termEncoding` 追加 `xnm`/`xqm` 查询参数（fixture `routes.json` 需精确匹配含查询串的 URL）。
+- 成绩：HTML `<table data-role="grades">` 每行 `data-course / data-credit / data-score / data-gradepoint / data-nature`；JSON 模式 `{"items":[...]}` 每项 `kcmc / xf / cj / jd / kcxzmc`。
+- 考试：HTML `<table data-role="exams">` 每行 `data-course / data-time / data-location / data-seat`；JSON 模式 `{"items":[...]}` 每项 `kcmc / kssj / cdmc / zwh`；表格/列表存在但无数据行是**合法空结果**，缺少表格或非法 JSON/缺列表字段才是改版。
 - CAS 登录页：包含密码输入框（`<input type="password">`）的表单；若含验证码字段（`captcha/vcode/verifyCode` 或 `captcha` 图片）或提示文案（滑块/图形验证码/安全验证），连接器要求本机输入后才会 POST。
 - CAS 错误/MFA 标记：`data-auth-error="credentials"` 或文案「账号或密码错误」→ `AUTH_FAILED`；`data-cas-mfa="required"` / `data-marker="mfa"` → `MFA_REQUIRED`；`data-marker="maintenance"` → `UPSTREAM_DOWN`。
 

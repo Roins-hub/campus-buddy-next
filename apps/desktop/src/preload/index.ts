@@ -36,6 +36,7 @@ import type {
   MarkAllReadResult,
   MyApplicationListResult,
   NotificationListResult,
+  NotifyOpenPayload,
   OkErrorResult,
   OkResult,
   PrivacyConsentResult,
@@ -50,13 +51,20 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolAdapterResult,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolListResult,
+  SchoolMineResult,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   TimetableImportRequest,
   TimetableImportResult,
   UpdateCheckResult,
+  UpdateDownloadInput,
+  UpdateDownloadResult,
+  UpdateInstallInput,
+  UpdateInstallResult,
   UserProfileResult
 } from '../shared/ipc-types'
 
@@ -90,7 +98,12 @@ const campusBuddy: CampusBuddyBridge = {
     create: (payload: SchoolCreateInput) =>
       invoke<SchoolCreateResult>('campus:school:create', payload),
     diagnoseAdapter: (payload: AdapterDiagnosisInput) =>
-      invoke<AdapterDiagnosisResult>('campus:school:diagnoseAdapter', payload)
+      invoke<AdapterDiagnosisResult>('campus:school:diagnoseAdapter', payload),
+    mine: () => invoke<SchoolMineResult>('campus:school:mine'),
+    getAdapter: (payload: { schoolSlug: string }) =>
+      invoke<SchoolAdapterResult>('campus:school:getAdapter', payload),
+    updateAdapter: (payload: { schoolSlug: string; adapter: SchoolSelfAdapterConfig }) =>
+      invoke<SchoolAdapterResult>('campus:school:updateAdapter', payload)
   },
   connector: {
     status: () => invoke<ConnectorStatus>('campus:connector:status'),
@@ -123,7 +136,11 @@ const campusBuddy: CampusBuddyBridge = {
   },
   update: {
     check: (payload?: { channel?: 'stable' | 'beta' }) =>
-      invoke<UpdateCheckResult>('campus:update:check', payload)
+      invoke<UpdateCheckResult>('campus:update:check', payload),
+    download: (payload: UpdateDownloadInput) =>
+      invoke<UpdateDownloadResult>('campus:update:download', payload),
+    install: (payload: UpdateInstallInput) =>
+      invoke<UpdateInstallResult>('campus:update:install', payload)
   },
   community: {
     list: (payload?: CommunityListQuery) =>
@@ -177,7 +194,16 @@ const campusBuddy: CampusBuddyBridge = {
       invoke<NotificationListResult>('campus:notify:list', payload),
     markRead: (payload: { id: string }) =>
       invoke<OkErrorResult>('campus:notify:markRead', payload),
-    markAllRead: () => invoke<MarkAllReadResult>('campus:notify:markAllRead')
+    markAllRead: () => invoke<MarkAllReadResult>('campus:notify:markAllRead'),
+    onOpen: (callback: (payload: NotifyOpenPayload) => void) => {
+      const listener = (_event: IpcRendererEvent, payload: NotifyOpenPayload): void => {
+        callback(payload)
+      }
+      ipcRenderer.on('campus:notify:open', listener)
+      return () => {
+        ipcRenderer.removeListener('campus:notify:open', listener)
+      }
+    }
   },
   chat: {
     send: (payload: ChatSendRequest) => invoke<ChatSendResult>('campus:chat:send', payload),

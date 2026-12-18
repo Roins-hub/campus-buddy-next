@@ -45,10 +45,12 @@ import type {
   ScheduleData,
   ScheduleQuery,
   SchoolAdapterInfo,
+  SchoolAdapterResult,
   SchoolCalendarConfig,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
+  SchoolMineResult,
   SchoolSelectResult,
   SchoolSelfAdapterConfig,
   UserProfileResult,
@@ -89,6 +91,15 @@ export interface ControlPlaneBackend {
   createSchool?(input: SchoolCreateInput): MaybePromise<SchoolCreateResult>
   /** 真实控制面：读取用户自建学校的自助适配器配置与生成 profile（未配置/失败返回 undefined） */
   getSchoolAdapter?(slug: string): Promise<SchoolAdapterInfo | undefined>
+  /** P1-I：读取已保存学校适配器（带错误语义，供编辑表单预填） */
+  getSchoolAdapterResult?(slug: string): Promise<SchoolAdapterResult>
+  /** P1-I：当前用户维护（自建）的学校列表 */
+  listMySchools?(): Promise<SchoolMineResult>
+  /** P1-I：更新用户自建学校的自助适配器配置（仅维护者；PUT + Idempotency-Key） */
+  updateSchoolAdapter?(
+    slug: string,
+    adapter: SchoolSelfAdapterConfig
+  ): Promise<SchoolAdapterResult>
   /** 真实控制面：预览自助适配器配置生成的 profile（不落库、不访问学校系统） */
   previewSchoolAdapter?(input: {
     adapter: SchoolSelfAdapterConfig

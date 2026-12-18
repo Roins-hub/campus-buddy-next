@@ -5,6 +5,7 @@ profile 不含任何密钥；代码不写死任何学校，新增学校只新增
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,9 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 
-SUPPORTED_KITS = {"jwglxt_v9"}
+SUPPORTED_KITS = {"jwglxt_v9", "jwglxt_v9_json"}
+FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
+TERM_CODE_RE = re.compile(r"^[0-9]{1,3}$")
 
 
 class ProfileError(Exception):
@@ -191,6 +194,12 @@ def load_profile(path: str | Path) -> SchoolProfile:
         host = _host_of(url)
         if host is None or not profile.host_allowed(host):
             raise ProfileError(f"URL 主机不在 egressAllowlist 内: {url}")
+    for key, value in profile.systems.academic.field_map.items():
+        if not FIELD_NAME_RE.fullmatch(str(value)):
+            raise ProfileError(f"fieldMap.{key} 不是合法字段标识符: {value}")
+    for key, value in profile.systems.academic.term_encoding.items():
+        if str(key) not in {"1", "2", "3"} or not TERM_CODE_RE.fullmatch(str(value)):
+            raise ProfileError(f"termEncoding 配置非法: {key}={value}")
     return profile
 
 

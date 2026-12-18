@@ -61,6 +61,9 @@ capabilities:
         - campus:school:select
         - campus:school:create
         - campus:school:diagnoseAdapter
+        - campus:school:mine
+        - campus:school:getAdapter
+        - campus:school:updateAdapter
       events: [school.profile.updated, school.calendar.updated, school.self_created, school.adapter.updated, school.adapter.diagnosed]
     acceptance:
       - 客户端可按名称、简称、城市、域名搜索并选择学校。
@@ -68,8 +71,8 @@ capabilities:
       - profile 升级可要求最低客户端版本。
       - 学校校历包含学期起止、第 1 周周一与假期；管理台保存后客户端刷新或次日生效，未配置时回退连接器/本地校历。
       - 用户可自由添加自己的学校（不依赖平台预置）：提交即生效进入公共目录（source=user）、创建者自动成为维护者并自动获得绑定本校的 school_admin 控制台账号（初始密码仅返回一次）；学校 slug/名称/域名查重、每用户维护数量上限与封禁账号拒绝提交。
-      - 创建或维护学校时可自助填写简化适配器配置（cas/jw_password + 认证入口与教务根地址，必须 https 公网域名）；服务端自动派生 egressAllowlist 并生成只读连接器 profile（YYYY.MM.N 版本递增）与能力列表；未配置适配器时回退 ICS/CSV 手工导入、知识库与助手。
-      - 仅学校维护者可更新适配器配置（其他用户 403）；所有创建与适配器更新写审计（school.self_create / school.adapter.update），审计不含控制台初始密码。
+      - 创建或维护学校时可自助填写简化适配器配置（cas/jw_password + 认证入口与教务根地址，必须 https 公网域名）；可选协议族 kit（jwglxt_v9 HTML 页 / jwglxt_v9_json JSON 接口）与课表字段映射、学期编码覆盖（服务端校验键与值格式后与默认值合并写入 profile）；服务端自动派生 egressAllowlist 并生成只读连接器 profile（YYYY.MM.N 版本递增）与能力列表；未配置适配器时回退 ICS/CSV 手工导入、知识库与助手。
+      - 仅学校维护者可更新适配器配置（其他用户 403）；所有创建与适配器更新写审计（school.self_create / school.adapter.update），审计不含控制台初始密码；桌面端学校选择页可查看「我维护的学校」并打开已保存适配器配置表单（预填当前配置、保存更新、测试配置并诊断连接）。
       - 自助适配器可先经 `POST /schools/adapter/preview` 生成不落库的预览 profile，再由桌面端本机连接器执行只读连接诊断（`adapter_diagnose`，`campus:school:diagnoseAdapter`）：检查 profile 字段完整性、登录页是否检测到登录表单及验证码/二次验证提示、课表/成绩/考试路径可达性、校历是否已配置与只读安全设置；诊断在本机发起并从入口/路径的 egress 白名单出站，不上云、不登录、不提交凭据、不返回页面原文；失败时给出可读原因（如 404 提示检查路径、域名不可解析提示检查地址），并支持对已保存的自建学校再次诊断。
 
   - id: CAP-CAMPUS-AUTH
@@ -259,7 +262,7 @@ capabilities:
         - campus:notify:list
         - campus:notify:markRead
         - campus:notify:markAllRead
-      events: [notification.created]
+      events: [notification.created, campus:notify:open]
     acceptance:
       - 申请被同意/拒绝/移除、帖子审核通过/驳回/下架/关闭、申诉结果、举报处理结果时产生通知。
       - 未读数在桌面端可见，点击可定位到对应条目并标记已读；支持全部已读。
@@ -309,11 +312,12 @@ capabilities:
         - POST /v1/admin/desktop-releases
         - PATCH /v1/admin/desktop-releases/{id}
         - POST /v1/admin/desktop-releases/{id}/rollback
-      ipc: [campus:update:check]
+      ipc: [campus:update:check, campus:update:download, campus:update:install]
       events: [release.desktop.published, release.desktop.rolled_back]
     acceptance:
       - 客户端按平台/架构/渠道与当前版本查询更新；stable/beta 分渠道，灰度按设备确定性放量，回滚通过撤销发布使客户端回退到较低有效版本。
       - 更新清单含下载地址、sha256 与 Ed25519 签名；桌面端校验签名/哈希格式/https 地址通过后才提示更新，未配置公钥时 fail closed 不可用。
+      - 桌面端可下载已校验的更新安装包到 userData/updates 并在流式下载后复核 sha256（不匹配删除并报 CHECKSUM_MISMATCH）；仅允许启动该目录内、平台允许扩展名的安装包，启动前校验绝对路径与文件存在。
       - 管理台可发布、调整灰度/状态并回滚，写操作写审计（release.desktop.publish/update/rollback）；仅 platform_admin 可访问，DB 管理员会话回滚需双人复核（破窗令牌直通）。
 
   - id: CAP-ADMIN

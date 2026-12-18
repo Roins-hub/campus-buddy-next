@@ -2,7 +2,7 @@
 
 校园连接器：把校园统一认证 / 教务系统封装为 MCP 工具，以 **stdio** 方式供本地智能体运行时与桌面端调用。
 
-当前实现 **P1-A M2 + P1-H 自助适配器诊断**：按「协议族 kit + 学校 profile」接入，代码不写死任何学校；已实现 profile 加载校验、出站白名单、限速、本机回环一次性绑定页、OS 钥匙串存储、内存 Cookie、CAS 登录与正方 v9 只读解析（课表/成绩/考试）、不依赖登录的校历/教学周计算，以及只读连接诊断工具 `adapter_diagnose`（登录页表单/验证码/二次验证检测、课表/成绩/考试路径可达性、校历与只读安全检查；不登录、不提交凭据、不返回页面原文）。**默认不访问任何真实学校系统**：开发与测试使用契约里的虚构 `example-univ` profile 与匿名化 HTML fixture；真实学校需在取得书面授权后提供 profile（必要时补 kit）或由用户在桌面端自助配置后先做本地诊断。
+当前实现 **P1-A M2 + P1-H 自助适配器诊断 + P1-I 协议族可配置**：按「协议族 kit + 学校 profile」接入，代码不写死任何学校；已实现 profile 加载校验、出站白名单、限速、本机回环一次性绑定页、OS 钥匙串存储、内存 Cookie、CAS 登录与正方 v9 只读解析（`jwglxt_v9` HTML 页面模式 + `jwglxt_v9_json` JSON 接口模式，课表/成绩/考试）、按 profile `fieldMap` 映射课表字段、按 `termEncoding` 在显式学期查询时拼接 `xnm`/`xqm` 参数、不依赖登录的校历/教学周计算，以及只读连接诊断工具 `adapter_diagnose`（登录页表单/验证码/二次验证检测、课表/成绩/考试路径可达性、校历与只读安全检查；不登录、不提交凭据、不返回页面原文）。**默认不访问任何真实学校系统**：开发与测试使用契约里的虚构 `example-univ` profile 与匿名化 HTML fixture；真实学校需在取得书面授权后提供 profile（必要时补 kit）或由用户在桌面端自助配置后先做本地诊断。
 
 ## 技术栈
 
@@ -23,7 +23,7 @@ src/campus_connector/
 ├── egress.py         # 出站域名白名单 + DNS/IP 公网校验
 ├── http_client.py    # FixtureTransport / LiveHttpTransport / HttpClient（每跳重定向校验、限速、Cookie、审计）
 ├── cas.py            # 协议族 kit：CAS 登录（验证码/MFA 挂起；密码错误一次即停，不自动重试）
-├── jwglxt.py         # 协议族 kit：正方 v9 只读解析（课表/成绩/考试；解析失败返回 SCHEMA_CHANGED）
+├── jwglxt.py         # 协议族 kit：正方 v9 只读解析（HTML fieldMap 映射 + JSON 接口模式；termEncoding 查询参数；解析失败返回 SCHEMA_CHANGED）
 ├── binding.py        # 本机回环一次性绑定页（127.0.0.1 随机端口、5 分钟令牌、CSP、同源校验）
 ├── vault.py          # SecretStore（OS 钥匙串 / 测试内存实现）与仅内存 CookieJar
 ├── ratelimit.py      # 速率限制（默认 1 rps）
@@ -35,7 +35,7 @@ tests/
 ├── test_profile.py         # profile 加载与非法配置拒绝
 ├── test_egress.py          # 出站白名单与 DNS/IP 限制
 ├── test_http_vault_ratelimit.py
-├── test_parsers.py         # 周次过滤、课表/成绩/考试解析、SCHEMA_CHANGED
+├── test_parsers.py         # 周次过滤、课表/成绩/考试解析、字段映射覆盖、JSON kit 解析、学期编码查询参数、SCHEMA_CHANGED
 ├── test_cas_runtime.py     # CAS 错误分类 + 运行时全链路（错误分支、日志脱敏）
 ├── test_binding_page.py    # 绑定页安全与成功/失败流程
 └── test_diagnostics.py     # P1-H 只读诊断（fixture 全通过/失败分类/空校历告警/未配置 profile/不泄露原文）
@@ -103,8 +103,8 @@ uv run python -m campus_connector
 
 ## 当前限制（M2 范围外，后续切片）
 
-- 实时 HTTP 传输（`LiveHttpTransport`）已实现但未对任何真实学校验证；真实学校接入前需完成书面授权、profile 编写与 fixture/在线联调；目前内置 kit 仅 `jwglxt_v9`（CAS + 正方 v9 只读）。
+- 实时 HTTP 传输（`LiveHttpTransport`）已实现但未对任何真实学校验证；真实学校接入前需完成书面授权、profile 编写与 fixture/在线联调；目前内置正方 v9 两个协议族模式 `jwglxt_v9`（HTML 页面）与 `jwglxt_v9_json`（JSON 接口），未经验证的第三厂商 kit（强智/学工等）待真实样例后再按 ADR-0004 扩展。
 - `auth_bind` 工具调用会阻塞等待用户在本机页面完成；桌面端已通过 stderr 的 `BIND_URL=` 事件打开本机绑定页模态窗口（M4 联调已接通）。
 - 登录会话过期后的静默续期（读取钥匙串自动重登）尚未实现；当前会话过期需重新绑定。
-- 课后/成绩等真实 jwglxt v9 页面解析目前以匿名化 fixture 的 `data-*` 结构为基线，接入真实学校时按真实 HTML 扩展解析器与 fixture。
+- 课后/成绩等真实 jwglxt v9 页面解析目前以匿名化 fixture 的 `data-*`（`data-kcmc/xm/xqj/jcs/zcd/cdmc` 等）与 JSON 契约结构为基线，接入真实学校时按真实 HTML/JSON 扩展解析器与 fixture；课表字段映射（`fieldMap`）与学期编码（`termEncoding`）已由 profile 驱动并在诊断中检查完整性。
 - 生产 SMTP/控制面绑定证明上传不在此进程职责内。

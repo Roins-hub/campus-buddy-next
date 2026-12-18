@@ -74,7 +74,7 @@ export function compareSemver(left: string, right: string): number {
   return 0
 }
 
-function isHttpsDownloadUrl(value: string): boolean {
+export function isHttpsDownloadUrl(value: string): boolean {
   try {
     const parsed = new URL(value)
     if (parsed.protocol !== 'https:' || !parsed.hostname) return false

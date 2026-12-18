@@ -526,6 +526,132 @@ def test_duplicate_checks_quota_and_banned_user(
     assert_problem(blocked, 403, "FORBIDDEN")
 
 
+def test_adapter_kit_field_map_and_term_encoding_overrides(
+    client: TestClient, device: DeviceClient
+) -> None:
+    """P1-I：自助适配器可选择协议族 kit，并按默认值合并字段映射/学期编码覆盖。"""
+
+    def put_adapter(device_client: DeviceClient, slug: str, payload: dict):
+        return device_client.api(
+            "PUT", f"/v1/schools/{slug}/adapter", json_body=payload, idem=True
+        )
+
+    custom = {
+        **VALID_ADAPTER,
+        "kit": "jwglxt_v9_json",
+        "fieldMap": {"courseName": "kc_mc", "location": "cd_mc"},
+        "termEncoding": {"2": "2"},
+    }
+    created = _create_school(
+        device,
+        {
+            "slug": "self-json-univ",
+            "name": "自研 JSON 大学",
+            "shortName": "JSON大",
+            "adapter": custom,
+        },
+    )
+    assert created.status_code == 201, created.text
+    out = client.get("/v1/schools/self-json-univ/adapter", headers=device.headers)
+    assert out.status_code == 200, out.text
+    body = out.json()
+    assert body["config"]["kit"] == "jwglxt_v9_json"
+    assert body["config"]["fieldMap"] == {"courseName": "kc_mc", "location": "cd_mc"}
+    assert body["config"]["termEncoding"] == {"2": "2"}
+    generated = body["profile"]
+    assert generated["adapter"]["kit"] == "jwglxt_v9_json"
+    assert generated["systems"]["academic"]["protocol"] == "jwglxt_v9_json"
+    assert generated["systems"]["academic"]["fieldMap"] == {
+        "courseName": "kc_mc",
+        "teacher": "xm",
+        "weekday": "xqj",
+        "periods": "jcs",
+        "weeks": "zcd",
+        "location": "cd_mc",
+    }
+    assert generated["systems"]["academic"]["termEncoding"] == {
+        "1": "3",
+        "2": "2",
+        "3": "16",
+    }
+
+    # 维护者更新为默认 HTML 模式并清空覆盖：kit/映射/编码回到默认值，版本补丁号递增
+    first_version = body["profileVersion"]
+    updated = put_adapter(
+        device,
+        "self-json-univ",
+        {**VALID_ADAPTER, "kit": "jwglxt_v9"},
+    )
+    assert updated.status_code == 200, updated.text
+    updated_body = updated.json()
+    assert updated_body["profileVersion"] != first_version
+    assert updated_body["config"]["kit"] == "jwglxt_v9"
+    assert "fieldMap" not in updated_body["config"]
+    assert updated_body["profile"]["adapter"]["kit"] == "jwglxt_v9"
+    assert updated_body["profile"]["systems"]["academic"]["protocol"] == "jwglxt_v9"
+    assert updated_body["profile"]["systems"]["academic"]["fieldMap"]["courseName"] == "kcmc"
+    assert updated_body["profile"]["systems"]["academic"]["termEncoding"] == {
+        "1": "3",
+        "2": "12",
+        "3": "16",
+    }
+    with Session(engine) as session:
+        logs = session.exec(select(AuditLog)).all()
+        adapter_logs = [row for row in logs if row.action == "school.adapter.update"]
+        assert adapter_logs, "缺少 adapter 更新审计"
+        assert "fieldMap" in adapter_logs[-1].detail.get("changed", [])
+
+    # 预览接口同样合并 kit 与覆盖项，且不落库
+    preview = client.post(
+        "/v1/schools/adapter/preview",
+        json={"config": custom},
+        headers=device.headers,
+    )
+    assert preview.status_code == 200, preview.text
+    preview_body = preview.json()
+    assert preview_body["profile"]["adapter"]["kit"] == "jwglxt_v9_json"
+    assert preview_body["profile"]["systems"]["academic"]["protocol"] == "jwglxt_v9_json"
+    assert preview_body["profile"]["systems"]["academic"]["fieldMap"]["courseName"] == "kc_mc"
+    assert preview_body["profile"]["systems"]["academic"]["termEncoding"]["2"] == "2"
+    assert (
+        client.get("/v1/schools", headers=device.headers, params={"q": "预览"}).json()["items"]
+        == []
+    )
+
+    # 非法 kit / 字段映射键值 / 学期编码键值均 422（创建、更新、预览一致）
+    invalid_cases = [
+        {**VALID_ADAPTER, "kit": "qz"},
+        {**VALID_ADAPTER, "fieldMap": {"unknown": "x"}},
+        {**VALID_ADAPTER, "fieldMap": {"courseName": "1bad"}},
+        {**VALID_ADAPTER, "fieldMap": {"courseName": "bad key"}},
+        {**VALID_ADAPTER, "fieldMap": {"courseName": ""}},
+        {**VALID_ADAPTER, "termEncoding": {"4": "3"}},
+        {**VALID_ADAPTER, "termEncoding": {"2": "abc"}},
+        {**VALID_ADAPTER, "termEncoding": {"2": "1234"}},
+    ]
+    for case in invalid_cases:
+        assert_problem(put_adapter(device, "self-json-univ", case), 422, "VALIDATION_FAILED")
+        assert_problem(
+            _create_school(
+                device,
+                {
+                    "name": f"非法覆盖{uuid.uuid4().hex[:6]}",
+                    "shortName": "非法",
+                    "adapter": case,
+                },
+            ),
+            422,
+            "VALIDATION_FAILED",
+        )
+        assert_problem(
+            client.post(
+                "/v1/schools/adapter/preview", json={"config": case}, headers=device.headers
+            ),
+            422,
+            "VALIDATION_FAILED",
+        )
+
+
 def test_adapter_preview_generates_profile_without_persisting(
     client: TestClient, device: DeviceClient
 ) -> None:

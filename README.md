@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）、**P1-B（助手闭环）**、**P1-C（搭子与审核）**、**P1-D（隐私中心与管理台）**、**P1-E1（管理台内容配置）**、**P1-E 发布硬化（可自动化部分）**、**P1-F 管理端角色与双人复核**、**P1-G 用户自建学校与自助适配器配置** 与 **P1-H 自助适配器连接自测与配置完善** 已完成：控制面新增 **管理员账号与会话**（platform_admin / school_admin、PBKDF2 密码哈希、会话令牌仅存 sha256、破窗令牌 `CAMPUS_CP_ADMIN_TOKEN` 仅 local/dev/test 兼容）、**学校范围隔离**（school_admin 仅本校学校/校历/知识库/审核策略/审核队列/审计）、**双人复核**（学校状态变更与桌面发布回滚由另一名 platform_admin 通过后执行，DB 会话直调返回 409 `APPROVAL_REQUIRED`）、**审计关键词 `q` 检索**（列表与 CSV）与 `admin_bootstrap` 建号 CLI；管理台 `apps/console` 支持管理员账号密码与破窗令牌双登录，新增「双人复核」「管理员」页签（仅 platform_admin 可见）、角色徽标、退出撤销会话与审计关键词检索；桌面端无改动，新增 `integration-admin-roles.test.ts` 覆盖角色范围、双人复核执行/驳回、发布回滚复核、审计 `q` 与停用/退出；**P1-G 用户自建学校与自助适配器配置**：用户可在桌面端自由添加自己的学校（不依赖平台预置），提交即生效进入公共目录（`source=user`，含查重/配额/封禁校验/审计），创建者自动成为维护者并获得绑定本校的 `school_admin` 控制台账号（初始密码仅返回一次）；可选自助填写简化适配器配置（仅 https 公网域名，自动派生 egressAllowlist 并生成只读连接器 profile，`YYYY.MM.N` 版本递增），未配置时回退 ICS/CSV 手工导入、知识库与助手；桌面端按所选学校动态写入 profile 并重启连接器（`example-univ` 保持默认 fixture 兼容）；**P1-H 自助适配器连接自测与配置完善**：控制面新增不落库的 `POST /schools/adapter/preview` 预览 profile，本机连接器新增只读诊断工具 `adapter_diagnose`（检查 profile/字段完整性、登录页是否检测到登录表单及验证码/二次验证提示、课表/成绩/考试路径可达性、校历配置与只读安全设置，不登录、不提交凭据、不返回页面原文），桌面端添加学校表单新增“测试配置并诊断连接”按钮与内联诊断报告（`campus:school:diagnoseAdapter`，使用独立临时连接器不打断当前绑定），已保存的自建学校卡片可随时“诊断适配器”复测，并补全高级配置默认路径/字段映射/能力/白名单说明。CI 覆盖契约、控制面 98 项 pytest、管理台 typecheck/build、桌面端 82 项 vitest 与八组真实集成（三端闭环、助手、广场审核、隐私管理台、管理台内容配置、用户自建学校、发布硬化、管理端角色与双人复核）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：真实学校授权与真实模型接入、真实证书签名/侧车分发、异步导出队列与定时清理任务。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md)、[P1-C 计划](docs/handover/P1-C-PLAN.md)、[P1-D 计划](docs/handover/P1-D-PLAN.md)、[P1-E1 计划](docs/handover/P1-E1-PLAN.md)、[P1-E2 计划](docs/handover/P1-E2-PLAN.md)、[P1-F 计划](docs/handover/P1-F-PLAN.md)、[P1-G 计划](docs/handover/P1-G-PLAN.md)、[P1-H 计划](docs/handover/P1-H-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
+> **当前状态**：P1-A（账号与校园闭环）、**P1-B（助手闭环）**、**P1-C（搭子与审核）**、**P1-D（隐私中心与管理台）**、**P1-E1（管理台内容配置）**、**P1-E 发布硬化（可自动化部分）**、**P1-F 管理端角色与双人复核**、**P1-G 用户自建学校与自助适配器配置** 与 **P1-H 自助适配器连接自测与配置完善** 已完成：控制面新增 **管理员账号与会话**（platform_admin / school_admin、PBKDF2 密码哈希、会话令牌仅存 sha256、破窗令牌 `CAMPUS_CP_ADMIN_TOKEN` 仅 local/dev/test 兼容）、**学校范围隔离**（school_admin 仅本校学校/校历/知识库/审核策略/审核队列/审计）、**双人复核**（学校状态变更与桌面发布回滚由另一名 platform_admin 通过后执行，DB 会话直调返回 409 `APPROVAL_REQUIRED`）、**审计关键词 `q` 检索**（列表与 CSV）与 `admin_bootstrap` 建号 CLI；管理台 `apps/console` 支持管理员账号密码与破窗令牌双登录，新增「双人复核」「管理员」页签（仅 platform_admin 可见）、角色徽标、退出撤销会话与审计关键词检索；桌面端无改动，新增 `integration-admin-roles.test.ts` 覆盖角色范围、双人复核执行/驳回、发布回滚复核、审计 `q` 与停用/退出；**P1-G 用户自建学校与自助适配器配置**：用户可在桌面端自由添加自己的学校（不依赖平台预置），提交即生效进入公共目录（`source=user`，含查重/配额/封禁校验/审计），创建者自动成为维护者并获得绑定本校的 `school_admin` 控制台账号（初始密码仅返回一次）；可选自助填写简化适配器配置（仅 https 公网域名，自动派生 egressAllowlist 并生成只读连接器 profile，`YYYY.MM.N` 版本递增），未配置时回退 ICS/CSV 手工导入、知识库与助手；桌面端按所选学校动态写入 profile 并重启连接器（`example-univ` 保持默认 fixture 兼容）；**P1-H 自助适配器连接自测与配置完善**：控制面新增不落库的 `POST /schools/adapter/preview` 预览 profile，本机连接器新增只读诊断工具 `adapter_diagnose`（检查 profile/字段完整性、登录页是否检测到登录表单及验证码/二次验证提示、课表/成绩/考试路径可达性、校历配置与只读安全设置，不登录、不提交凭据、不返回页面原文），桌面端添加学校表单新增“测试配置并诊断连接”按钮与内联诊断报告（`campus:school:diagnoseAdapter`，使用独立临时连接器不打断当前绑定），已保存的自建学校卡片可随时“诊断适配器”复测，并补全高级配置默认路径/字段映射/能力/白名单说明；**P1-I 桌面端适配器编辑、协议族可配置与体验完善**：桌面端新增 `campus:school:mine`/`getAdapter`/`updateAdapter`，维护者可在学校选择页“编辑适配器”预填并保存已保存自建学校的配置（先测后存、草稿诊断）；自助适配器新增协议族 `kit` 选择（`jwglxt_v9` HTML 页面 / `jwglxt_v9_json` JSON 接口）与可校验的 `fieldMap`/`termEncoding` 覆盖项（服务端与默认值合并写入 profile，连接器实际按映射解析并按学期编码拼接 `xnm`/`xqm` 参数）；课表/成绩/考试展示补齐排序、按周分组、概览统计与最近考试提示；主进程新增桌面通知轮询（基线防补弹、开关与点击跳转 `campus:notify:open`）与更新安装包流式下载 sha256 复核/限定目录启动安装（`campus:update:download`/`install`）；Windows 打包产出未签名预览安装包与便携版。CI 覆盖契约、控制面 99 项 pytest、管理台 typecheck/build、桌面端 98 项 vitest 与八组真实集成（三端闭环、助手、广场审核、隐私管理台、管理台内容配置、用户自建学校、发布硬化、管理端角色与双人复核）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：真实学校授权与真实模型接入、真实证书签名/侧车分发、异步导出队列与定时清理任务。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md)、[P1-C 计划](docs/handover/P1-C-PLAN.md)、[P1-D 计划](docs/handover/P1-D-PLAN.md)、[P1-E1 计划](docs/handover/P1-E1-PLAN.md)、[P1-E2 计划](docs/handover/P1-E2-PLAN.md)、[P1-F 计划](docs/handover/P1-F-PLAN.md)、[P1-G 计划](docs/handover/P1-G-PLAN.md)、[P1-H 计划](docs/handover/P1-H-PLAN.md)、[P1-I 计划](docs/handover/P1-I-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
 
 ## 架构定位
 
@@ -62,7 +62,7 @@
 │   ├── pilot/             # 试点准备：启动清单、学校接入 runbook、fixture 指南
 │   ├── legal/             # 隐私政策与用户协议草案（上线前法务定稿）
 │   ├── ops/               # 发布/回滚/备份恢复/事故演练运维手册与告警规则示例
-│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B / P1-C / P1-D / P1-E1 / P1-E2 / P1-F / P1-G / P1-H 计划
+│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B / P1-C / P1-D / P1-E1 / P1-E2 / P1-F / P1-G / P1-H / P1-I 计划
 ├── scripts/                # 契约/文档/许可门禁等仓库级脚本
 └── .github/workflows/      # CI
 ```
@@ -74,7 +74,7 @@
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
 | [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
-| [ADR 索引](docs/adr/README.md) | 15 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核、ADR-0014 用户自建学校与自助适配器配置、ADR-0015 自助适配器诊断） |
+| [ADR 索引](docs/adr/README.md) | 17 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核、ADR-0014 用户自建学校与自助适配器配置、ADR-0015 自助适配器诊断、ADR-0016 适配器可配置协议族与在线编辑、ADR-0017 桌面端体验与更新安装） |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
 | [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |
@@ -88,6 +88,7 @@
 | [P1-F 详细计划](docs/handover/P1-F-PLAN.md) | 管理端角色（platform_admin/school_admin）与会话登录、学校范围隔离、高风险操作双人复核（学校状态变更/发布回滚）、审计关键词检索与 `admin_bootstrap` 建号 CLI |
 | [P1-G 详细计划](docs/handover/P1-G-PLAN.md) | 用户自建学校（提交即生效、自动维护者与 `school_admin` 控制台账号、查重/配额/审计）与自助适配器配置（https 公网域名校验、自动生成只读 profile、桌面端按校动态配置连接器） |
 | [P1-H 详细计划](docs/handover/P1-H-PLAN.md) | 自助适配器连接自测与诊断：控制面不落库 profile 预览、连接器只读诊断 `adapter_diagnose`、桌面端添加表单测试按钮与已保存学校复测、高级配置说明 |
+| [P1-I 详细计划](docs/handover/P1-I-PLAN.md) | 桌面端编辑已保存适配器、协议族 kit（HTML/JSON）与字段映射/学期编码可视化配置、课表/成绩/考试展示打磨、桌面通知与更新下载校验安装、Windows 预览打包 |
 | [发布运维手册](docs/ops/RELEASE-RUNBOOK.md) | 签名与发布预检、签名清单生成与发布、灰度/回滚、`/readyz` `/metrics` 告警、备份恢复与事故演练 |
 | [隐私政策草案](docs/legal/PRIVACY-POLICY.md) / [用户协议草案](docs/legal/USER-AGREEMENT.md) | 与当前实现一致的法务文本草案（上线前需法务定稿） |
 | [管理台说明](apps/console/README.md) | 最小管理台：审核队列/举报处置/申诉处置/学校管理/审计日志/校历/知识库/审核策略/发布管理/双人复核/管理员、BFF Cookie 认证与安全边界 |

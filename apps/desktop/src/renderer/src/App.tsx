@@ -149,6 +149,17 @@ function App(): JSX.Element {
     void refreshUnread()
   }, [auth?.signedIn, selectedSlug, tab, reloadToken, refreshUnread])
 
+  // P1-I：点击主进程桌面通知后跳转到「通知」页并刷新未读
+  useEffect(() => {
+    const subscribe = window.campusBuddy?.notify?.onOpen
+    if (!subscribe) return undefined
+    return subscribe(() => {
+      setCommunityPostId(null)
+      setTab('notify')
+      void refreshUnread()
+    })
+  }, [refreshUnread])
+
   const selectSchool = async (slug: string): Promise<void> => {
     const result = await window.campusBuddy.school.select({ schoolSlug: slug })
     if (!result.ok) throw new Error(describeError(result.error))
