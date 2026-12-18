@@ -197,3 +197,62 @@ export interface DesktopReleaseListResponse {
   items: DesktopRelease[]
   page: PageMeta
 }
+
+// ---------------------------------------------------------------------------
+// P1-F 管理员角色、会话与双人复核
+// ---------------------------------------------------------------------------
+export type AdminRole = 'platform_admin' | 'school_admin'
+export type AdminAuthKind = 'session' | 'token'
+
+export interface AdminPrincipal {
+  actorId: string
+  actorType: 'admin'
+  role: AdminRole
+  authKind: AdminAuthKind
+  schoolId?: string
+  displayName?: string
+  username?: string
+}
+
+export interface AdminUser {
+  id: string
+  username: string
+  role: AdminRole
+  schoolId?: string
+  displayName?: string
+  status: 'active' | 'disabled'
+  createdAt: string
+  updatedAt: string
+  lastLoginAt?: string
+}
+
+export interface AdminUserListResponse {
+  items: AdminUser[]
+  page: PageMeta
+}
+
+export type ApprovalAction = 'school.status.change' | 'release.desktop.rollback'
+export type ApprovalStatus = 'pending' | 'rejected' | 'executed'
+
+export interface AdminApproval {
+  id: string
+  action: ApprovalAction
+  targetId: string
+  schoolId?: string
+  targetStatus?: SchoolStatus
+  reason: string
+  status: ApprovalStatus
+  requestedBy: string
+  requestedByRole: AdminRole
+  requestedAt: string
+  decidedBy?: string
+  decidedNote?: string
+  decidedAt?: string
+  executedAt?: string
+  createdAt: string
+}
+
+export interface AdminApprovalListResponse {
+  items: AdminApproval[]
+  page: PageMeta
+}

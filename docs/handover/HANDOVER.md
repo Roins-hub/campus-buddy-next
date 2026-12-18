@@ -622,3 +622,40 @@ python scripts\validate_contracts.py
   根 README、控制面/管理台/桌面端 README、`.env.example` 与试点检查单已更新；CI 9/9 全绿后合并 main。
 - **下一步**：管理端角色/双人复核、审计全文检索、异步导出队列与定时清理任务；真实证书签名/公证/备案与生产监控后端接入；
   自动静默更新安装器、真实崩溃上报与 Python 侧车分发的正式方案；真实学校授权与真实模型接入。
+
+## 17. P1-F 管理端角色、双人复核与审计关键词检索落地进展（2026-12-18 更新）
+
+- **范围与拍板**：补齐 `F-ADMIN-02` 角色与双人复核、`F-ADMIN-03` 审计检索增强：DB 管理员账号（platform_admin/school_admin）、
+  opaque 会话令牌、按角色最小权限与学校范围隔离、高风险操作（学校状态变更、桌面发布回滚）双人复核、审计关键词 `q`；
+  `CAMPUS_CP_ADMIN_TOKEN` 收敛为 `local/dev/test` 破窗 platform_admin 保持既有测试/集成兼容；不引入 OAuth/OIDC/SSO、MFA、
+  第三方依赖，不做角色/学校在线变更与审批超时通知，桌面端无改动。计划见 `docs/handover/P1-F-PLAN.md`，架构决策见
+  `docs/adr/0013-admin-roles-maker-checker.md`。
+- **契约（F0）**：OpenAPI 升至 0.7.0：新增 `/admin/auth/login|me|logout`、`/admin/admin-users`（GET/POST）、
+  `/admin/admin-users/{id}`（PATCH）、`/admin/approvals`（GET/POST）、`/admin/approvals/{id}/approve|reject` 与
+  AdminLogin/AdminPrincipal/AdminUser/AdminUserCreate/AdminUserUpdate/AdminUserList/AdminSession/AdminApproval/
+  AdminApprovalCreate/AdminApprovalDecision/AdminApprovalList 等 13 个 schema；审计列表/导出新增 `q`；
+  错误码新增 `APPROVAL_REQUIRED`（409）与 `ApprovalRequired` 响应；`capabilities.yaml` CAP-ADMIN/CAP-RELEASE 同步；
+  契约校验 21 checks、交叉引用 258 checks、文档链接通过。
+- **控制面（F1）**：新增 `admin_user`/`admin_session`/`admin_approval` 三表与迁移 `0007_admin_roles_approvals`；
+  `app/core/security.py` 新增 PBKDF2-HMAC-SHA256 密码哈希（120000 次迭代+随机盐）与校验；`deps.py` 扩展 AdminContext
+  （role/auth_kind/school_id/display_name/username/session_id）与 `require_platform_admin`/`ensure_school_access`/
+  `resolve_school_scope`；新增 `admin/auth.py`（login/me/logout，登录审计 `admin.login`，会话仅存 sha256，TTL 默认 12 小时）、
+  `admin/users.py`（仅 platform_admin：列表/新建/更新状态密码显示名；不能停用自己；停用/改密撤销会话；审计不记密码）、
+  `admin/approvals.py`（创建/列表/通过执行/驳回；自审 403、重复 409、动作执行并双写审计）；既有全部管理端路由接入
+  school_admin 范围隔离（学校/校历/知识库/审核策略/审核队列与申诉/审计/CSV；发布、管理员账号、双人复核 403）与
+  高风险拦截（DB 会话改学校状态或回滚发布返回 409 `APPROVAL_REQUIRED`，details 含 action/targetId/targetStatus；
+  破窗令牌直通）；审计列表/导出新增 `q`（不区分大小写模糊匹配 actorId/action/target/detail JSON）；
+  新增 `app/admin_bootstrap.py` 引导建号 CLI 与配置 `CAMPUS_CP_ADMIN_SESSION_TTL_HOURS`；**93 pytest**（ruff 通过），
+  新增 `test_admin_roles.py` / `test_admin_approvals.py` 与 `test_admin_schools.py` 的审计 `q` 用例。
+- **管理台（F2）**：`/api/session` 支持 `{username,password}` 与 `{token}` 双登录，DELETE 调控制面撤销会话；
+  BFF 白名单扩展 `auth/me`、`auth/logout`、`admin-users`、`approvals` 与 approve/reject；新增「双人复核」「管理员」页签
+  （仅 platform_admin 可见）与 `ApprovalsPanel`/`AdminUsersPanel`；`ConsoleClient` 读取 `/admin/auth/me` 展示身份并控制页签；
+  `SchoolsPanel` 对 school_admin 隐藏新建与状态操作；`ReleasePanel`/`SchoolsPanel` 对 409 提示到「双人复核」提交申请；
+  `AuditPanel` 新增关键词 `q` 与审计动作下拉补充；`typecheck`/`build` 通过，并用真实控制面 + `next start` 实测账号登录、
+  me、管理员列表、复核创建与破窗通过执行、审计 q、退出撤销会话、未登录/非白名单 401/404。
+- **真实集成（F3）**：新增 `apps/desktop/tests/integration-admin-roles.test.ts`（加入 `test:integration`），真实控制面端到端覆盖
+  建档/登录/me、school_admin 范围与 403、会话高风险 409、双人复核通过执行/自审 403/重复 409/驳回不执行/重新提交、
+  发布回滚复核、审计 q 列表与 CSV/学校范围、退出撤销会话、停用撤销会话且登录 403；本地真实集成 1/1 通过。
+- **收尾（F4）**：根 README、控制面/管理台/桌面端 README、`.env.example`、ADR 索引与本手记更新；CI 9/9 全绿后合并 main。
+- **下一步**：真实学校授权与真实模型接入、真实证书签名/公证/备案与生产监控后端接入；自动静默更新安装器、真实崩溃上报与
+  Python 侧车分发正式方案；异步导出队列/定时清理任务；独立审计全文搜索引擎与审批超时提醒（当前子串匹配与人工处理）。

@@ -6,7 +6,7 @@
 - **搭子广场最小切片**：同校发布 → 先审后发 → 浏览/筛选 → 申请/同意 → 站内通知 → 举报与处置。
 - **多校园**：学校是租户；新增学校以「协议族 kit + 学校 profile」接入，不 fork 客户端。
 
-> **当前状态**：P1-A（账号与校园闭环）、**P1-B（助手闭环）**、**P1-C（搭子与审核）**、**P1-D（隐私中心与管理台）**、**P1-E1（管理台内容配置）** 与 **P1-E 发布硬化（可自动化部分）** 已完成：控制面在搭子广场/审核闭环之上新增 **隐私中心**、**管理台接口**、**P1-E1 内容配置**（校历与学期、学校知识库上传、审核策略）与 **P1-E 发布通道**（stable/beta、灰度与回滚、Ed25519 签名更新清单、`/readyz` 与 Prometheus `/metrics`）；管理台 `apps/console` 新增「校历」「知识库」「审核策略」「发布管理」页签与 BFF PUT/DELETE 白名单；桌面端 real 模式优先使用控制面校历并提供「刷新校历」，`campus:update:check` 校验签名清单后提示可用更新/回滚，「我的」页可检查更新，新增签名清单与发布预检脚本；`integration` CI 覆盖 05-A1～A9、06-A1～A10、08-A1～A5、09-A1/A3/A5、10-A1/A5、10-A2/A3/A4 与发布硬化可自动化验收；法务文本与发布/备份恢复/告警运维文档入仓（真实证书/公证/备案等外部依赖见运维手册）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：管理端角色与双人复核、真实学校授权与真实模型接入、真实证书签名/侧车分发。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md)、[P1-C 计划](docs/handover/P1-C-PLAN.md)、[P1-D 计划](docs/handover/P1-D-PLAN.md)、[P1-E1 计划](docs/handover/P1-E1-PLAN.md)、[P1-E2 计划](docs/handover/P1-E2-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
+> **当前状态**：P1-A（账号与校园闭环）、**P1-B（助手闭环）**、**P1-C（搭子与审核）**、**P1-D（隐私中心与管理台）**、**P1-E1（管理台内容配置）**、**P1-E 发布硬化（可自动化部分）** 与 **P1-F 管理端角色与双人复核** 已完成：控制面新增 **管理员账号与会话**（platform_admin / school_admin、PBKDF2 密码哈希、会话令牌仅存 sha256、破窗令牌 `CAMPUS_CP_ADMIN_TOKEN` 仅 local/dev/test 兼容）、**学校范围隔离**（school_admin 仅本校学校/校历/知识库/审核策略/审核队列/审计）、**双人复核**（学校状态变更与桌面发布回滚由另一名 platform_admin 通过后执行，DB 会话直调返回 409 `APPROVAL_REQUIRED`）、**审计关键词 `q` 检索**（列表与 CSV）与 `admin_bootstrap` 建号 CLI；管理台 `apps/console` 支持管理员账号密码与破窗令牌双登录，新增「双人复核」「管理员」页签（仅 platform_admin 可见）、角色徽标、退出撤销会话与审计关键词检索；桌面端无改动，新增 `integration-admin-roles.test.ts` 覆盖角色范围、双人复核执行/驳回、发布回滚复核、审计 `q` 与停用/退出。CI 覆盖契约、控制面 93 项 pytest、管理台 typecheck/build、桌面端 73 项 vitest 与七组真实集成（三端闭环、助手、广场审核、隐私管理台、管理台内容配置、发布硬化、管理端角色与双人复核）。所有联调仍基于虚构 `example-univ` + 匿名化 fixture + mock 模型，**不访问真实学校系统与外部模型**。下一步：真实学校授权与真实模型接入、真实证书签名/侧车分发、异步导出队列与定时清理任务。详见 [P1-A 计划](docs/handover/P1-A-PLAN.md)、[P1-B 计划](docs/handover/P1-B-PLAN.md)、[P1-C 计划](docs/handover/P1-C-PLAN.md)、[P1-D 计划](docs/handover/P1-D-PLAN.md)、[P1-E1 计划](docs/handover/P1-E1-PLAN.md)、[P1-E2 计划](docs/handover/P1-E2-PLAN.md)、[P1-F 计划](docs/handover/P1-F-PLAN.md) 与 [docs/pilot/README.md](docs/pilot/README.md)。
 
 ## 架构定位
 
@@ -48,21 +48,21 @@
 .
 ├── apps/
 │   ├── desktop/            # Electron + React 19 + TypeScript + Vite + Tailwind CSS 4（助手页、广场、通知、隐私中心、toolBridge、IPC）
-│   ├── console/            # Next.js 16 最小管理台（审核队列/举报处置/申诉处置/学校管理/审计日志/校历/知识库/审核策略/发布管理 + BFF，httpOnly Cookie 注入管理令牌）
+│   ├── console/            # Next.js 16 最小管理台（审核队列/举报处置/申诉处置/学校管理/审计日志/校历/知识库/审核策略/发布管理/双人复核/管理员 + BFF，httpOnly Cookie 注入管理员令牌，支持账号密码与破窗令牌双登录）
 │   ├── agent-runtime/      # Python 3.12 + FastAPI（/v1/runs SSE、单 Agent 工具循环、控制面客户端）
 │   └── campus-connector/   # Python 3.12 + MCP stdio（7 个只读契约工具，fixture 基线）
 ├── services/
 │   └── control-plane/      # Python 3.12 + FastAPI + docker compose（身份/学校/绑定/知识库/AI 网关/搭子广场/审核/隐私/管理台/审计）
 ├── packages/
-│   └── contracts/          # 契约真相源：OpenAPI 0.6.0（控制面 + agent-runtime）/ 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
+│   └── contracts/          # 契约真相源：OpenAPI 0.7.0（控制面 + agent-runtime）/ 工具描述符 / 能力目录 / profile / adapter / 错误码 / IPC / 校验与漂移检查脚本
 ├── docs/
 │   ├── architecture/       # 总体架构
-│   ├── adr/                # 架构决策记录（12 份 + 索引）
+│   ├── adr/                # 架构决策记录（13 份 + 索引）
 │   ├── product/           # 产品范围文档、MVP 能力映射
 │   ├── pilot/             # 试点准备：启动清单、学校接入 runbook、fixture 指南
 │   ├── legal/             # 隐私政策与用户协议草案（上线前法务定稿）
 │   ├── ops/               # 发布/回滚/备份恢复/事故演练运维手册与告警规则示例
-│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B / P1-C / P1-D / P1-E1 / P1-E2 计划
+│   └── handover/           # 交接文档、接手核对清单、P1-A / P1-B / P1-C / P1-D / P1-E1 / P1-E2 / P1-F 计划
 ├── scripts/                # 契约/文档/许可门禁等仓库级脚本
 └── .github/workflows/      # CI
 ```
@@ -74,7 +74,7 @@
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
 | [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
-| [ADR 索引](docs/adr/README.md) | 12 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化） |
+| [ADR 索引](docs/adr/README.md) | 13 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核） |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
 | [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |
@@ -85,9 +85,10 @@
 | [P1-D 详细计划](docs/handover/P1-D-PLAN.md) | 隐私中心与管理台的目标、四项拍板、D0–D4 交付、09-A1/A3/A5 与 10-A1/A5 验收对照与后续 |
 | [P1-E1 详细计划](docs/handover/P1-E1-PLAN.md) | 管理台内容配置补全（10-A2/A3/A4）：校历与学期、学校知识库上传、审核策略的契约/控制面/管理台/桌面端/集成验收对照 |
 | [P1-E2 详细计划](docs/handover/P1-E2-PLAN.md) | 发布硬化（可自动化部分）：发布通道 stable/beta 灰度与回滚、Ed25519 签名清单、管理台发布管理、可观测性与法务/运维文档 |
+| [P1-F 详细计划](docs/handover/P1-F-PLAN.md) | 管理端角色（platform_admin/school_admin）与会话登录、学校范围隔离、高风险操作双人复核（学校状态变更/发布回滚）、审计关键词检索与 `admin_bootstrap` 建号 CLI |
 | [发布运维手册](docs/ops/RELEASE-RUNBOOK.md) | 签名与发布预检、签名清单生成与发布、灰度/回滚、`/readyz` `/metrics` 告警、备份恢复与事故演练 |
 | [隐私政策草案](docs/legal/PRIVACY-POLICY.md) / [用户协议草案](docs/legal/USER-AGREEMENT.md) | 与当前实现一致的法务文本草案（上线前需法务定稿） |
-| [管理台说明](apps/console/README.md) | 最小管理台：审核队列/举报处置/申诉处置/学校管理/审计日志/校历/知识库/审核策略/发布管理、BFF Cookie 认证与安全边界 |
+| [管理台说明](apps/console/README.md) | 最小管理台：审核队列/举报处置/申诉处置/学校管理/审计日志/校历/知识库/审核策略/发布管理/双人复核/管理员、BFF Cookie 认证与安全边界 |
 
 ## 环境要求
 
@@ -172,17 +173,19 @@ uv run python -m app.privacy_purge            # 生产环境需配置定时任�
 ### 4.1 管理台（`apps/console`，127.0.0.1:3100）
 
 ```powershell
-# 控制面需在 local/dev/test 环境并配置管理端令牌：
+# 控制面需在 local/dev/test 环境并配置破窗令牌（首次引导建管理员账号 / 应急直通）：
 #   $env:CAMPUS_CP_ADMIN_TOKEN = "local-admin-token-change-me"
+# 首次建管理员账号（也可在管理台用破窗令牌登录后在「管理员」页签创建）：
+#   uv run python -m app.admin_bootstrap --username platform.admin --password '<至少 8 位>' --display-name 平台管理员
 cd apps\console
 npm install
 $env:CAMPUS_CONSOLE_CONTROL_PLANE_URL = "http://127.0.0.1:18000"   # 默认值
 npm run typecheck
 npm run build
-npm run dev            # http://127.0.0.1:3100，用与 CAMPUS_CP_ADMIN_TOKEN 相同的令牌登录
+npm run dev            # http://127.0.0.1:3100：管理员账号密码登录，或切换「破窗令牌」用 CAMPUS_CP_ADMIN_TOKEN 登录
 ```
 
-管理台包含审核队列（筛选 + 批量处置）、举报处置、申诉处置，P1-D 的学校管理（列表/新建/编辑/停用启用、profile 版本与能力可见）和审计日志（按操作人/动作/学校/时间检索 + 脱敏 CSV 导出），P1-E1 的「校历」「知识库」「审核策略」页签，以及 P1-E 的「发布管理」页签（发布记录筛选/发布/灰度调整/启停/回滚）；管理员令牌保存在服务端 httpOnly Cookie 中，BFF 仅代理白名单内的 Admin API（含 PUT/DELETE）并透传 CSV。详见 [apps/console/README.md](apps/console/README.md)。
+管理台包含审核队列（筛选 + 批量处置）、举报处置、申诉处置，P1-D 的学校管理（列表/新建/编辑/停用启用、profile 版本与能力可见）和审计日志（按操作人/动作/学校/时间/关键词 `q` 检索 + 脱敏 CSV 导出），P1-E1 的「校历」「知识库」「审核策略」页签，P1-E 的「发布管理」页签（仅 platform_admin 可见），以及 P1-F 的「双人复核」与「管理员」页签（仅 platform_admin 可见）；`school_admin` 仅可访问本校数据，高风险操作（学校状态变更、发布回滚）由 DB 管理员会话提交复核申请、另一名 platform_admin 通过后执行。管理员令牌保存在服务端 httpOnly Cookie 中，BFF 仅代理白名单内的 Admin API（含 PUT/DELETE）并透传 CSV。详见 [apps/console/README.md](apps/console/README.md)。
 
 ### 5. 契约校验（`packages/contracts`）
 
@@ -238,7 +241,7 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | `contracts` | `validate_contracts.py`、`check_contract_refs.py`、`check_doc_links.py` |
 | `desktop` | Node 22：`npm ci`、`npm run typecheck`、`npm test`、`npm run build` |
 | `console` | Node 22：`apps/console` `npm ci`、`npm run typecheck`、`npm run build` |
-| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed 学校与知识库 + mock 模型 + 管理端令牌）+ 真实连接器（fixture）+ 真实 agent-runtime（测试内 supervisor 拉起）+ 桌面端真实客户端/工具桥/事件归约 `npm run test:integration`（三端闭环 + 助手 05-A1～A9 + 广场与审核 06-A1～A10 / 08-A1～A5 + 隐私与管理台 09-A1/A3/A5、10-A1/A5 + 内容配置 10-A2/A3/A4 + 发布硬化：发布/灰度/回滚/签名校验/审计/监控端点） |
+| `integration` | Node 22 + uv（Python 3.12）：真实控制面（SQLite + seed 学校与知识库 + mock 模型 + 管理端破窗令牌）+ 真实连接器（fixture）+ 真实 agent-runtime（测试内 supervisor 拉起）+ 桌面端真实客户端/工具桥/事件归约 `npm run test:integration`（三端闭环 + 助手 05-A1～A9 + 广场与审核 06-A1～A10 / 08-A1～A5 + 隐私与管理台 09-A1/A3/A5、10-A1/A5 + 内容配置 10-A2/A3/A4 + 发布硬化：发布/灰度/回滚/签名校验/审计/监控端点 + 管理端角色/双人复核/审计关键词） |
 | `python`（矩阵） | 三个 Python 项目：`uv sync`、`ruff check`、`pytest` |
 | `sca-sbom` | 三个 Python 环境许可门禁、桌面端 + 管理台 npm 许可门禁、生成 CycloneDX SBOM 并上传 artifact |
 | `package-windows` | Windows runner：`npm ci` + `npm run package:win`（未签名预览包：NSIS 安装包 + 便携版），上传 artifact |
@@ -257,6 +260,6 @@ uv run --project services/control-plane python scripts\check_licenses.py
 | 项 | 状态 |
 | --- | --- |
 | 远程仓库 | `https://github.com/Roins-hub/campus-buddy-next`（public），`main` 已开启分支保护（要求 PR、禁 force push/删除） |
-| 契约与文档 | 完整契约包（控制面 OpenAPI 0.6.0 + `agent-runtime.v1.yaml` + `check_contract_refs.py`）、12 份 ADR（含 ADR-0009 P1-C、ADR-0010 P1-D、ADR-0011 P1-E1、ADR-0012 P1-E 发布硬化）、架构/产品/MVP 映射/交接文档/P1-A、P1-B、P1-C、P1-D、P1-E1、P1-E2 计划、发布运维手册与法务草案已入仓；`validate_contracts.py`（21 项）、`check_contract_refs.py`（248 项）与文档链接检查全部通过 |
-| CI | 契约校验、桌面端 typecheck/test/build、管理台 typecheck/build、Python lint/test、真实端到端集成（含助手 05-A1～A9、广场与审核 06-A1～A10 / 08-A1～A5、隐私与管理台 09-A1/A3/A5、10-A1/A5、内容配置 10-A2/A3/A4、发布硬化）、SCA 许可门禁（Python×3 + desktop + console）、SBOM、Windows 预览包 |
-| 业务实现 | **P1-A + P1-B + P1-C + P1-D + P1-E1 + P1-E 发布硬化（可自动化部分）完成**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录、知识库 BM25、AI 网关、搭子广场/报名/机审/审核队列/举报/申诉/通知/审计/管理端令牌 + P1-D 隐私导出/下载/限流/过期、注销立即匿名化与不可登录、30 天硬删 CLI、学校管理/停用启用、审计检索与脱敏 CSV 导出 + P1-E1 校历与学期、知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限 + **P1-E 桌面发布通道（stable/beta、灰度、回滚、Ed25519 签名清单校验元数据）、`/readyz` 与 Prometheus `/metrics`**，86 项测试，迁移 `0006`）；`apps/console`（Next.js 16 最小管理台：登录、审核队列与批量处置、举报处置、申诉处置、学校管理、审计日志检索与 CSV 导出 + 校历/知识库/审核策略/发布管理页签 + 白名单 BFF（含 PUT/DELETE 与发布路径））；`apps/agent-runtime`（`/v1/runs` SSE、单 Agent 工具循环、toolBridge/MCP 双工具来源、知识库检索与引用、取消/会话隔离/脱敏，32 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟）；`apps/desktop`（登录、选校、绑定、今天/课表/成绩/考试、ICS/CSV 导入、我的、助手、广场、通知、隐私中心与绑定前隐私摘要主动同意门禁、控制面校历优先计算周次与刷新校历、发布提示兼容先发后审、**`campus:update:check` 校验签名清单并提示可用更新/回滚、检查更新入口、`release-manifest.mjs` 签名清单脚本与 `release-preflight.mjs` 发布预检**；mock/real 双后端；73 项单测 + 六组真实集成测试；`electron-builder` 打包配置 + mac/linux 目标占位）；`docs/pilot/` 试点材料、`docs/legal/` 与 `docs/ops/`；真实证书/公证/备案等外部依赖见运维手册 |
+| 契约与文档 | 完整契约包（控制面 OpenAPI 0.7.0 + `agent-runtime.v1.yaml` + `check_contract_refs.py`）、13 份 ADR（含 ADR-0009 P1-C、ADR-0010 P1-D、ADR-0011 P1-E1、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核）、架构/产品/MVP 映射/交接文档/P1-A、P1-B、P1-C、P1-D、P1-E1、P1-E2、P1-F 计划、发布运维手册与法务草案已入仓；`validate_contracts.py`（21 项）、`check_contract_refs.py`（258 项）与文档链接检查全部通过 |
+| CI | 契约校验、桌面端 typecheck/test/build、管理台 typecheck/build、Python lint/test、真实端到端集成（含助手 05-A1～A9、广场与审核 06-A1～A10 / 08-A1～A5、隐私与管理台 09-A1/A3/A5、10-A1/A5、内容配置 10-A2/A3/A4、发布硬化、管理端角色与双人复核）、SCA 许可门禁（Python×3 + desktop + console）、SBOM、Windows 预览包 |
+| 业务实现 | **P1-A + P1-B + P1-C + P1-D + P1-E1 + P1-E 发布硬化（可自动化部分）+ P1-F 管理端角色与双人复核完成**：`services/control-plane`（设备优先账号、邮箱验证码、学校目录、绑定证明、同意记录、知识库 BM25、AI 网关、搭子广场/报名/机审/审核队列/举报/申诉/通知/审计/管理端令牌 + P1-D 隐私导出/下载/限流/过期、注销立即匿名化与不可登录、30 天硬删 CLI、学校管理/停用启用、审计检索与脱敏 CSV 导出 + P1-E1 校历与学期、知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限 + P1-E 桌面发布通道（stable/beta、灰度、回滚、Ed25519 签名清单校验元数据）、`/readyz` 与 Prometheus `/metrics` + **P1-F 管理员账号与会话（platform_admin/school_admin、PBKDF2 密码、会话令牌仅存 sha256、破窗令牌兼容）、学校范围隔离、高风险操作双人复核（学校状态变更/发布回滚，409 `APPROVAL_REQUIRED`）、审计关键词 `q` 检索、`admin_bootstrap` 建号 CLI**，93 项测试，迁移 `0007`）；`apps/console`（Next.js 16 最小管理台：管理员账号密码/破窗令牌双登录、身份与角色徽标、审核队列与批量处置、举报处置、申诉处置、学校管理、审计日志关键词检索与 CSV 导出 + 校历/知识库/审核策略/发布管理页签 + **双人复核与管理员页签（仅 platform_admin）** + 白名单 BFF（含 PUT/DELETE、管理员、复核与发布路径））；`apps/agent-runtime`（`/v1/runs` SSE、单 Agent 工具循环、toolBridge/MCP 双工具来源、知识库检索与引用、取消/会话隔离/脱敏，32 项测试）；`apps/campus-connector`（profile 校验、出站白名单、限速、回环绑定页、钥匙串/内存 Cookie、CAS + 正方 v9 只读解析，42 项测试 + MCP 冒烟）；`apps/desktop`（登录、选校、绑定、今天/课表/成绩/考试、ICS/CSV 导入、我的、助手、广场、通知、隐私中心与绑定前隐私摘要主动同意门禁、控制面校历优先计算周次与刷新校历、发布提示兼容先发后审、`campus:update:check` 校验签名清单并提示可用更新/回滚、检查更新入口、`release-manifest.mjs` 签名清单脚本与 `release-preflight.mjs` 发布预检；mock/real 双后端；73 项单测 + 七组真实集成测试；`electron-builder` 打包配置 + mac/linux 目标占位）；`docs/pilot/` 试点材料、`docs/legal/` 与 `docs/ops/`；真实证书/公证/备案等外部依赖见运维手册 |

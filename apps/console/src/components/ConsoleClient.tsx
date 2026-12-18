@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 
 import type {
+  AdminPrincipal,
   Appeal,
   AppealListResponse,
   ModerationBatchResponse,
@@ -12,6 +13,8 @@ import type {
   PageMeta,
   Problem
 } from '@/lib/types'
+import { AdminUsersPanel } from '@/components/AdminUsersPanel'
+import { ApprovalsPanel } from '@/components/ApprovalsPanel'
 import { AuditPanel } from '@/components/AuditPanel'
 import { CalendarPanel } from '@/components/CalendarPanel'
 import { KnowledgePanel } from '@/components/KnowledgePanel'
@@ -29,6 +32,8 @@ type Tab =
   | 'knowledge'
   | 'policy'
   | 'releases'
+  | 'approvals'
+  | 'admin-users'
 
 const STANDALONE_TABS: Tab[] = [
   'schools',
@@ -36,7 +41,9 @@ const STANDALONE_TABS: Tab[] = [
   'calendar',
   'knowledge',
   'policy',
-  'releases'
+  'releases',
+  'approvals',
+  'admin-users'
 ]
 
 const DECISION_LABELS: Record<ModerationDecisionKind, string> = {
@@ -123,6 +130,7 @@ export function ConsoleClient(): JSX.Element {
   const [appealFilters, setAppealFilters] = useState({ schoolId: '', status: 'pending' })
   const [appeals, setAppeals] = useState<Appeal[]>([])
   const [appealPage, setAppealPage] = useState<PageMeta>({})
+  const [principal, setPrincipal] = useState<AdminPrincipal | null>(null)
 
   const pendingItems = useMemo(() => items.filter((item) => item.status === 'pending'), [items])
   const selectedAll = pendingItems.length > 0 && selectedIds.size === pendingItems.length
@@ -207,6 +215,27 @@ export function ConsoleClient(): JSX.Element {
     if (tab !== 'appeals') return
     void loadAppeals()
   }, [tab, loadAppeals])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadPrincipal = async (): Promise<void> => {
+      try {
+        const response = await fetch('/api/admin/auth/me', { cache: 'no-store' })
+        if (redirectIfUnauthorized(response)) return
+        if (!response.ok) return
+        const body = (await response.json()) as AdminPrincipal
+        if (!cancelled) setPrincipal(body)
+      } catch {
+        // 身份读取失败时保持最小权限视图（仅显示通用页签）
+      }
+    }
+    void loadPrincipal()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isPlatformAdmin = principal?.role === 'platform_admin'
 
   const toggleSelect = (id: string): void => {
     setSelectedIds((previous) => {
@@ -401,7 +430,13 @@ export function ConsoleClient(): JSX.Element {
           <h1 className="brand-title">校园搭子管理台</h1>
         </div>
         <div className="row">
-          <span className="muted">管理员令牌仅保存在服务端 httpOnly Cookie</span>
+          <span className="muted">
+            {principal
+              ? `${principal.displayName ?? principal.username ?? principal.actorId}（${
+                  principal.role === 'platform_admin' ? '平台管理员' : '学校管理员'
+                }${principal.authKind === 'token' ? ' · 破窗令牌' : ''}）`
+              : '正在读取管理员身份…'}
+          </span>
           <button type="button" className="btn" onClick={() => void logout()}>
             退出登录
           </button>
@@ -465,13 +500,33 @@ export function ConsoleClient(): JSX.Element {
           >
             审核策略
           </button>
-          <button
-            type="button"
-            className={`tab ${tab === 'releases' ? 'active' : ''}`}
-            onClick={() => setTab('releases')}
-          >
-            发布管理
-          </button>
+          {isPlatformAdmin ? (
+            <button
+              type="button"
+              className={`tab ${tab === 'releases' ? 'active' : ''}`}
+              onClick={() => setTab('releases')}
+            >
+              发布管理
+            </button>
+          ) : null}
+          {isPlatformAdmin ? (
+            <button
+              type="button"
+              className={`tab ${tab === 'approvals' ? 'active' : ''}`}
+              onClick={() => setTab('approvals')}
+            >
+              双人复核
+            </button>
+          ) : null}
+          {isPlatformAdmin ? (
+            <button
+              type="button"
+              className={`tab ${tab === 'admin-users' ? 'active' : ''}`}
+              onClick={() => setTab('admin-users')}
+            >
+              管理员
+            </button>
+          ) : null}
         </nav>
 
         {STANDALONE_TABS.includes(tab) ? null : (
@@ -482,7 +537,7 @@ export function ConsoleClient(): JSX.Element {
         )}
 
         {tab === 'schools' ? (
-          <SchoolsPanel />
+          <SchoolsPanel principal={principal} />
         ) : tab === 'audit' ? (
           <AuditPanel />
         ) : tab === 'calendar' ? (
@@ -493,6 +548,10 @@ export function ConsoleClient(): JSX.Element {
           <PolicyPanel />
         ) : tab === 'releases' ? (
           <ReleasePanel />
+        ) : tab === 'approvals' ? (
+          <ApprovalsPanel actorId={principal?.actorId} />
+        ) : tab === 'admin-users' ? (
+          <AdminUsersPanel />
         ) : tab !== 'appeals' ? (
           <>
             <section className="panel">

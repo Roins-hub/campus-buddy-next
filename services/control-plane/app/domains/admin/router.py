@@ -1,6 +1,6 @@
-"""管理台接口（P1-D）：学校/profile 管理与审计日志检索/CSV 导出。
+"""管理台接口（P1-D/P1-F）：学校/profile 管理、审计日志检索（含关键词 q）与 CSV 导出。
 
-认证沿用 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test 启用），见 ADR-0010；
+认证：管理员账号会话令牌或 CAMPUS_CP_ADMIN_TOKEN 破窗令牌（仅 local/dev/test），见 ADR-0010/ADR-0013；
 审核队列与申诉接口仍在 app/domains/community/admin_router.py（P1-C）。
 """
 
@@ -18,11 +18,20 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query, Response
 from sqlmodel import Session, select
 
-from app.api.v1.deps import AdminContext, get_admin_context, require_idempotency_key
+from app.api.v1.deps import (
+    AdminContext,
+    ensure_school_access,
+    get_admin_context,
+    is_platform_admin,
+    require_idempotency_key,
+    require_platform_admin,
+    resolve_school_scope,
+)
 from app.core.db import get_session
 from app.core.errors import ProblemError
 from app.core.schemas import ensure_utc
 from app.core.security import utcnow
+from app.domains.admin.approvals import approval_required_error
 from app.domains.admin.schemas import (
     AdminSchoolListOut,
     AdminSchoolOut,
@@ -110,7 +119,7 @@ def admin_list_schools(
     status: Literal["draft", "pilot", "active", "suspended"] | None = Query(default=None),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> AdminSchoolListOut:
     schools = session.exec(select(School).order_by(School.slug)).all()
@@ -119,6 +128,8 @@ def admin_list_schools(
 
     filtered: list[School] = []
     for school in schools:
+        if admin.role != "platform_admin" and school.id != admin.school_id:
+            continue
         if status and school.status != status:
             continue
         if city_needle and city_needle not in (school.city or "").lower():
@@ -160,7 +171,7 @@ def admin_list_schools(
 )
 def admin_create_school(
     payload: SchoolCreateIn,
-    admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(require_platform_admin),
     session: Session = Depends(get_session),
     _idempotency_key: str = Depends(require_idempotency_key),
 ) -> AdminSchoolOut:
@@ -239,8 +250,17 @@ def admin_update_school(
     school = session.get(School, school_id)
     if school is None:
         raise ProblemError("NOT_FOUND", "学校不存在")
+    ensure_school_access(admin, school.id)
 
     fields = payload.model_fields_set
+    status_change = (
+        "status" in fields and payload.status is not None and payload.status != school.status
+    )
+    if status_change:
+        if not is_platform_admin(admin):
+            raise ProblemError("FORBIDDEN", "学校管理员无权变更学校状态")
+        if admin.auth_kind == "session":
+            raise approval_required_error("school.status.change", school.id, payload.status)
     changed: list[str] = []
     now = utcnow()
 
@@ -382,17 +402,17 @@ def admin_update_school(
 def _query_audit_logs(
     session: Session,
     *,
-    school_id: str | None,
+    school_id: uuid.UUID | None,
     actor_type: str | None,
     actor_id: str | None,
     action: str | None,
+    q: str | None,
     from_dt: datetime | None,
     to_dt: datetime | None,
 ) -> list[AuditLog]:
-    school_uuid = _parse_optional_uuid(school_id, "schoolId")
     stmt = select(AuditLog)
-    if school_uuid is not None:
-        stmt = stmt.where(AuditLog.school_id == school_uuid)
+    if school_id is not None:
+        stmt = stmt.where(AuditLog.school_id == school_id)
     if actor_type:
         stmt = stmt.where(AuditLog.actor_type == actor_type)
     if actor_id and actor_id.strip():
@@ -400,6 +420,7 @@ def _query_audit_logs(
     if action and action.strip():
         stmt = stmt.where(AuditLog.action == action.strip())
     rows = session.exec(stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())).all()
+    needle = q.strip().lower() if q else ""
     filtered: list[AuditLog] = []
     for row in rows:
         created_at = ensure_utc(row.created_at)
@@ -407,6 +428,13 @@ def _query_audit_logs(
             continue
         if to_dt is not None and created_at > ensure_utc(to_dt):
             continue
+        if needle:
+            detail_text = json.dumps(
+                row.detail or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
+            haystack = (row.actor_id or "", row.action or "", row.target or "", detail_text)
+            if not any(needle in part.lower() for part in haystack):
+                continue
         filtered.append(row)
     return filtered
 
@@ -417,19 +445,22 @@ def list_audit_logs(
     actor_type: Literal["user", "admin", "system"] | None = Query(default=None, alias="actorType"),
     actor_id: str | None = Query(default=None, alias="actorId", max_length=64),
     action: str | None = Query(default=None, max_length=80),
+    q: str | None = Query(default=None, max_length=80),
     from_dt: datetime | None = Query(default=None, alias="from"),
     to_dt: datetime | None = Query(default=None, alias="to"),
     cursor: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=20, ge=1, le=100),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> AuditLogListOut:
+    school_uuid = resolve_school_scope(admin, _parse_optional_uuid(school_id, "schoolId"))
     filtered = _query_audit_logs(
         session,
-        school_id=school_id,
+        school_id=school_uuid,
         actor_type=actor_type,
         actor_id=actor_id,
         action=action,
+        q=q,
         from_dt=from_dt,
         to_dt=to_dt,
     )
@@ -453,18 +484,21 @@ def export_audit_logs(
     actor_type: Literal["user", "admin", "system"] | None = Query(default=None, alias="actorType"),
     actor_id: str | None = Query(default=None, alias="actorId", max_length=64),
     action: str | None = Query(default=None, max_length=80),
+    q: str | None = Query(default=None, max_length=80),
     from_dt: datetime | None = Query(default=None, alias="from"),
     to_dt: datetime | None = Query(default=None, alias="to"),
     limit: int = Query(default=1000, ge=1, le=5000),
-    _admin: AdminContext = Depends(get_admin_context),
+    admin: AdminContext = Depends(get_admin_context),
     session: Session = Depends(get_session),
 ) -> Response:
+    school_uuid = resolve_school_scope(admin, _parse_optional_uuid(school_id, "schoolId"))
     filtered = _query_audit_logs(
         session,
-        school_id=school_id,
+        school_id=school_uuid,
         actor_type=actor_type,
         actor_id=actor_id,
         action=action,
+        q=q,
         from_dt=from_dt,
         to_dt=to_dt,
     )

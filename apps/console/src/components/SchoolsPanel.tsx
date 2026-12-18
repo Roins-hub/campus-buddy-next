@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
 import type {
+  AdminPrincipal,
   AdminSchool,
   AdminSchoolListResponse,
   Campus,
@@ -196,7 +197,12 @@ function statusBadgeClass(status: SchoolStatus): string {
   return 'badge'
 }
 
-export function SchoolsPanel(): JSX.Element {
+export function SchoolsPanel({
+  principal
+}: {
+  principal?: AdminPrincipal | null
+}): JSX.Element {
+  const canManagePlatform = principal?.role === 'platform_admin'
   const [filters, setFilters] = useState({ q: '', city: '', status: '' })
   const [schools, setSchools] = useState<AdminSchool[]>([])
   const [page, setPage] = useState<PageMeta>({})
@@ -290,7 +296,7 @@ export function SchoolsPanel(): JSX.Element {
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
-        setError(problem.message ?? (creating ? '新建学校失败' : '保存学校失败'))
+        setError(problemText(problem, creating ? '新建学校失败' : '保存学校失败'))
         return
       }
       const saved = (await response.json()) as AdminSchool
@@ -324,7 +330,7 @@ export function SchoolsPanel(): JSX.Element {
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
-        setError(problem.message ?? '更新学校状态失败')
+        setError(problemText(problem, '更新学校状态失败'))
         return
       }
       setNotice(
@@ -397,9 +403,11 @@ export function SchoolsPanel(): JSX.Element {
               >
                 {loading ? '加载中…' : '查询'}
               </button>
-              <button type="button" className="btn btn-primary" onClick={openCreate}>
-                新建学校
-              </button>
+              {canManagePlatform ? (
+                <button type="button" className="btn btn-primary" onClick={openCreate}>
+                  新建学校
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -470,6 +478,7 @@ export function SchoolsPanel(): JSX.Element {
               <select
                 id="school-status"
                 className="select"
+                disabled={!canManagePlatform}
                 value={form.status}
                 onChange={(event) =>
                   setForm({ ...form, status: event.target.value as SchoolStatus })
@@ -679,14 +688,16 @@ export function SchoolsPanel(): JSX.Element {
                   >
                     编辑
                   </button>
-                  <button
-                    type="button"
-                    className={school.status === 'suspended' ? 'btn btn-primary' : 'btn btn-warn'}
-                    disabled={busy}
-                    onClick={() => void toggleStatus(school)}
-                  >
-                    {school.status === 'suspended' ? '启用' : '停用'}
-                  </button>
+                  {canManagePlatform ? (
+                    <button
+                      type="button"
+                      className={school.status === 'suspended' ? 'btn btn-primary' : 'btn btn-warn'}
+                      disabled={busy}
+                      onClick={() => void toggleStatus(school)}
+                    >
+                      {school.status === 'suspended' ? '启用' : '停用'}
+                    </button>
+                  ) : null}
                 </div>
               </div>
               <div className="item-body">

@@ -1,6 +1,6 @@
 schema_version: 1
 catalog_version: 2026.12.0
-updated_at: "2026-12-17"
+updated_at: "2026-12-18"
 capabilities:
   - id: CAP-IDENTITY
     name: 应用账号与设备
@@ -300,11 +300,11 @@ capabilities:
     acceptance:
       - 客户端按平台/架构/渠道与当前版本查询更新；stable/beta 分渠道，灰度按设备确定性放量，回滚通过撤销发布使客户端回退到较低有效版本。
       - 更新清单含下载地址、sha256 与 Ed25519 签名；桌面端校验签名/哈希格式/https 地址通过后才提示更新，未配置公钥时 fail closed 不可用。
-      - 管理台可发布、调整灰度/状态并回滚，写操作写审计（release.desktop.publish/update/rollback）。
+      - 管理台可发布、调整灰度/状态并回滚，写操作写审计（release.desktop.publish/update/rollback）；仅 platform_admin 可访问，DB 管理员会话回滚需双人复核（破窗令牌直通）。
 
   - id: CAP-ADMIN
     name: 管理台
-    summary: 学校/profile、校历学期、知识库文档、审核策略、审核队列、举报处置、审计查询。
+    summary: 管理员账号与角色（platform_admin/school_admin）、双人复核、学校/profile、校历学期、知识库文档、审核策略、审核队列、举报处置、审计查询。
     stage: mvp
     owners: [fullstack]
     surfaces: [console, cloud]
@@ -313,6 +313,16 @@ capabilities:
     features: [F-ADMIN-01, F-ADMIN-02, F-ADMIN-03]
     contracts:
       openapi:
+        - POST /v1/admin/auth/login
+        - GET /v1/admin/auth/me
+        - POST /v1/admin/auth/logout
+        - GET /v1/admin/admin-users
+        - POST /v1/admin/admin-users
+        - PATCH /v1/admin/admin-users/{id}
+        - GET /v1/admin/approvals
+        - POST /v1/admin/approvals
+        - POST /v1/admin/approvals/{id}/approve
+        - POST /v1/admin/approvals/{id}/reject
         - GET /v1/admin/schools
         - POST /v1/admin/schools
         - PATCH /v1/admin/schools/{id}
@@ -332,14 +342,15 @@ capabilities:
         - GET /v1/admin/audit-logs/export
       events: [admin.action.executed, school.calendar.updated, knowledge.doc.ingested, moderation.policy.updated]
     acceptance:
-      - 管理员按角色最小权限访问；MVP 以控制面 CAMPUS_CP_ADMIN_TOKEN（仅 local/dev/test）签发管理台 BFF，后续切片接入角色与双人复核。
+      - 管理员按角色最小权限访问：platform_admin 全部、school_admin 仅本校（学校信息、校历、知识库、审核策略、审核队列/举报/申诉与本校审计）；管理员账号密码登录签发会话令牌（PBKDF2-HMAC-SHA256 存密码、仅存令牌 sha256）；CAMPUS_CP_ADMIN_TOKEN 仅作 local/dev/test 破窗 platform_admin。
+      - 高风险操作（学校状态变更、桌面发布回滚）由 DB 管理员会话提交双人复核申请（同一目标仅一条待复核），须由另一名 platform_admin 通过后执行，申请人不得复核自己，驳回不执行；破窗令牌可直接执行原接口。
       - 管理台可列表/搜索/新建/编辑学校（名称、简称、城市、域名、校区、状态、策略、能力列表与 profile 版本可见）并停用/启用，写操作写审计日志。
       - 可维护学校校历与学期（起止、第 1 周周一、假期），保存后客户端刷新或次日生效（10-A2）。
       - 可上传学校规章知识库（txt/md/csv/pdf，PDF 按页提取），上传后助手侧可按校检索并标注标题/来源/页码；可删除文档（10-A3）。
       - 可配置学校审核策略（先审后发/先发后审、敏感词、单用户 24 小时发布上限），保存后新帖按策略处理（10-A4）。
       - 审核队列支持按学校、目标类型、帖子类型、状态、风险分、时间筛选，并支持批量处置。
       - 管理台可闭环处置举报与申诉，所有写操作写审计日志。
-      - 审计日志可按操作人类型、操作人、动作、学校、时间检索并导出脱敏 CSV（不含正文全文、联系方式与凭据）。
+      - 审计日志可按操作人类型、操作人、动作、学校、时间与关键词 q（模糊匹配操作人 ID/动作/对象/详情 JSON）检索并导出脱敏 CSV（不含正文全文、联系方式与凭据）；school_admin 仅可检索本校审计。
 
   - id: CAP-AFFAIRS
     name: 学工数据只读

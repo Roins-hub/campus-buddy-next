@@ -52,7 +52,12 @@ class ProblemError(Exception):
         self.headers = headers
 
 
+_KIND_TO_STATUS: dict[str, int] = {"APPROVAL_REQUIRED": 409}
+
+
 def _status_for_kind(kind: str) -> int:
+    if kind in _KIND_TO_STATUS:
+        return _KIND_TO_STATUS[kind]
     for status, mapped in _STATUS_TO_KIND.items():
         if mapped == kind:
             return status

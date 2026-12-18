@@ -1,9 +1,12 @@
 from fastapi import APIRouter
 
+from app.domains.admin.approvals import router as admin_approvals_router
+from app.domains.admin.auth import router as admin_auth_router
 from app.domains.admin.calendar import router as admin_calendar_router
 from app.domains.admin.knowledge import router as admin_knowledge_router
 from app.domains.admin.policy import router as admin_policy_router
 from app.domains.admin.router import router as admin_router
+from app.domains.admin.users import router as admin_users_router
 from app.domains.ai.router import router as ai_router
 from app.domains.binding.router import router as binding_router
 from app.domains.community.admin_router import router as moderation_admin_router
@@ -30,6 +33,9 @@ router.include_router(notify_router)
 router.include_router(moderation_admin_router)
 router.include_router(privacy_router)
 router.include_router(admin_router)
+router.include_router(admin_auth_router)
+router.include_router(admin_users_router)
+router.include_router(admin_approvals_router)
 router.include_router(admin_calendar_router)
 router.include_router(admin_knowledge_router)
 router.include_router(admin_policy_router)

@@ -18,7 +18,10 @@ function allowedRoute(method: string, segments: string[]): boolean {
       path === 'schools' ||
       path === 'audit-logs' ||
       path === 'audit-logs/export' ||
-      path === 'desktop-releases'
+      path === 'desktop-releases' ||
+      path === 'auth/me' ||
+      path === 'admin-users' ||
+      path === 'approvals'
     ) {
       return true
     }
@@ -43,6 +46,18 @@ function allowedRoute(method: string, segments: string[]): boolean {
     if (path === 'moderation/batch-decision') return true
     if (path === 'schools') return true
     if (path === 'desktop-releases') return true
+    if (path === 'auth/logout') return true
+    if (path === 'admin-users') return true
+    if (path === 'approvals') return true
+    // P1-F 双人复核：通过 / 驳回
+    if (
+      segments.length === 3 &&
+      segments[0] === 'approvals' &&
+      UUID_RE.test(segments[1]) &&
+      (segments[2] === 'approve' || segments[2] === 'reject')
+    ) {
+      return true
+    }
     // P1-E 发布硬化：发布回滚
     if (
       segments.length === 3 &&
@@ -73,6 +88,14 @@ function allowedRoute(method: string, segments: string[]): boolean {
   }
   if (method === 'PATCH') {
     if (segments.length === 2 && segments[0] === 'schools' && UUID_RE.test(segments[1])) {
+      return true
+    }
+    // P1-F 管理员账号：停用启用 / 重置密码 / 显示名
+    if (
+      segments.length === 2 &&
+      segments[0] === 'admin-users' &&
+      UUID_RE.test(segments[1])
+    ) {
       return true
     }
     return (
