@@ -26,7 +26,7 @@
 | 页面结构 | 课表/成绩/考试各自表格定位方式、字段顺序；用于选择 kit 与解析器 |
 | 失败/改版特征 | 登录失效跳转、维护页、字段缺失时的表现（必须映射为 `SCHEMA_CHANGED` 或 `AUTH_REQUIRED`，不得返回空数据冒充成功） |
 
-若学校教务厂商不是正方 v9（当前唯一内置 `jwglxt_v9`），先评估是否新增协议族 kit：新增 `apps/campus-connector/src/campus_connector/<kit>.py`（或拆分子包）、在 `profile.py` 的 `SUPPORTED_KITS` 注册，并在 ADR-0004 的框架下补充测试与 fixture；不得在客户端写学校特例。
+当前内置正方 v9 两个协议族模式：`jwglxt_v9`（HTML 页面，按 profile `fieldMap` 读取 `data-*` 属性，缺失回退逻辑名/列序）与 `jwglxt_v9_json`（正方 v9 JSON 接口，课表字段按 `fieldMap` 映射，成绩/考试使用标准 JSON 字段）；学期编码 `termEncoding` 用于把学期 `1/2/3` 映射为教务 `xqm` 查询参数。若学校教务厂商不是正方 v9，先评估是否新增协议族 kit：新增 `apps/campus-connector/src/campus_connector/<kit>.py`（或拆分子包）、在 `profile.py` 的 `SUPPORTED_KITS` 注册，并在 ADR-0004 的框架下补充测试与 fixture；不得在客户端写学校特例。未经验证的厂商 kit（强智/学工等）在取得授权样例前不加入。
 
 ## 步骤 2：编写学校 profile
 
@@ -39,7 +39,8 @@ uv run python scripts\validate_profile.py <path-to-profile.yaml> --fixture tests
 
 校验项（`validate_profile.py` 调用连接器 `load_profile`，与运行时同一套规则）：
 
-- `schemaVersion: 1`、`adapter.kit` 属于已支持 kit（当前 `jwglxt_v9`）
+- `schemaVersion: 1`、`adapter.kit` 属于已支持 kit（`jwglxt_v9` / `jwglxt_v9_json`）
+- `systems.academic.fieldMap` 的值需为合法字段标识符（字母/下划线开头 1～32 位），`termEncoding` 键仅 `1/2/3`、值为 1～3 位数字
 - `legal.readOnly: true`、`egressAllowlist` 非空
 - `auth.entryUrl` 与 `systems.academic.baseUrl` 的主机必须在 `egressAllowlist` 中
 - 指定 `--fixture` 时：`routes.json` 可解析、响应文件存在、路由 URL 主机全部在白名单内

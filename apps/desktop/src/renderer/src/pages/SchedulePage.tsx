@@ -1,8 +1,10 @@
 import { useEffect, useState, type JSX } from 'react'
 
+import { groupCoursesByWeekday, sortCourses } from '../../../shared/academic-view'
 import { WEEKDAY_NAMES } from '../../../shared/format'
 import type {
   ConnectorStatus,
+  CourseItem,
   ScheduleData,
   ScheduleQuery,
   SchoolItem,
@@ -27,6 +29,27 @@ interface SchedulePageProps {
   reloadToken: number
   onBind: (switchAccount?: boolean) => void
   onLogoutBind: () => void
+}
+
+function CourseCard({ course }: { course: CourseItem }): JSX.Element {
+  return (
+    <Card className="py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-base font-medium text-slate-100">{course.name}</p>
+          <p className="mt-1 text-sm text-slate-400">
+            {course.periods || '时间未填写'}
+            {course.location ? ` · ${course.location}` : ''}
+            {course.teacher ? ` · ${course.teacher}` : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge>{WEEKDAY_NAMES[course.weekday] ?? `周${course.weekday}`}</Badge>
+          <Badge>周次 {course.weeks || '—'}</Badge>
+        </div>
+      </div>
+    </Card>
+  )
 }
 
 export function SchedulePage({
@@ -67,6 +90,9 @@ export function SchedulePage({
   }, [day, connector?.bound, reloadToken])
 
   const needBinding = error?.kind === 'AUTH_REQUIRED'
+  const isWeekView = day === 'this_week' || day === 'next_week'
+  const sortedCourses = data ? sortCourses(data.courses) : []
+  const groups = data ? groupCoursesByWeekday(data.courses) : []
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,7 +115,8 @@ export function SchedulePage({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {data ? <Badge tone="sky">{data.courses.length} 门课</Badge> : null}
           {data?.source === 'manual_import' ? <Badge tone="amber">来自手工导入</Badge> : null}
           {data?.teachingWeek ? <Badge>第 {data.teachingWeek} 教学周</Badge> : null}
           <button type="button" className={btnSecondary} onClick={() => void load(day)}>
@@ -112,26 +139,35 @@ export function SchedulePage({
 
       {!loading && data ? (
         data.courses.length === 0 ? (
-          <EmptyState text="该时间段没有课程" />
+          <EmptyState text={isWeekView ? '该周没有课程' : '该时间段没有课程'} />
+        ) : isWeekView ? (
+          <div className="flex flex-col gap-4">
+            {groups.map((group) => (
+              <div key={group.weekday} className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-200">
+                    {WEEKDAY_NAMES[group.weekday] ?? `周${group.weekday}`}
+                  </h3>
+                  <span className="text-xs text-slate-500">{group.courses.length} 门</span>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {group.courses.map((course, index) => (
+                    <CourseCard
+                      key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
+                      course={course}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {data.courses.map((course, index) => (
-              <Card key={`${course.name}-${course.weekday}-${course.periods}-${index}`} className="py-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-base font-medium text-slate-100">{course.name}</p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {course.periods || '时间未填写'}
-                      {course.location ? ` · ${course.location}` : ''}
-                      {course.teacher ? ` · ${course.teacher}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge>{WEEKDAY_NAMES[course.weekday] ?? `周${course.weekday}`}</Badge>
-                    <Badge>周次 {course.weeks}</Badge>
-                  </div>
-                </div>
-              </Card>
+            {sortedCourses.map((course, index) => (
+              <CourseCard
+                key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
+                course={course}
+              />
             ))}
           </div>
         )

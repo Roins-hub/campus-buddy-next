@@ -17,6 +17,8 @@
 | [0013](0013-admin-roles-maker-checker.md) | 管理端角色（platform_admin/school_admin）与会话登录、学校范围隔离、高风险操作双人复核（学校状态变更/发布回滚）、审计关键词检索 | 已接受 |
 | [0014](0014-user-created-schools-and-self-adapter.md) | 用户自建学校（提交即生效、自动维护者与 school_admin 控制台账号、查重与配额）与自助适配器配置（https 公网域名校验、自动派生 egress 白名单与 profile 版本递增、桌面端按校动态配置连接器） | 已接受 |
 | [0015](0015-self-adapter-diagnostics.md) | 自助适配器连接自测与诊断：控制面不落库 profile 预览 + 本机连接器只读诊断工具 `adapter_diagnose`（登录页/路径可达性/校历/只读安全）+ 桌面端添加表单测试按钮与已保存学校复测 | 已接受 |
+| [0016](0016-adapter-config-and-kits.md) | 自助适配器可配置协议族 kit（`jwglxt_v9` HTML / `jwglxt_v9_json` JSON）、课表字段映射与学期编码覆盖合并；连接器实际使用字段映射/学期编码；桌面端「我维护的学校」在线编辑保存与草稿诊断 | 已接受 |
+| [0017](0017-desktop-experience-and-update-install.md) | 桌面端体验完善：课表/成绩/考试排序分组与概览、主进程桌面通知轮询（基线防补弹+开关+点击跳转）、更新安装包流式下载 sha256 复核与限定目录启动安装、Windows 未签名预览打包 | 已接受 |
 
 ## 何时新增 ADR
 

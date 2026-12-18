@@ -400,7 +400,7 @@ class ConnectorRuntime:
             self._require_session()
             if self._academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            courses = self._academic.fetch_schedule()
+            courses = self._academic.fetch_schedule(term)
             today = self._today()
             today_calendar = self._calendar_data(today)
             target_week = week or int(today_calendar["teachingWeek"])
@@ -440,7 +440,7 @@ class ConnectorRuntime:
             self._require_session()
             if self._academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            items, weighted = self._academic.fetch_grades()
+            items, weighted = self._academic.fetch_grades(term)
             data: dict[str, Any] = {"term": self._term_label(term), "items": items}
             if weighted is not None:
                 data["weightedGpa"] = weighted
@@ -453,7 +453,7 @@ class ConnectorRuntime:
             self._require_session()
             if self._academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            items = self._academic.fetch_exams()
+            items = self._academic.fetch_exams(term)
             return {"term": self._term_label(term), "items": items}
 
         return self._run("academic.exams", "academic.exams", run)

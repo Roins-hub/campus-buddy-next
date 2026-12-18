@@ -144,6 +144,15 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - **界面**：`SchoolSelect.tsx` 高级配置说明（默认路径、字段映射、能力与白名单、只读声明）；「测试配置并诊断连接」按钮与内联 `DiagnosisPanel`（总体 pass/warn/fail 徽标、逐项状态与可读原因、能力标签、出站白名单、profile 版本）；`source=user` 且含 academic 能力的学校卡片显示「诊断适配器」按钮。
 - **边界**：诊断只读探测登录页与三条教务页面可达性，不登录、不提交凭据、不返回页面原文；控制面预览不发起外部请求；诊断工具不在智能体工具白名单内。
 
+## P1-I 适配器在线编辑、协议族可配置与体验完善
+
+- **我维护的学校与在线编辑**：新增 IPC `campus:school:mine`（`GET /schools/mine`）、`campus:school:getAdapter`（`GET /schools/{slug}/adapter` 带错误语义）、`campus:school:updateAdapter`（`PUT /schools/{slug}/adapter` + `Idempotency-Key`）。学校选择页加载维护学校集合，校卡显示「我维护的」徽标与「编辑适配器」按钮；编辑卡片预填当前配置，支持「保存适配器」（保存后提示新 profile 版本并刷新列表/能力）与「测试配置并诊断连接」（使用当前表单草稿经控制面预览 + 临时连接器诊断，不影响已保存配置）；403/404/422 映射为可读错误。Mock 模式同样支持列表/读取/更新（版本补丁号递增、非维护者 403、未知学校 404）。
+- **协议族 kit 与字段映射/学期编码可视化配置**：`AdapterConfigFields.tsx` 复用于添加与编辑表单——选择 `jwglxt_v9`（HTML 页面模式）或 `jwglxt_v9_json`（JSON 接口模式）、填写认证入口/教务根地址与三条路径、可视化编辑 6 个课表字段映射（`courseName/teacher/weekday/periods/weeks/location`）与 3 个学期编码（`1/2/3` → `xqm` 代码），默认值预填且仅与默认不同的项作为覆盖提交，支持“恢复默认映射与编码”；`src/shared/adapter-config.ts`/`adapter-form.ts` 为共用默认值与校验。
+- **展示打磨**：课表按星期/节次排序并显示课程门数，本周/下周按星期分组；成绩新增课程数/总学分/加权绩点/学期概览卡片、成绩着色与按绩点/学分排序；考试按时间排序并显示总场次与“最近一场”提示（`src/shared/academic-view.ts`）。
+- **桌面通知**：主进程 `notify-poller.ts` 每 30 秒轮询未读通知，首次拉取建立基线不补弹历史；之后仅对本机运行期间新出现的未读 ID 弹 Electron 系统通知（单轮最多 3 条），点击通知聚焦窗口并经 `campus:notify:open` 让渲染进程跳转通知页；设置项 `desktopNotifyEnabled` 默认开启，「我的」页可切换持久化，关闭时仍记录已见避免补弹。
+- **更新下载与安装**：`campus:update:download` 仅接受 https 地址、64 位 sha256 与 semver 版本，流式写入 `userData/updates` 临时文件并复核 sha256（不匹配/超限/HTTP 错误立即删除并返回 `CHECKSUM_MISMATCH`/`PAYLOAD_TOO_LARGE`/`UPSTREAM_DOWN`），成功后重命名为 `campus-buddy-<version>-<清洗文件名>`；`campus:update:install` 仅允许启动 `userData/updates` 目录内、存在且非空、扩展名符合当前平台（Windows `.exe/.msi`、macOS `.dmg/.pkg/.zip`、Linux `.AppImage/.deb/.rpm/.tar.gz`）的安装包；账户页在发现更新后展示“下载更新包”→“启动安装程序”与可读错误。
+- **打包产物**：`npm run package:win` 已在本机生成 `release/campus-buddy-0.1.0-x64-setup.exe`（约 117 MB）与 `release/campus-buddy-0.1.0-x64-portable.exe`（约 106 MB）及 `release/win-unpacked/`（未签名预览包，启动冒烟通过；正式发布需外部证书并走 `package:win:release` 预检）。
+
 ## 安全基线
 
 - 主窗口：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`；preload 只暴露具名 `window.campusBuddy` 方法，不暴露 `ipcRenderer`。
@@ -159,7 +168,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端（含 reconfigure）、控制面客户端（含社区、隐私、校历、更新检查与自建学校/适配器/预览）、按校连接器 profile 解析、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、校历计算、签名清单校验与发布脚本（82 项；真实集成默认跳过）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端（含 reconfigure）、控制面客户端（含社区、隐私、校历、更新检查、自建学校/适配器/预览与 P1-I 编辑/更新）、按校连接器 profile 解析、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、校历计算、签名清单校验与发布脚本、P1-I 更新下载校验/安装包限制/通知轮询/适配器表单与展示排序（98 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
@@ -247,7 +256,7 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - `tests/integration-admin-config.test.ts`（P1-E1 验收 10-A2/A3/A4 可自动化部分）：独立新建学校 → 管理端权限 401 → 校历保存/校验/公共读取/桌面 real 客户端读取并按第 1 周周一计算教学周/假期在本学期与修改后刷新生效 → 审计不含备注全文；上传 txt 与两页中文 PDF → `/knowledge/search` 命中并带标题/来源/页码 → 重复 409/不支持 422 → 删除后不可检索 → 审计不含正文；保存先发后审 + 学校敏感词 + 发布上限 1 → 新帖立即可见、进待复核队列、命中自定义词、复核通过保持发布、超限 429 → 复核驳回转 rejected 并通知 → 切回先审后发并清除覆盖恢复默认 → 审计可查。
 - `tests/integration-release.test.ts`（P1-E 发布硬化）：管理端权限 401 → 发布 stable 灰度 0（不可见）→ 调灰度 100 → 桌面 real 客户端 `checkDesktopUpdate` 读取并由 `verifyUpdateResponse` 校验 Ed25519 签名（错误公钥 fail closed）→ 发布更高版本后回滚，当前版本收到 `rollback` 到较低有效版本 → beta 渠道隔离并校验 → 列表筛选与 `release.desktop.publish/update/rollback` 审计（不含签名）→ `/readyz` 就绪与 `/metrics` 更新检查/HTTP 计数。
 - `tests/integration-privacy.test.ts`（P1-D 验收 09-A1/A3/A5、10-A1/A5 可自动化部分）：真实控制面 + 桌面真实客户端 + 管理端 HTTP → 管理端无/错/普通用户令牌 401 → 学校列表（profile 版本/能力）→ 新建学校（重复 slug 409）→ 公开目录可见 → 编辑名称/能力/profile 版本 → 停用后社区租户 403 → 启用 → 学校审计检索与 `school.create/update` 记录 → 同意记录与撤回 → 导出包仅含本人数据且不含 token/设备公钥/他人信息 → 越权下载 404 → 删除账号返回 30 天工单、旧令牌 401、已发布帖关闭且作者显示「已注销用户」、联系方式不可见、待审帖删除、本人申请删除 → 审计 `privacy.delete` 检索与 CSV 导出（BOM/附件头/不含联系方式与帖子标题）与学校维度 CSV 筛选 → 无令牌导出 401。
-- `tests/integration-user-school.test.ts`（P1-G/P1-H）：用户 JWT 建校（含自助适配器，`source=user`/active）→ 公共目录与另一用户搜索可见 → `/schools/mine` 隔离 → `GET /schools/{slug}/adapter` 返回 profile 并写入本机 `profiles/<slug>.profile.json`（egressAllowlist 仅含两个 URL 主机）→ **P1-H `POST /schools/adapter/preview` 生成预览 profile（占位学校/预览版本/能力/白名单，且不落库）** → 自动创建的 `school_admin` 控制台账号登录并维护本校校历/知识库上传与检索/审核策略/审核队列 → 维护者校历同步进生成的 profile → school_admin 越权（改状态/管理员/复核）403 → 其他用户更新适配器 403、维护者更新后能力/白名单/版本刷新 → 重复名称 409 → 审计 `school.self_create`/`school.adapter.update` 且不含初始密码。
+- `tests/integration-user-school.test.ts`（P1-G/P1-H/P1-I）：用户 JWT 建校（含自助适配器，`source=user`/active）→ 公共目录与另一用户搜索可见 → `/schools/mine` 隔离与桌面客户端 `listMySchools`/`getSchoolAdapterResult`（含不存在 404）→ `GET /schools/{slug}/adapter` 返回 profile 并写入本机 `profiles/<slug>.profile.json`（egressAllowlist 仅含两个 URL 主机）→ **P1-H `POST /schools/adapter/preview` 生成预览 profile（占位学校/预览版本/能力/白名单，且不落库）**；**P1-I 预览与更新合并 `kit=jwglxt_v9_json` + `fieldMap`/`termEncoding` 覆盖项（默认值按键补齐）** → 自动创建的 `school_admin` 控制台账号登录并维护本校校历/知识库上传与检索/审核策略/审核队列 → 维护者校历同步进生成的 profile → school_admin 越权（改状态/管理员/复核）403 → 其他用户更新适配器 403、维护者更新后能力/白名单/版本刷新 → 维护者客户端 `updateSchoolAdapter` 更新 kit/映射/编码后 profile 合并与版本递增、非维护者 403 与非法覆盖 422 → 重复名称 409 → 审计 `school.self_create`/`school.adapter.update` 且不含初始密码。
 - `tests/integration-real.test.ts` 补充 P1-H：真实 Python 连接器对 example-univ fixture 执行 `adapter_diagnose` 返回 `overall=pass` 且 8 项检查顺序稳定。
 - `tests/integration-admin-roles.test.ts`（P1-F）：破窗令牌创建管理员账号/学校 → platform_admin 与 school_admin 账号密码登录、`/auth/me` 身份与破窗令牌兼容 → school_admin 仅本校学校列表/校历 403/状态变更 403/发布与管理员与复核 403/审计与 CSV 仅本校 → 平台会话直调学校状态变更与发布回滚 409 `APPROVAL_REQUIRED` → A 提交复核（重复 409）、A 自审 403、B 通过后立即执行并写 `admin.approval.approve` + `school.update`（viaApproval）→ 驳回不执行并可重提 → 发布回滚复核执行并写 `release.desktop.rollback` → 审计关键词 `q` 列表与 CSV 导出、school_admin 范围过滤 → 退出登录撤销会话、停用账号撤销会话且不可登录。
 
@@ -265,7 +274,7 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 
 ## 当前限制（M4 范围外）
 
-- 真实学校默认仍为 `example-univ` 虚构 profile + 匿名化 HTML fixture；P1-G 起用户可在桌面端提交即生效添加自己的学校并自助配置只读适配器（仅 https 公网域名、jwglxt_v9 协议族默认字段映射与学期编码），未覆盖真实学校页面结构差异时的解析失败会按 `SCHEMA_CHANGED` 返回而不是伪造数据；平台预置真实学校接入仍见 [docs/pilot/](../../docs/pilot/README.md) 与书面授权流程。
+- 真实学校默认仍为 `example-univ` 虚构 profile + 匿名化 HTML fixture；P1-G 起用户可在桌面端提交即生效添加自己的学校并自助配置只读适配器（仅 https 公网域名），P1-I 起可选择 `jwglxt_v9`/`jwglxt_v9_json` 协议族并可视化配置课表字段映射与学期编码（保存前可先诊断）；真实学校页面/接口结构差异导致解析失败时仍按 `SCHEMA_CHANGED` 返回而不是伪造数据，真实学校接入需授权与实测，见 [docs/pilot/](../../docs/pilot/README.md)。
 - `SafeStorage` 编码仅在 Electron 运行时可用；无 Electron 的集成测试使用 `plain:` 编码（临时目录）。真实 Connector 凭据存储默认为 `keyring`，fixture 联调可用 `memory`。
 - 桌面端外链白名单当前固定为 `example-univ` 域名；多学校动态域名随控制面学校目录扩展。
 - 连接器进程重启后内存会话丢失（钥匙串保留凭据但未实现静默重登）；退出登录后需重新绑定或登录。

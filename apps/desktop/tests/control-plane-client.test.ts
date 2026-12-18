@@ -83,6 +83,8 @@ class FakeControlPlane {
   }
   lastEmailCode = '654321'
   createdSchools = new Map<string, { school: Record<string, any>; adapter: Record<string, any> | null }>()
+  forbidAdapterUpdate = false
+  adapterVersion = '2026.12.2'
   private server: Server
   private port = 0
 
@@ -368,7 +370,76 @@ class FakeControlPlane {
         }
       })
     }
+    if (method === 'GET' && path === '/v1/schools/mine') {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      return this.send(res, 200, {
+        items: [...this.createdSchools.values()].map((entry) => entry.school)
+      })
+    }
     const createdMatch = /^\/v1\/schools\/([a-z0-9-]+)(\/profile|\/adapter)?$/.exec(path)
+    if (
+      method === 'PUT' &&
+      createdMatch &&
+      createdMatch[2] === '/adapter' &&
+      this.createdSchools.has(createdMatch[1])
+    ) {
+      if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
+      if (!req.headers['idempotency-key']) return this.problem(res, 400, 'BAD_REQUEST', 'missing key')
+      if (this.forbidAdapterUpdate) return this.problem(res, 403, 'FORBIDDEN', '仅维护者可更新')
+      const config =
+        body && typeof body === 'object' && !Array.isArray(body)
+          ? (body as Record<string, any>)
+          : null
+      if (
+        !config ||
+        typeof config.authEntryUrl !== 'string' ||
+        typeof config.academicBaseUrl !== 'string' ||
+        !config.authEntryUrl.startsWith('https://') ||
+        !config.academicBaseUrl.startsWith('https://')
+      ) {
+        return this.problem(res, 422, 'VALIDATION_FAILED', 'config invalid')
+      }
+      const slug = createdMatch[1]
+      const entry = this.createdSchools.get(slug)!
+      entry.adapter = config
+      const capabilities = [
+        `auth.${config.authMode}`,
+        'academic.calendar',
+        'academic.schedule',
+        'academic.grades',
+        'academic.exams'
+      ]
+      const kit = typeof config.kit === 'string' ? config.kit : 'jwglxt_v9'
+      return this.send(res, 200, {
+        available: true,
+        profileVersion: this.adapterVersion,
+        capabilities,
+        config,
+        profile: {
+          schemaVersion: 1,
+          profileVersion: this.adapterVersion,
+          school: { id: slug, name: entry.school.name, shortName: entry.school.shortName },
+          adapter: { kit, apiVersion: '1.2', minClient: '1.0.0', capabilities },
+          systems: {
+            academic: {
+              baseUrl: config.academicBaseUrl,
+              protocol: kit,
+              fieldMap: {
+                courseName: 'kcmc',
+                teacher: 'xm',
+                weekday: 'xqj',
+                periods: 'jcs',
+                weeks: 'zcd',
+                location: 'cdmc',
+                ...(config.fieldMap ?? {})
+              },
+              termEncoding: { '1': '3', '2': '12', '3': '16', ...(config.termEncoding ?? {}) }
+            }
+          },
+          egressAllowlist: ['ids.self.edu.cn', 'jw.self.edu.cn']
+        }
+      })
+    }
     if (method === 'GET' && createdMatch && this.createdSchools.has(createdMatch[1])) {
       if (!this.auth(req)) return this.problem(res, 401, 'UNAUTHORIZED', 'no session')
       const slug = createdMatch[1]
@@ -811,6 +882,64 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     })
     expect(invalidPreview.ok).toBe(false)
     expect(invalidPreview.error?.kind).toBe('VALIDATION_FAILED')
+
+    // P1-I：维护学校列表、带错误语义的适配器读取与更新（含 kit/字段映射/学期编码）
+    const mine = await client.listMySchools()
+    expect(mine.ok).toBe(true)
+    expect(mine.items.map((item) => item.slug).sort()).toEqual(['my-univ', 'self-univ'])
+    expect(mine.items.find((item) => item.slug === 'my-univ')?.source).toBe('user')
+    const detailed = await client.getSchoolAdapterResult('my-univ')
+    expect(detailed.ok).toBe(true)
+    expect(detailed.adapter?.config?.authMode).toBe('cas')
+    expect(await client.getSchoolAdapterResult('missing-univ')).toMatchObject({
+      ok: false,
+      error: { kind: 'NOT_FOUND' }
+    })
+
+    const updated = await client.updateSchoolAdapter('my-univ', {
+      authMode: 'jw_password',
+      authEntryUrl: 'https://cas2.self.edu.cn/login',
+      academicBaseUrl: 'https://jw2.self.edu.cn',
+      kit: 'jwglxt_v9_json',
+      fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+      termEncoding: { '2': '22' }
+    })
+    expect(updated.ok).toBe(true)
+    expect(updated.adapter).toMatchObject({
+      available: true,
+      profileVersion: '2026.12.2',
+      config: {
+        authMode: 'jw_password',
+        kit: 'jwglxt_v9_json',
+        fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+        termEncoding: { '2': '22' }
+      }
+    })
+    expect(updated.adapter?.profile).toMatchObject({
+      adapter: { kit: 'jwglxt_v9_json' },
+      systems: {
+        academic: {
+          protocol: 'jwglxt_v9_json',
+          fieldMap: { courseName: 'kc_mc', teacher: 'xm', location: 'cd_mc' },
+          termEncoding: { '1': '3', '2': '22', '3': '16' }
+        }
+      }
+    })
+
+    server.forbidAdapterUpdate = true
+    const denied = await client.updateSchoolAdapter('my-univ', {
+      authMode: 'cas',
+      authEntryUrl: 'https://ids.self.edu.cn/authserver',
+      academicBaseUrl: 'https://jw.self.edu.cn'
+    })
+    expect(denied).toMatchObject({ ok: false, error: { kind: 'FORBIDDEN' } })
+    server.forbidAdapterUpdate = false
+    const invalidUpdate = await client.updateSchoolAdapter('my-univ', {
+      authMode: 'cas',
+      authEntryUrl: 'http://ids.self.edu.cn/authserver',
+      academicBaseUrl: 'https://jw.self.edu.cn'
+    })
+    expect(invalidUpdate).toMatchObject({ ok: false, error: { kind: 'VALIDATION_FAILED' } })
   })
 
   it('P1-E 更新检查：解析发布清单与不可用响应', async () => {

@@ -52,11 +52,13 @@ import type {
   ReportResult,
   ReportTargetType,
   SchoolAdapterInfo,
+  SchoolAdapterResult,
   SchoolCalendarConfig,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
   SchoolMaintainerCredential,
+  SchoolMineResult,
   SchoolPolicy,
   SchoolSelectResult,
   SchoolSelfAdapterConfig,
@@ -566,14 +568,59 @@ export class ControlPlaneClient implements ControlPlaneBackend {
     return info
   }
 
+  /** P1-I：当前用户维护（自建）的学校列表（/schools/mine），用于展示「编辑适配器」入口。 */
+  async listMySchools(): Promise<SchoolMineResult> {
+    try {
+      await this.ensureAccessToken()
+      const response = await this.raw('GET', '/schools/mine')
+      const rawItems = Array.isArray(response.json.items) ? response.json.items : []
+      const items: SchoolItem[] = []
+      for (const rawItem of rawItems as Array<Record<string, any>>) {
+        const slug = String(rawItem.slug ?? '')
+        if (!slug) continue
+        try {
+          items.push((await this.fetchSchoolMeta(slug)).item)
+        } catch {
+          items.push(mapSchool(rawItem, []))
+        }
+      }
+      return { ok: true, items }
+    } catch (error) {
+      return { ok: false, items: [], error: this.wireOf(error) }
+    }
+  }
+
   /** P1-G：读取用户自建学校的自助适配器配置与生成的连接器 profile（无适配器/失败返回 undefined 之外的 available=false）。 */
   async getSchoolAdapter(slug: string): Promise<SchoolAdapterInfo | undefined> {
+    const result = await this.getSchoolAdapterResult(slug)
+    return result.ok ? result.adapter : undefined
+  }
+
+  /** P1-I：读取已保存学校适配器（带错误语义，供桌面端编辑表单预填当前配置）。 */
+  async getSchoolAdapterResult(slug: string): Promise<SchoolAdapterResult> {
     try {
       await this.ensureAccessToken()
       const response = await this.raw('GET', `/schools/${encodeURIComponent(slug)}/adapter`)
-      return this.parseAdapterResponse(response.json)
-    } catch {
-      return undefined
+      return { ok: true, adapter: this.parseAdapterResponse(response.json) }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  /** P1-I：更新用户自建学校的自助适配器配置（PUT + Idempotency-Key；仅维护者）。 */
+  async updateSchoolAdapter(
+    slug: string,
+    adapter: SchoolSelfAdapterConfig
+  ): Promise<SchoolAdapterResult> {
+    try {
+      await this.ensureAccessToken()
+      const response = await this.raw('PUT', `/schools/${encodeURIComponent(slug)}/adapter`, {
+        body: adapter,
+        headers: { 'Idempotency-Key': `adapter-${randomUUID()}` }
+      })
+      return { ok: true, adapter: this.parseAdapterResponse(response.json) }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
     }
   }
 

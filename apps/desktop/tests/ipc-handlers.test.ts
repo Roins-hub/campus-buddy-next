@@ -399,6 +399,104 @@ describe('学校选择、绑定与学业查询闭环', () => {
     )
   })
 
+  it('P1-I 编辑已保存适配器：维护学校列表、预填读取、保存更新、更新后诊断与权限/校验', async () => {
+    const harness = makeHarness()
+    const created = await harness.invoke('campus:school:create', {
+      name: '可编辑适配器大学',
+      shortName: '可编辑',
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'https://ids.edit.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.edit.edu.cn',
+        kit: 'jwglxt_v9'
+      }
+    })
+    expect(created.ok).toBe(true)
+    const slug = created.school.slug
+
+    const mine = await harness.invoke('campus:school:mine')
+    expect(mine.ok).toBe(true)
+    expect(mine.items.map((item: { slug: string }) => item.slug)).toContain(slug)
+
+    const detail = await harness.invoke('campus:school:getAdapter', { schoolSlug: slug })
+    expect(detail.ok).toBe(true)
+    expect(detail.adapter).toMatchObject({
+      available: true,
+      config: { authMode: 'cas', kit: 'jwglxt_v9', academicBaseUrl: 'https://jw.edit.edu.cn' }
+    })
+    expect(detail.adapter.profile.systems.academic).toMatchObject({
+      protocol: 'jwglxt_v9',
+      fieldMap: { courseName: 'kcmc' },
+      termEncoding: { '2': '12' }
+    })
+
+    const updated = await harness.invoke('campus:school:updateAdapter', {
+      schoolSlug: slug,
+      adapter: {
+        authMode: 'jw_password',
+        authEntryUrl: 'https://cas2.edit.edu.cn/login',
+        academicBaseUrl: 'https://jw2.edit.edu.cn',
+        kit: 'jwglxt_v9_json',
+        fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+        termEncoding: { '2': '22' }
+      }
+    })
+    expect(updated.ok).toBe(true)
+    expect(updated.adapter.profileVersion).not.toBe(detail.adapter.profileVersion)
+    expect(updated.adapter.config).toMatchObject({
+      authMode: 'jw_password',
+      kit: 'jwglxt_v9_json',
+      fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+      termEncoding: { '2': '22' }
+    })
+    expect(updated.adapter.profile).toMatchObject({
+      adapter: { kit: 'jwglxt_v9_json' },
+      systems: {
+        academic: {
+          protocol: 'jwglxt_v9_json',
+          fieldMap: { courseName: 'kc_mc', teacher: 'xm', location: 'cd_mc' },
+          termEncoding: { '1': '3', '2': '22', '3': '16' }
+        }
+      }
+    })
+
+    // 更新后再诊断：使用新配置版本、能力与出站白名单
+    const diagnosed = await harness.invoke('campus:school:diagnoseAdapter', {
+      schoolSlug: slug
+    })
+    expect(diagnosed.ok).toBe(true)
+    expect(diagnosed.report.profileVersion).toBe(updated.adapter.profileVersion)
+    expect(diagnosed.report.capabilities[0]).toBe('auth.jw_password')
+    expect(diagnosed.report.hosts).toEqual(['cas2.edit.edu.cn', 'jw2.edit.edu.cn'])
+
+    // 平台预置学校：不在「我维护的学校」中、适配器 available=false、更新返回 FORBIDDEN
+    const example = await harness.invoke('campus:school:getAdapter', { schoolSlug: 'example-univ' })
+    expect(example.ok).toBe(true)
+    expect(example.adapter.available).toBe(false)
+    const forbidden = await harness.invoke('campus:school:updateAdapter', {
+      schoolSlug: 'example-univ',
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'https://ids.edit.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.edit.edu.cn'
+      }
+    })
+    expect(forbidden).toMatchObject({ ok: false, error: { kind: 'FORBIDDEN' } })
+    const missing = await harness.invoke('campus:school:getAdapter', { schoolSlug: 'missing-univ' })
+    expect(missing).toMatchObject({ ok: false, error: { kind: 'NOT_FOUND' } })
+    await expect(
+      harness.invoke('campus:school:updateAdapter', {
+        schoolSlug: slug,
+        adapter: {
+          authMode: 'cas',
+          authEntryUrl: 'https://ids.edit.edu.cn/authserver',
+          academicBaseUrl: 'https://jw.edit.edu.cn',
+          fieldMap: { unknownField: 'x' }
+        }
+      })
+    ).rejects.toThrow('参数校验失败')
+  })
+
   it('切换学校会清空原学校绑定状态并保持数据隔离', async () => {
     const second: SchoolFixture = {
       ...EXAMPLE_UNIV,

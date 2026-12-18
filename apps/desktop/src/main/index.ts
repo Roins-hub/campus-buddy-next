@@ -1,13 +1,17 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Notification, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
 import type {
   AdapterDiagnosisResult,
   AppInfo,
   ChatEventPayload,
-  SchoolItem
+  SchoolItem,
+  UpdateDownloadInput,
+  UpdateDownloadResult,
+  UpdateInstallInput,
+  UpdateInstallResult
 } from '../shared/ipc-types'
 import { AgentRuntimeClient } from './chat/agent-client'
 import { RealChatBackend } from './chat/real-chat'
@@ -31,13 +35,50 @@ import { EXAMPLE_UNIV } from './mock/fixture-data'
 import { MockChatBackend } from './mock/mock-chat'
 import { MockConnector } from './mock/mock-connector'
 import { MockControlPlane, type ControlPlaneState } from './mock/mock-control-plane'
+import { createNotificationPoller, type NotificationPoller } from './notify-poller'
 import { JsonStore, type SettingsState } from './state/store'
 import { TimetableService } from './timetable/service'
+import { downloadUpdateFile } from './update-download'
+import { launchInstaller } from './update-install'
 
 // 开发模式下由 electron-vite 注入渲染进程地址，生产模式加载本地构建产物
 const rendererUrl = process.env.ELECTRON_RENDERER_URL
 let mainWindow: BrowserWindow | null = null
 let services: DesktopServices | null = null
+let notificationPoller: NotificationPoller | null = null
+
+/** 启动桌面通知轮询：仅对本机运行期间新出现的未读通知弹系统通知（遵循 desktopNotifyEnabled 开关）。 */
+function startNotificationPoller(): void {
+  notificationPoller?.stop()
+  notificationPoller = createNotificationPoller({
+    intervalMs: 30_000,
+    listUnread: async () => {
+      if (!services?.controlPlane.notifyList) return null
+      try {
+        const result = await services.controlPlane.notifyList({ unreadOnly: true, limit: 5 })
+        return result.ok ? result.items : null
+      } catch {
+        return null
+      }
+    },
+    isEnabled: () => services?.settingsStore.read().values.desktopNotifyEnabled !== false,
+    notify: (item) => {
+      if (!Notification.isSupported()) return
+      const body = item.body ? `${item.title}\n${item.body}`.slice(0, 180) : item.title
+      const notification = new Notification({ title: '校园搭子 · 新通知', body })
+      notification.on('click', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore()
+          mainWindow.show()
+          mainWindow.focus()
+          mainWindow.webContents.send('campus:notify:open', { notificationId: item.id })
+        }
+      })
+      notification.show()
+    }
+  })
+  notificationPoller.start()
+}
 
 function isAllowedExternalUrl(url: string): boolean {
   try {
@@ -174,6 +215,14 @@ function buildServices(): DesktopServices {
     arch,
     locale: app.getLocale()
   })
+  // P1-I：更新下载/安装（真实与 mock 模式共用；下载仅允许 https 并复核 sha256，安装仅允许 updates 目录内安装包）
+  const updatesDirectory = join(userData, 'updates')
+  const downloadUpdate = (input: UpdateDownloadInput): Promise<UpdateDownloadResult> =>
+    downloadUpdateFile({ ...input, updatesDirectory })
+  const installUpdate = (input: UpdateInstallInput): Promise<UpdateInstallResult> =>
+    launchInstaller(input.filePath, updatesDirectory, platform, async (target) =>
+      shell.openPath(target)
+    )
 
   if (process.env.CAMPUS_DESKTOP_BACKEND === 'real') {
     const repoRoot = resolveRepoRoot(app.getAppPath())
@@ -294,7 +343,9 @@ function buildServices(): DesktopServices {
       setSelectedSchoolSlug,
       getSelectedSchool,
       prepareConnector,
-      runAdapterDiagnosis
+      runAdapterDiagnosis,
+      downloadUpdate,
+      installUpdate
     }
   }
 
@@ -330,7 +381,9 @@ function buildServices(): DesktopServices {
     runAdapterDiagnosis: async () => {
       if (!connector.diagnoseAdapter) return errorUnsupportedDiagnosis()
       return await connector.diagnoseAdapter()
-    }
+    },
+    downloadUpdate,
+    installUpdate
   }
 }
 
@@ -373,11 +426,18 @@ app.whenReady().then(() => {
     }
   )
 
+  startNotificationPoller()
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       mainWindow = createMainWindow()
     }
   })
+})
+
+app.on('before-quit', () => {
+  notificationPoller?.stop()
+  notificationPoller = null
 })
 
 app.on('window-all-closed', () => {

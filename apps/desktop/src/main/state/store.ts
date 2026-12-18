@@ -38,5 +38,6 @@ export interface SettingsState {
 export const SETTINGS_WHITELIST = new Set([
   'selectedSchoolSlug',
   'theme',
-  'chatAiNoticeAcknowledged'
+  'chatAiNoticeAcknowledged',
+  'desktopNotifyEnabled'
 ])

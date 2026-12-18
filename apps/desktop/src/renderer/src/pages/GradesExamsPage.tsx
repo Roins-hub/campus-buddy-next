@@ -1,5 +1,11 @@
 import { useEffect, useState, type JSX } from 'react'
 
+import {
+  scoreTone,
+  sortExams,
+  sortGrades,
+  type GradeSortMode
+} from '../../../shared/academic-view'
 import type {
   ConnectorStatus,
   ExamsData,
@@ -31,6 +37,7 @@ export function GradesPage({
   const [data, setData] = useState<GradesData | null>(null)
   const [error, setError] = useState<WireError | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sortMode, setSortMode] = useState<GradeSortMode>('default')
 
   const load = async (): Promise<void> => {
     setLoading(true)
@@ -55,6 +62,10 @@ export function GradesPage({
   }, [connector?.bound, reloadToken])
 
   const needBinding = error?.kind === 'AUTH_REQUIRED'
+  const totalCredit = data
+    ? data.items.reduce((sum, item) => sum + (Number(item.credit) || 0), 0)
+    : 0
+  const sortedItems = data ? sortGrades(data.items, sortMode) : []
 
   return (
     <div className="flex flex-col gap-5">
@@ -74,13 +85,55 @@ export function GradesPage({
 
       {!loading && data ? (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            {data.term ? <Badge>{data.term}</Badge> : null}
-            {typeof data.weightedGpa === 'number' ? (
-              <Badge tone="emerald">学分加权绩点 {data.weightedGpa.toFixed(2)}</Badge>
-            ) : null}
-            <span className="text-xs text-slate-500">仅供参考，以教务处为准</span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Card className="py-3">
+              <p className="text-xs text-slate-400">课程数</p>
+              <p className="mt-1 text-xl font-semibold text-slate-50">{data.items.length}</p>
+            </Card>
+            <Card className="py-3">
+              <p className="text-xs text-slate-400">总学分</p>
+              <p className="mt-1 text-xl font-semibold text-slate-50">
+                {Math.round(totalCredit * 10) / 10}
+              </p>
+            </Card>
+            <Card className="py-3">
+              <p className="text-xs text-slate-400">学分加权绩点</p>
+              <p className="mt-1 text-xl font-semibold text-emerald-300">
+                {typeof data.weightedGpa === 'number' ? data.weightedGpa.toFixed(2) : '—'}
+              </p>
+            </Card>
+            <Card className="py-3">
+              <p className="text-xs text-slate-400">当前学期</p>
+              <p className="mt-1 truncate text-sm font-medium text-slate-200" title={data.term ?? ''}>
+                {data.term || '—'}
+              </p>
+            </Card>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {typeof data.weightedGpa === 'number' ? (
+                <Badge tone="emerald">学分加权绩点 {data.weightedGpa.toFixed(2)}</Badge>
+              ) : null}
+              <span className="text-xs text-slate-500">仅供参考，以教务处为准</span>
+            </div>
+            {data.items.length > 0 ? (
+              <label className="flex items-center gap-2 text-xs text-slate-400">
+                排序
+                <select
+                  aria-label="成绩排序"
+                  className="rounded-lg border border-white/10 bg-slate-900/70 px-2 py-1 text-xs text-slate-200"
+                  value={sortMode}
+                  onChange={(event) => setSortMode(event.target.value as GradeSortMode)}
+                >
+                  <option value="default">默认顺序</option>
+                  <option value="gradePoint">按绩点从高到低</option>
+                  <option value="credit">按学分从高到低</option>
+                </select>
+              </label>
+            ) : null}
+          </div>
+
           {data.items.length === 0 ? (
             <EmptyState text="该学期暂无成绩记录" />
           ) : (
@@ -96,11 +149,20 @@ export function GradesPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((item, index) => (
-                    <tr key={`${item.name}-${index}`} className="border-t border-white/5">
+                  {sortedItems.map((item, index) => (
+                    <tr
+                      key={`${item.name}-${index}`}
+                      className="border-t border-white/5 transition hover:bg-white/[0.03]"
+                    >
                       <td className="px-4 py-3 text-slate-100">{item.name}</td>
                       <td className="px-4 py-3 text-slate-300">{item.credit}</td>
-                      <td className="px-4 py-3 text-slate-300">{item.score ?? '—'}</td>
+                      <td className="px-4 py-3">
+                        {item.score ? (
+                          <Badge tone={scoreTone(item.score)}>{item.score}</Badge>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-slate-300">{item.gradePoint}</td>
                       <td className="px-4 py-3 text-slate-400">{item.nature ?? '—'}</td>
                     </tr>
@@ -164,6 +226,9 @@ export function ExamsPage({
   }, [connector?.bound, reloadToken])
 
   const needBinding = error?.kind === 'AUTH_REQUIRED'
+  const sortedItems = data ? sortExams(data.items) : []
+  const today = new Date().toISOString().slice(0, 10)
+  const nextExam = sortedItems.find((item) => item.time.slice(0, 10) >= today)
 
   return (
     <div className="flex flex-col gap-5">
@@ -185,22 +250,37 @@ export function ExamsPage({
         data.items.length === 0 ? (
           <EmptyState text="暂无考试安排" />
         ) : (
-          <div className="flex flex-col gap-3">
-            {data.items.map((item, index) => (
-              <Card key={`${item.course}-${index}`} className="py-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-base font-medium text-slate-100">{item.course}</p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      {item.time} · {item.location}
-                      {item.seat ? ` · 座位 ${item.seat}` : ''}
-                    </p>
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="sky">共 {data.items.length} 场考试</Badge>
+              {data.term ? <Badge>{data.term}</Badge> : null}
+              {nextExam ? (
+                <span className="text-xs text-slate-500">
+                  最近一场：{nextExam.course} · {nextExam.time || '时间待定'}
+                  {nextExam.location ? ` · ${nextExam.location}` : ''}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-3">
+              {sortedItems.map((item, index) => (
+                <Card key={`${item.course}-${index}`} className="py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-base font-medium text-slate-100">{item.course}</p>
+                        {nextExam === item ? <Badge tone="emerald">最近一场</Badge> : null}
+                      </div>
+                      <p className="mt-1 text-sm text-slate-400">
+                        {item.time || '时间待定'} · {item.location || '考场待定'}
+                        {item.seat ? ` · 座位 ${item.seat}` : ''}
+                      </p>
+                    </div>
+                    {data.term ? <Badge>{data.term}</Badge> : null}
                   </div>
-                  {data.term ? <Badge>{data.term}</Badge> : null}
-                </div>
-              </Card>
-            ))}
-          </div>
+                </Card>
+              ))}
+            </div>
+          </>
         )
       ) : null}
 

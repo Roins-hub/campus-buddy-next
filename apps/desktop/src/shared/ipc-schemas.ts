@@ -54,15 +54,43 @@ const communityPostFields = {
   contactPolicy: contactPolicySchema.optional()
 }
 
+const adapterFieldNameSchema = z
+  .string()
+  .max(32)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/, '字段名需为字母或下划线开头的 1～32 位标识符')
+const adapterTermCodeSchema = z
+  .string()
+  .regex(/^[0-9]{1,3}$/, '学期编码需为 1～3 位数字')
+const adapterFieldMapSchema = z
+  .object({
+    courseName: adapterFieldNameSchema.optional(),
+    teacher: adapterFieldNameSchema.optional(),
+    weekday: adapterFieldNameSchema.optional(),
+    periods: adapterFieldNameSchema.optional(),
+    weeks: adapterFieldNameSchema.optional(),
+    location: adapterFieldNameSchema.optional()
+  })
+  .strict()
+const adapterTermEncodingSchema = z
+  .object({
+    '1': adapterTermCodeSchema.optional(),
+    '2': adapterTermCodeSchema.optional(),
+    '3': adapterTermCodeSchema.optional()
+  })
+  .strict()
+
 const schoolAdapterConfigSchema = z
   .object({
     authMode: z.enum(['cas', 'jw_password']),
     authEntryUrl: z.string().url().max(300),
     academicBaseUrl: z.string().url().max(300),
     captchaType: z.enum(['none', 'image', 'slider', 'sms']).optional(),
+    kit: z.enum(['jwglxt_v9', 'jwglxt_v9_json']).optional(),
     schedulePath: z.string().max(200).optional(),
     gradesPath: z.string().max(200).optional(),
-    examsPath: z.string().max(200).optional()
+    examsPath: z.string().max(200).optional(),
+    fieldMap: adapterFieldMapSchema.optional(),
+    termEncoding: adapterTermEncodingSchema.optional()
   })
   .strict()
 
@@ -114,6 +142,14 @@ export const ipcSchemas = {
     .refine((value) => Boolean(value.schoolSlug) !== Boolean(value.adapter), {
       message: 'schoolSlug 与 adapter 必须二选一'
     }),
+  'campus:school:mine': empty,
+  'campus:school:getAdapter': z.object({ schoolSlug: z.string().regex(SLUG_RE) }).strict(),
+  'campus:school:updateAdapter': z
+    .object({
+      schoolSlug: z.string().regex(SLUG_RE),
+      adapter: schoolAdapterConfigSchema
+    })
+    .strict(),
   'campus:connector:status': empty,
   'campus:connector:bind': z
     .object({
@@ -149,6 +185,14 @@ export const ipcSchemas = {
   'campus:update:check': z
     .object({ channel: z.enum(['stable', 'beta']).optional() })
     .strict(),
+  'campus:update:download': z
+    .object({
+      downloadUrl: z.string().url().max(2048),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
+    })
+    .strict(),
+  'campus:update:install': z.object({ filePath: z.string().min(1).max(1024) }).strict(),
   'campus:community:list': z
     .object({
       type: postTypeSchema.optional(),

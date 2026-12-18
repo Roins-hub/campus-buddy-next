@@ -24,6 +24,10 @@ from app.domains.community import service as community_service
 from app.domains.identity.models import AppUser
 from app.domains.school.models import Campus, School, SchoolMaintainer, SchoolProfile
 from app.domains.school.schemas import (
+    DEFAULT_FIELD_MAP,
+    DEFAULT_KIT,
+    DEFAULT_TERM_ENCODING,
+    SUPPORTED_KITS,
     CampusOut,
     SchoolAdapterOut,
     SchoolAdapterPreviewIn,
@@ -32,21 +36,11 @@ from app.domains.school.schemas import (
     SchoolSelfCreate,
 )
 
-SUPPORTED_KIT = "jwglxt_v9"
 DEFAULT_PATHS = {
     "schedule": "/jwglxt/kbcx/xskbcx_cxXsKb.html",
     "grades": "/jwglxt/cjcx/cjcx_cxDgXscj.html",
     "exams": "/jwglxt/kwgl/kscx_cxXsksxxIndex.html",
 }
-DEFAULT_FIELD_MAP = {
-    "courseName": "kcmc",
-    "teacher": "xm",
-    "weekday": "xqj",
-    "periods": "jcs",
-    "weeks": "zcd",
-    "location": "cdmc",
-}
-DEFAULT_TERM_ENCODING = {"1": "3", "2": "12", "3": "16"}
 ACADEMIC_CAPABILITIES = [
     "academic.calendar",
     "academic.schedule",
@@ -107,12 +101,16 @@ def build_profile_payload(
 ) -> dict[str, Any]:
     """根据学校、校区、校历与自助适配器配置生成连接器 profile（不含任何密钥）。"""
     raw = config.to_config_dict()
+    kit = config.kit if config.kit in SUPPORTED_KITS else DEFAULT_KIT
     capabilities = list(profile.capabilities or []) or derive_capabilities(raw)
     paths = {
         "schedule": raw.get("schedulePath") or DEFAULT_PATHS["schedule"],
         "grades": raw.get("gradesPath") or DEFAULT_PATHS["grades"],
         "exams": raw.get("examsPath") or DEFAULT_PATHS["exams"],
     }
+    # P1-I：字段映射与学期编码允许在默认值基础上按键覆盖（键与值格式已由 schema 校验）
+    field_map = {**DEFAULT_FIELD_MAP, **(raw.get("fieldMap") or {})}
+    term_encoding = {**DEFAULT_TERM_ENCODING, **(raw.get("termEncoding") or {})}
     terms: list[dict[str, Any]] = []
     holidays: list[str] = []
     notes = ""
@@ -151,11 +149,11 @@ def build_profile_payload(
             "locale": "zh-CN",
         },
         "adapter": {
-            "kit": SUPPORTED_KIT,
+            "kit": kit,
             "apiVersion": "1.2",
             "minClient": profile.min_client or "1.0.0",
             "capabilities": capabilities,
-            "notes": "用户自助配置的学校适配器（只读查询，提交即生效）。",
+            "notes": f"用户自助配置的学校适配器（kit={kit}，只读查询，提交即生效）。",
         },
         "auth": {
             "methods": [config.auth_mode],
@@ -173,11 +171,11 @@ def build_profile_payload(
         "systems": {
             "academic": {
                 "baseUrl": config.academic_base_url,
-                "protocol": SUPPORTED_KIT,
+                "protocol": kit,
                 "capabilities": list(ACADEMIC_SYSTEM_CAPABILITIES),
                 "paths": paths,
-                "fieldMap": dict(DEFAULT_FIELD_MAP),
-                "termEncoding": dict(DEFAULT_TERM_ENCODING),
+                "fieldMap": field_map,
+                "termEncoding": term_encoding,
             }
         },
         "calendar": {

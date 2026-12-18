@@ -35,6 +35,7 @@ import type {
   MarkAllReadResult,
   MyApplicationListResult,
   NotificationListResult,
+  NotifyOpenPayload,
   OkErrorResult,
   OkResult,
   PrivacyConsentResult,
@@ -49,13 +50,20 @@ import type {
   ReportTargetType,
   ScheduleData,
   ScheduleQuery,
+  SchoolAdapterResult,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolListResult,
+  SchoolMineResult,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   TimetableImportRequest,
   TimetableImportResult,
   UpdateCheckResult,
+  UpdateDownloadInput,
+  UpdateDownloadResult,
+  UpdateInstallInput,
+  UpdateInstallResult,
   UserProfileResult
 } from './ipc-types'
 
@@ -84,6 +92,12 @@ export interface CampusBuddyBridge {
     select: (payload: { schoolSlug: string }) => Promise<SchoolSelectResult>
     create: (payload: SchoolCreateInput) => Promise<SchoolCreateResult>
     diagnoseAdapter: (payload: AdapterDiagnosisInput) => Promise<AdapterDiagnosisResult>
+    mine: () => Promise<SchoolMineResult>
+    getAdapter: (payload: { schoolSlug: string }) => Promise<SchoolAdapterResult>
+    updateAdapter: (payload: {
+      schoolSlug: string
+      adapter: SchoolSelfAdapterConfig
+    }) => Promise<SchoolAdapterResult>
   }
   connector: {
     status: () => Promise<ConnectorStatus>
@@ -109,6 +123,8 @@ export interface CampusBuddyBridge {
   }
   update: {
     check: (payload?: { channel?: 'stable' | 'beta' }) => Promise<UpdateCheckResult>
+    download: (payload: UpdateDownloadInput) => Promise<UpdateDownloadResult>
+    install: (payload: UpdateInstallInput) => Promise<UpdateInstallResult>
   }
   community: {
     list: (payload?: CommunityListQuery) => Promise<CommunityListResult>
@@ -164,6 +180,8 @@ export interface CampusBuddyBridge {
     }) => Promise<NotificationListResult>
     markRead: (payload: { id: string }) => Promise<OkErrorResult>
     markAllRead: () => Promise<MarkAllReadResult>
+    /** 订阅主进程桌面通知点击事件；返回取消订阅函数 */
+    onOpen: (callback: (payload: NotifyOpenPayload) => void) => () => void
   }
   chat: {
     send: (payload: ChatSendRequest) => Promise<ChatSendResult>

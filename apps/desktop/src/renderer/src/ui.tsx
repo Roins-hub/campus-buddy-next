@@ -44,13 +44,14 @@ export function Badge({
   tone = 'slate'
 }: {
   children: ReactNode
-  tone?: 'slate' | 'emerald' | 'amber' | 'rose'
+  tone?: 'slate' | 'emerald' | 'amber' | 'rose' | 'sky'
 }): JSX.Element {
   const tones: Record<string, string> = {
     slate: 'bg-slate-500/15 text-slate-300 border-slate-400/20',
     emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
     amber: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
-    rose: 'bg-rose-500/15 text-rose-200 border-rose-400/30'
+    rose: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
+    sky: 'bg-sky-500/15 text-sky-200 border-sky-400/30'
   }
   return (
     <span

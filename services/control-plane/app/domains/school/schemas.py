@@ -16,6 +16,20 @@ DOMAIN_RE = re.compile(
 )
 CAMPUS_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~%\-/]*$")
+# P1-I：自助适配器协议族 kit 与字段映射/学期编码（见 ADR-0016）
+SUPPORTED_KITS = ("jwglxt_v9", "jwglxt_v9_json")
+DEFAULT_KIT = "jwglxt_v9"
+DEFAULT_FIELD_MAP = {
+    "courseName": "kcmc",
+    "teacher": "xm",
+    "weekday": "xqj",
+    "periods": "jcs",
+    "weeks": "zcd",
+    "location": "cdmc",
+}
+DEFAULT_TERM_ENCODING = {"1": "3", "2": "12", "3": "16"}
+FIELD_MAP_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
+TERM_CODE_RE = re.compile(r"^[0-9]{1,3}$")
 _PRIVATE_HOST_SUFFIXES = (
     ".localhost",
     ".local",
@@ -192,9 +206,12 @@ class SchoolSelfAdapterConfig(CamelModel):
     auth_entry_url: str
     academic_base_url: str
     captcha_type: Literal["none", "image", "slider", "sms"] = "none"
+    kit: Literal["jwglxt_v9", "jwglxt_v9_json"] = DEFAULT_KIT
     schedule_path: str | None = None
     grades_path: str | None = None
     exams_path: str | None = None
+    field_map: dict[str, str] | None = None
+    term_encoding: dict[str, str] | None = None
 
     @field_validator("auth_entry_url")
     @classmethod
@@ -215,6 +232,44 @@ class SchoolSelfAdapterConfig(CamelModel):
         if not stripped:
             return None
         return validate_safe_path(stripped, "路径")
+
+    @field_validator("field_map")
+    @classmethod
+    def _check_field_map(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        if not value:
+            return None
+        cleaned: dict[str, str] = {}
+        for key, raw in value.items():
+            if key not in DEFAULT_FIELD_MAP:
+                raise ValueError(
+                    f"fieldMap 仅支持字段：{', '.join(DEFAULT_FIELD_MAP.keys())}"
+                )
+            item = raw.strip()
+            if not FIELD_MAP_KEY_RE.fullmatch(item):
+                raise ValueError(
+                    f"fieldMap.{key} 需为字母或下划线开头、仅含字母数字下划线的 1～32 位标识符"
+                )
+            cleaned[key] = item
+        return cleaned
+
+    @field_validator("term_encoding")
+    @classmethod
+    def _check_term_encoding(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        if not value:
+            return None
+        cleaned: dict[str, str] = {}
+        for key, raw in value.items():
+            if key not in DEFAULT_TERM_ENCODING:
+                raise ValueError("termEncoding 仅支持学期键 1、2、3")
+            item = raw.strip()
+            if not TERM_CODE_RE.fullmatch(item):
+                raise ValueError(f"termEncoding.{key} 需为 1～3 位数字代码")
+            cleaned[key] = item
+        return cleaned
 
     def to_config_dict(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True, exclude_none=True)

@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录与用户自建学校、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计、管理台内容配置、管理端角色与双人复核、
-    桌面发布通道与自助适配器配置/预览。
+    桌面发布通道与自助适配器配置/预览/字段映射与学期编码可配置。
 
     约定：
     - 所有业务接口以 `/v1` 为前缀；本文件 servers 已包含 `/v1`。
@@ -2468,6 +2468,8 @@ components:
       description: |
         用户自助填写的简化适配器参数（仅只读查询）。authEntryUrl 与 academicBaseUrl 必须为 https 公网域名
         （拒绝 IP、localhost、私有/内网域）；egressAllowlist 由这两个 URL 的主机自动派生。
+        kit 选择教务协议族（默认 jwglxt_v9 HTML 页模式；jwglxt_v9_json 为正方 v9 JSON 接口模式）；
+        fieldMap/termEncoding 可选覆盖默认字段映射与学期编码，服务端校验后与默认值合并写入 profile。
       required: [authMode, authEntryUrl, academicBaseUrl]
       properties:
         authMode:
@@ -2482,23 +2484,50 @@ components:
           type: string
           format: uri
           maxLength: 300
-          description: 教务系统根地址（https，正方 v9 协议族）
+          description: 教务系统根地址（https）
         captchaType:
           enum: [none, image, slider, sms]
           default: none
           description: 登录页验证码类型（由用户在本机绑定页完成，不做自动绕过）
+        kit:
+          enum: [jwglxt_v9, jwglxt_v9_json]
+          default: jwglxt_v9
+          description: 教务协议族 kit（jwglxt_v9=HTML 页面解析；jwglxt_v9_json=正方 v9 JSON 接口解析）
         schedulePath:
           type: string
           maxLength: 200
-          description: 课表页面相对路径（以 / 开头，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
+          description: 课表页面/接口相对路径（以 / 开头，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
         gradesPath:
           type: string
           maxLength: 200
-          description: 成绩页面相对路径（默认 /jwglxt/cjcx/cjcx_cxDgXscj.html）
+          description: 成绩页面/接口相对路径（默认 /jwglxt/cjcx/cjcx_cxDgXscj.html）
         examsPath:
           type: string
           maxLength: 200
-          description: 考试页面相对路径（默认 /jwglxt/kwgl/kscx_cxXsksxxIndex.html）
+          description: 考试页面/接口相对路径（默认 /jwglxt/kwgl/kscx_cxXsksxxIndex.html）
+        fieldMap:
+          type: object
+          additionalProperties: false
+          description: |
+            可选：课表字段映射覆盖（标准字段 -> 目标字段名/data 属性名），仅允许
+            courseName/teacher/weekday/periods/weeks/location；值需为字母开头的标识符（1~32 位），缺省字段用默认值补齐。
+          properties:
+            courseName: { type: string, maxLength: 32 }
+            teacher: { type: string, maxLength: 32 }
+            weekday: { type: string, maxLength: 32 }
+            periods: { type: string, maxLength: 32 }
+            weeks: { type: string, maxLength: 32 }
+            location: { type: string, maxLength: 32 }
+        termEncoding:
+          type: object
+          additionalProperties: false
+          description: |
+            可选：学期编码覆盖（学期 1/2/3 -> 学校系统 xqm 代码，1~3 位数字），缺省键用默认值
+            1=3、2=12、3=16 补齐。
+          properties:
+            "1": { type: string, pattern: "^[0-9]{1,3}$" }
+            "2": { type: string, pattern: "^[0-9]{1,3}$" }
+            "3": { type: string, pattern: "^[0-9]{1,3}$" }
 
     SchoolSelfCreate:
       type: object

@@ -1,5 +1,5 @@
 schema_version: 1
-updated_at: "2026-12-17"
+updated_at: "2026-12-18"
 namespace: campus
 security:
   context_isolation: true
@@ -168,7 +168,7 @@ channels:
           type: array
           maxItems: 20
           items: { type: string, maxLength: 253 }
-        adapter:
+        adapter: &school_adapter_config
           type: object
           additionalProperties: false
           required: [authMode, authEntryUrl, academicBaseUrl]
@@ -177,9 +177,27 @@ channels:
             authEntryUrl: { type: string, maxLength: 300 }
             academicBaseUrl: { type: string, maxLength: 300 }
             captchaType: { enum: [none, image, slider, sms] }
+            kit: { enum: [jwglxt_v9, jwglxt_v9_json] }
             schedulePath: { type: string, maxLength: 200 }
             gradesPath: { type: string, maxLength: 200 }
             examsPath: { type: string, maxLength: 200 }
+            fieldMap:
+              type: object
+              additionalProperties: false
+              properties:
+                courseName: { type: string, maxLength: 32 }
+                teacher: { type: string, maxLength: 32 }
+                weekday: { type: string, maxLength: 32 }
+                periods: { type: string, maxLength: 32 }
+                weeks: { type: string, maxLength: 32 }
+                location: { type: string, maxLength: 32 }
+            termEncoding:
+              type: object
+              additionalProperties: false
+              properties:
+                "1": { type: string, pattern: "^[0-9]{1,3}$" }
+                "2": { type: string, pattern: "^[0-9]{1,3}$" }
+                "3": { type: string, pattern: "^[0-9]{1,3}$" }
     response:
       type: object
       required: [ok]
@@ -225,18 +243,7 @@ channels:
         schoolSlug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
         name: { type: string, minLength: 2, maxLength: 80 }
         shortName: { type: string, minLength: 2, maxLength: 24 }
-        adapter:
-          type: object
-          additionalProperties: false
-          required: [authMode, authEntryUrl, academicBaseUrl]
-          properties:
-            authMode: { enum: [cas, jw_password] }
-            authEntryUrl: { type: string, maxLength: 300 }
-            academicBaseUrl: { type: string, maxLength: 300 }
-            captchaType: { enum: [none, image, slider, sms] }
-            schedulePath: { type: string, maxLength: 200 }
-            gradesPath: { type: string, maxLength: 200 }
-            examsPath: { type: string, maxLength: 200 }
+        adapter: *school_adapter_config
     response:
       type: object
       required: [ok]
@@ -265,6 +272,84 @@ channels:
             kind: { type: string }
             message: { type: string }
             retryable: { type: boolean }
+
+  - name: campus:school:mine
+    direction: renderer-to-main
+    kind: invoke
+    description: 当前用户维护（自建）的学校列表，用于桌面端展示「编辑适配器」入口
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok, items]
+      properties:
+        ok: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [slug, name, shortName]
+            properties:
+              slug: { type: string }
+              name: { type: string }
+              shortName: { type: string }
+              status: { enum: [draft, pilot, active, suspended] }
+        error: &wire_error
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
+  - name: campus:school:getAdapter
+    direction: renderer-to-main
+    kind: invoke
+    description: 读取已保存学校的自助适配器配置与生成的 profile（用于编辑表单预填）
+    request:
+      type: object
+      additionalProperties: false
+      required: [schoolSlug]
+      properties:
+        schoolSlug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        adapter:
+          type: object
+          properties:
+            available: { type: boolean }
+            profileVersion: { type: string }
+            capabilities: { type: array, items: { type: string } }
+            config: *school_adapter_config
+            profile: { type: object }
+        error: *wire_error
+
+  - name: campus:school:updateAdapter
+    direction: renderer-to-main
+    kind: invoke
+    description: 更新用户自建学校的自助适配器配置（仅维护者；主进程携带 Idempotency-Key 调 PUT /schools/{slug}/adapter）
+    request:
+      type: object
+      additionalProperties: false
+      required: [schoolSlug, adapter]
+      properties:
+        schoolSlug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        adapter: *school_adapter_config
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        adapter:
+          type: object
+          properties:
+            available: { type: boolean }
+            profileVersion: { type: string }
+            capabilities: { type: array, items: { type: string } }
+            config: *school_adapter_config
+            profile: { type: object }
+        error: *wire_error
 
   - name: campus:connector:status
     direction: renderer-to-main
@@ -424,12 +509,7 @@ channels:
               createdAt: { type: string, format: date-time }
               updatedAt: { type: string, format: date-time }
         nextCursor: { type: string }
-        error: &wire_error
-          type: object
-          properties:
-            kind: { type: string }
-            message: { type: string }
-            retryable: { type: boolean }
+        error: *wire_error
 
   - name: campus:community:mine
     direction: renderer-to-main
@@ -884,6 +964,16 @@ channels:
         updated: { type: integer, minimum: 0 }
         error: *wire_error
 
+  - name: campus:notify:open
+    direction: main-to-renderer
+    kind: event
+    description: 主进程桌面通知被点击时推送，渲染进程切换到通知页并刷新未读数
+    payload:
+      type: object
+      required: [notificationId]
+      properties:
+        notificationId: { type: string, maxLength: 64 }
+
   - name: campus:privacy:consents
     direction: renderer-to-main
     kind: invoke
@@ -1028,6 +1118,46 @@ channels:
         sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
         releaseNotes: { type: string }
         publishedAt: { type: string, format: date-time }
+
+  - name: campus:update:download
+    direction: renderer-to-main
+    kind: invoke
+    description: |
+      下载已通过签名校验的桌面更新安装包到本机 userData/updates 并校验 sha256。
+      主进程仅允许 https 下载地址与 64 位 sha256，流式写入临时文件，摘要不匹配立即删除并返回 CHECKSUM_MISMATCH。
+    request:
+      type: object
+      additionalProperties: false
+      required: [downloadUrl, sha256, version]
+      properties:
+        downloadUrl: { type: string, format: uri, maxLength: 2048 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        version: { type: string, pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$" }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        filePath: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        error: *wire_error
+
+  - name: campus:update:install
+    direction: renderer-to-main
+    kind: invoke
+    description: 启动已下载并校验过的本机安装包（仅允许 userData/updates 目录内、平台允许的安装包扩展名）
+    request:
+      type: object
+      additionalProperties: false
+      required: [filePath]
+      properties:
+        filePath: { type: string, minLength: 1, maxLength: 1024 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        error: *wire_error
 
   - name: campus:academic:calendar
     direction: renderer-to-main

@@ -9,6 +9,13 @@ import { randomUUID } from 'node:crypto'
 import { describeError } from '../../shared/errors'
 import { maskEmail } from '../../shared/format'
 import {
+  DEFAULT_ADAPTER_KIT,
+  DEFAULT_ADAPTER_PATHS,
+  adapterCapabilities,
+  mergeFieldMap,
+  mergeTermEncoding
+} from '../../shared/adapter-config'
+import {
   PRIVACY_DELETE_GRACE_DAYS,
   PRIVACY_EXPORT_FORMAT_VERSION
 } from '../../shared/privacy'
@@ -46,13 +53,16 @@ import type {
   ReportResult,
   ReportTargetType,
   SchoolAdapterInfo,
+  SchoolAdapterResult,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
   SchoolMaintainerCredential,
+  SchoolMineResult,
   SchoolSelectResult,
   SchoolSelfAdapterConfig,
-  UserProfileResult
+  UserProfileResult,
+  WireError
 } from '../../shared/ipc-types'
 import type { PrivacyExportPayload, SchoolAdapterPreviewResult } from '../backend/types'
 import { JsonStore } from '../state/store'
@@ -72,6 +82,7 @@ export class MockControlPlane {
   /** mock 模式下用户自建的学校（仅进程内有效，离线演示用） */
   private readonly createdSchools: SchoolFixture[] = []
   private readonly createdAdapters = new Map<string, SchoolSelfAdapterConfig>()
+  private readonly adapterVersions = new Map<string, string>()
 
   constructor(
     private readonly store: JsonStore<ControlPlaneState>,
@@ -300,7 +311,10 @@ export class MockControlPlane {
       capabilities,
       policy: {}
     }
-    if (input.adapter) this.createdAdapters.set(slug, input.adapter)
+    if (input.adapter) {
+      this.createdAdapters.set(slug, input.adapter)
+      this.adapterVersions.set(slug, '2026.12.1')
+    }
     const fixture: SchoolFixture = {
       ...EXAMPLE_UNIV,
       school,
@@ -324,15 +338,11 @@ export class MockControlPlane {
     config: SchoolSelfAdapterConfig,
     name = '配置预览学校',
     shortName = '配置预览',
-    version = '2026.12.0'
+    version = '2026.12.0',
+    schoolId = 'preview-school'
   ): SchoolAdapterInfo {
-    const capabilities = [
-      `auth.${config.authMode}`,
-      'academic.calendar',
-      'academic.schedule',
-      'academic.grades',
-      'academic.exams'
-    ]
+    const capabilities = adapterCapabilities(config)
+    const kit = config.kit ?? DEFAULT_ADAPTER_KIT
     const hosts: string[] = []
     for (const rawUrl of [config.authEntryUrl, config.academicBaseUrl]) {
       try {
@@ -351,10 +361,22 @@ export class MockControlPlane {
       profile: {
         schemaVersion: 1,
         profileVersion: version,
-        school: { id: 'preview-school', name, shortName, timezone: 'Asia/Shanghai', locale: 'zh-CN' },
-        adapter: { kit: 'jwglxt_v9', apiVersion: '1.2', minClient: '1.0.0', capabilities },
+        school: { id: schoolId, name, shortName, timezone: 'Asia/Shanghai', locale: 'zh-CN' },
+        adapter: { kit, apiVersion: '1.2', minClient: '1.0.0', capabilities },
         auth: { primary: config.authMode, entryUrl: config.authEntryUrl },
-        systems: { academic: { baseUrl: config.academicBaseUrl, protocol: 'jwglxt_v9' } },
+        systems: {
+          academic: {
+            baseUrl: config.academicBaseUrl,
+            protocol: kit,
+            paths: {
+              schedule: config.schedulePath || DEFAULT_ADAPTER_PATHS.schedule,
+              grades: config.gradesPath || DEFAULT_ADAPTER_PATHS.grades,
+              exams: config.examsPath || DEFAULT_ADAPTER_PATHS.exams
+            },
+            fieldMap: mergeFieldMap(config.fieldMap),
+            termEncoding: mergeTermEncoding(config.termEncoding)
+          }
+        },
         egressAllowlist: hosts,
         legal: { readOnly: true, authorizationRef: 'USER-SELF-DECLARED' }
       }
@@ -379,16 +401,77 @@ export class MockControlPlane {
 
   /** P1-H：mock 模式读取已保存学校的适配器信息（自建学校从内存映射取配置）。 */
   async getSchoolAdapter(slug: string): Promise<SchoolAdapterInfo | undefined> {
+    const result = await this.getSchoolAdapterResult(slug)
+    return result.ok ? result.adapter : undefined
+  }
+
+  /** P1-I：mock 模式读取当前用户维护（自建）的学校列表。 */
+  async listMySchools(): Promise<SchoolMineResult> {
+    return {
+      ok: true,
+      items: this.createdSchools.map((fixture) => ({
+        ...fixture.school,
+        capabilities: [...fixture.capabilities]
+      }))
+    }
+  }
+
+  /** P1-I：mock 模式读取已保存适配器（带错误语义；平台预置学校 available=false）。 */
+  async getSchoolAdapterResult(slug: string): Promise<SchoolAdapterResult> {
     const fixture = this.allFixtures().find((item) => item.school.slug === slug)
-    if (!fixture) return undefined
+    if (!fixture) {
+      return {
+        ok: false,
+        error: { kind: 'NOT_FOUND', message: describeError({ kind: 'NOT_FOUND' }), retryable: false }
+      }
+    }
     const config = this.createdAdapters.get(slug)
-    if (!config) return { available: false, capabilities: [...fixture.capabilities] }
-    return this.buildMockAdapterInfo(
-      config,
-      fixture.school.name,
-      fixture.school.shortName,
-      fixture.profileVersion
-    )
+    if (!config) return { ok: true, adapter: { available: false, capabilities: [...fixture.capabilities] } }
+    return {
+      ok: true,
+      adapter: this.buildMockAdapterInfo(
+        config,
+        fixture.school.name,
+        fixture.school.shortName,
+        this.adapterVersions.get(slug) ?? fixture.profileVersion,
+        slug
+      )
+    }
+  }
+
+  /** P1-I：mock 模式更新自建学校适配器（仅创建者可更新；版本补丁号递增）。 */
+  async updateSchoolAdapter(
+    slug: string,
+    adapter: SchoolSelfAdapterConfig
+  ): Promise<SchoolAdapterResult> {
+    const fixture = this.createdSchools.find((item) => item.school.slug === slug)
+    if (!fixture) {
+      const exists = this.allFixtures().some((item) => item.school.slug === slug)
+      const error: WireError = exists
+        ? { kind: 'FORBIDDEN', message: '仅该校维护者可更新适配器配置', retryable: false }
+        : { kind: 'NOT_FOUND', message: describeError({ kind: 'NOT_FOUND' }), retryable: false }
+      return { ok: false, error }
+    }
+    const current = this.adapterVersions.get(slug) ?? fixture.profileVersion ?? '2026.12.1'
+    const parts = current.split('.')
+    const patch = Number(parts[parts.length - 1] ?? '1')
+    const nextVersion = `${parts.slice(0, -1).join('.')}.${(Number.isFinite(patch) ? patch : 1) + 1}`
+    const capabilities = adapterCapabilities(adapter)
+    this.createdAdapters.set(slug, adapter)
+    this.adapterVersions.set(slug, nextVersion)
+    fixture.profileVersion = nextVersion
+    fixture.capabilities = capabilities
+    fixture.school = { ...fixture.school, capabilities: [...capabilities] }
+    return {
+      ok: true,
+      adapter: this.buildMockAdapterInfo(
+        adapter,
+        fixture.school.name,
+        fixture.school.shortName,
+        nextVersion,
+        slug
+      )
+    }
   }
 
   describe(error: unknown): string {

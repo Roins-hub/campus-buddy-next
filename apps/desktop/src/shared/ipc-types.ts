@@ -1,5 +1,7 @@
 /** IPC 通道的 TypeScript 类型，字段与 packages/contracts/ipc/channels.yaml 对齐。 */
 
+import type { AdapterFieldMap, AdapterKit, AdapterTermEncoding } from './adapter-config'
+
 export interface WireError {
   kind: string
   message: string
@@ -80,15 +82,32 @@ export interface SchoolListResult {
   items: SchoolItem[]
 }
 
-/** 用户自建学校的简化适配器配置（P1-G，见 ADR-0014）。 */
+/** 用户自建学校的简化适配器配置（P1-G，见 ADR-0014；P1-I 支持 kit/字段映射/学期编码）。 */
 export interface SchoolSelfAdapterConfig {
   authMode: 'cas' | 'jw_password'
   authEntryUrl: string
   academicBaseUrl: string
   captchaType?: 'none' | 'image' | 'slider' | 'sms'
+  kit?: AdapterKit
   schedulePath?: string
   gradesPath?: string
   examsPath?: string
+  fieldMap?: AdapterFieldMap
+  termEncoding?: AdapterTermEncoding
+}
+
+/** 当前用户维护（自建）的学校列表（P1-I）。 */
+export interface SchoolMineResult {
+  ok: boolean
+  items: SchoolItem[]
+  error?: WireError
+}
+
+/** 读取/更新已保存学校自助适配器的结果（P1-I）。 */
+export interface SchoolAdapterResult {
+  ok: boolean
+  adapter?: SchoolAdapterInfo
+  error?: WireError
 }
 
 /** 控制面返回的自助适配器可用性与生成的连接器 profile（不含密钥）。 */
@@ -557,6 +576,34 @@ export interface UpdateCheckResult {
   sha256?: string
   releaseNotes?: string
   publishedAt?: string
+}
+
+export interface UpdateDownloadInput {
+  downloadUrl: string
+  sha256: string
+  version: string
+}
+
+export interface UpdateDownloadResult {
+  ok: boolean
+  filePath?: string
+  sizeBytes?: number
+  error?: WireError
+}
+
+export interface UpdateInstallInput {
+  filePath: string
+}
+
+export interface UpdateInstallResult {
+  ok: boolean
+  filePath?: string
+  error?: WireError
+}
+
+/** 桌面通知点击后主进程推送给渲染进程的事件负载（campus:notify:open）。 */
+export interface NotifyOpenPayload {
+  notificationId: string
 }
 
 /** 助手对话事件（对齐 packages/contracts/ipc/channels.yaml 的 campus:chat:event） */

@@ -9,6 +9,13 @@ import type {
   SchoolSelfAdapterConfig,
   WireError
 } from '../../../shared/ipc-types'
+import { AdapterConfigFields } from './AdapterConfigFields'
+import {
+  EMPTY_ADAPTER_FORM,
+  adapterFormFromConfig,
+  buildAdapterFromForm,
+  type AdapterFormState
+} from '../../../shared/adapter-form'
 import {
   Badge,
   btnPrimary,
@@ -37,13 +44,7 @@ interface CreateFormState {
   domains: string
   slug: string
   advanced: boolean
-  authMode: 'cas' | 'jw_password'
-  captchaType: 'none' | 'image' | 'slider' | 'sms'
-  authEntryUrl: string
-  academicBaseUrl: string
-  schedulePath: string
-  gradesPath: string
-  examsPath: string
+  adapter: AdapterFormState
 }
 
 const EMPTY_FORM: CreateFormState = {
@@ -53,33 +54,7 @@ const EMPTY_FORM: CreateFormState = {
   domains: '',
   slug: '',
   advanced: false,
-  authMode: 'cas',
-  captchaType: 'none',
-  authEntryUrl: '',
-  academicBaseUrl: '',
-  schedulePath: '',
-  gradesPath: '',
-  examsPath: ''
-}
-
-function buildAdapterFromForm(
-  form: CreateFormState
-): { adapter?: SchoolSelfAdapterConfig; error?: string } {
-  const authEntryUrl = form.authEntryUrl.trim()
-  const academicBaseUrl = form.academicBaseUrl.trim()
-  if (!authEntryUrl || !academicBaseUrl) {
-    return { error: '填写适配器配置时，认证入口地址与教务系统根地址均为必填' }
-  }
-  const adapter: SchoolSelfAdapterConfig = {
-    authMode: form.authMode,
-    authEntryUrl,
-    academicBaseUrl,
-    captchaType: form.captchaType
-  }
-  if (form.schedulePath.trim()) adapter.schedulePath = form.schedulePath.trim()
-  if (form.gradesPath.trim()) adapter.gradesPath = form.gradesPath.trim()
-  if (form.examsPath.trim()) adapter.examsPath = form.examsPath.trim()
-  return { adapter }
+  adapter: EMPTY_ADAPTER_FORM
 }
 
 function DiagnosisPanel({
@@ -155,7 +130,7 @@ function DiagnosisPanel({
   )
 }
 
-/** 学校选择 / 切换：按名称、城市、域名搜索；支持用户自由添加自己的学校与可选的教务适配器配置。 */
+/** 学校选择 / 切换：按名称、城市、域名搜索；支持用户自由添加自己的学校、编辑已保存的自助适配器并诊断连接。 */
 export function SchoolSelect({
   initialSchools,
   currentSlug,
@@ -186,6 +161,15 @@ export function SchoolSelect({
     scope: 'form' | string
     error: WireError
   } | null>(null)
+  // P1-I：我维护的学校与已保存适配器编辑
+  const [maintainedSlugs, setMaintainedSlugs] = useState<Set<string>>(new Set())
+  const [editSlug, setEditSlug] = useState<string | null>(null)
+  const [editSchool, setEditSchool] = useState<SchoolItem | null>(null)
+  const [editForm, setEditForm] = useState<AdapterFormState>(EMPTY_ADAPTER_FORM)
+  const [editLoading, setEditLoading] = useState(false)
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState<WireError | null>(null)
+  const [editNotice, setEditNotice] = useState<string | null>(null)
 
   const load = async (keyword: string): Promise<void> => {
     setLoading(true)
@@ -200,10 +184,23 @@ export function SchoolSelect({
     }
   }
 
+  const refreshMine = async (): Promise<void> => {
+    try {
+      const result = await api.school.mine()
+      if (result.ok) setMaintainedSlugs(new Set(result.items.map((item) => item.slug)))
+    } catch {
+      // 维护学校列表加载失败不阻塞选择学校；校卡不显示编辑入口
+    }
+  }
+
   useEffect(() => {
     const timer = setTimeout(() => void load(query), 120)
     return () => clearTimeout(timer)
   }, [query])
+
+  useEffect(() => {
+    void refreshMine()
+  }, [])
 
   const choose = async (slug: string): Promise<void> => {
     setSelecting(slug)
@@ -229,7 +226,7 @@ export function SchoolSelect({
       })
       return
     }
-    const built = buildAdapterFromForm(form)
+    const built = buildAdapterFromForm(form.adapter)
     if (!built.adapter) {
       setFormError({
         kind: 'BAD_REQUEST',
@@ -304,6 +301,126 @@ export function SchoolSelect({
     }
   }
 
+  const openEdit = async (school: SchoolItem): Promise<void> => {
+    setError(null)
+    setEditSlug(school.slug)
+    setEditSchool(school)
+    setEditNotice(null)
+    setEditError(null)
+    setEditForm(EMPTY_ADAPTER_FORM)
+    setEditLoading(true)
+    try {
+      const result = await api.school.getAdapter({ schoolSlug: school.slug })
+      if (!result.ok) {
+        setEditError(
+          result.error ?? { kind: 'INTERNAL', message: '读取适配器配置失败，请重试', retryable: true }
+        )
+        return
+      }
+      const config = result.adapter?.available ? result.adapter.config : undefined
+      setEditForm(adapterFormFromConfig(config))
+    } catch {
+      setEditError({ kind: 'INTERNAL', message: '读取适配器配置失败，请重试', retryable: true })
+    } finally {
+      setEditLoading(false)
+    }
+  }
+
+  const closeEdit = (): void => {
+    setEditSlug(null)
+    setEditSchool(null)
+    setEditError(null)
+    setEditNotice(null)
+    setDiagnosis((current) => (current?.scope.startsWith('edit:') ? null : current))
+    setDiagnosisError((current) => (current?.scope.startsWith('edit:') ? null : current))
+  }
+
+  const validateEditAdapter = (): SchoolSelfAdapterConfig | null => {
+    const built = buildAdapterFromForm(editForm)
+    if (!built.adapter) {
+      setEditError({
+        kind: 'BAD_REQUEST',
+        message: built.error ?? '适配器配置不完整',
+        retryable: false
+      })
+      return null
+    }
+    return built.adapter
+  }
+
+  const saveEdit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (!editSlug) return
+    setEditNotice(null)
+    setEditError(null)
+    setDiagnosis((current) => (current?.scope.startsWith('edit:') ? null : current))
+    setDiagnosisError((current) => (current?.scope.startsWith('edit:') ? null : current))
+    const adapter = validateEditAdapter()
+    if (!adapter) return
+    setEditSaving(true)
+    try {
+      const result = await api.school.updateAdapter({ schoolSlug: editSlug, adapter })
+      if (!result.ok || !result.adapter) {
+        setEditError(
+          result.error ?? { kind: 'INTERNAL', message: '保存适配器配置失败，请重试', retryable: true }
+        )
+        return
+      }
+      setEditNotice(
+        `已保存适配器配置（profile 版本 ${result.adapter.profileVersion ?? '—'}）；下次绑定或查询将自动使用新配置。`
+      )
+      await load(query)
+      await refreshMine()
+    } catch {
+      setEditError({ kind: 'INTERNAL', message: '保存适配器配置失败，请重试', retryable: true })
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  const diagnoseEdit = async (): Promise<void> => {
+    if (!editSlug || !editSchool) return
+    const scope = `edit:${editSlug}`
+    setEditNotice(null)
+    setEditError(null)
+    setDiagnosis((current) => (current?.scope === scope ? null : current))
+    setDiagnosisError((current) => (current?.scope === scope ? null : current))
+    const adapter = validateEditAdapter()
+    if (!adapter) return
+    setDiagnosingKey(scope)
+    try {
+      const payload: AdapterDiagnosisInput = {
+        adapter,
+        name: editSchool.name,
+        shortName: editSchool.shortName
+      }
+      const result = await api.school.diagnoseAdapter(payload)
+      if (!result.ok || !result.report) {
+        setDiagnosisError({
+          scope,
+          error: result.error ?? {
+            kind: 'INTERNAL',
+            message: '诊断失败，请稍后重试',
+            retryable: true
+          }
+        })
+        return
+      }
+      setDiagnosis({
+        scope,
+        label: `编辑中的草稿配置：${editSchool.name}`,
+        report: result.report
+      })
+    } catch {
+      setDiagnosisError({
+        scope,
+        error: { kind: 'INTERNAL', message: '诊断失败，请稍后重试', retryable: true }
+      })
+    } finally {
+      setDiagnosingKey(null)
+    }
+  }
+
   const submitCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     setFormError(null)
@@ -328,7 +445,7 @@ export function SchoolSelect({
       .filter(Boolean)
     if (domains.length > 0) payload.domains = domains
     if (form.advanced) {
-      const built = buildAdapterFromForm(form)
+      const built = buildAdapterFromForm(form.adapter)
       if (!built.adapter) {
         setFormError({
           kind: 'BAD_REQUEST',
@@ -357,6 +474,7 @@ export function SchoolSelect({
       setShowForm(false)
       setQuery('')
       await load('')
+      await refreshMine()
       await onSchoolsChanged?.()
     } catch {
       setFormError({
@@ -371,6 +489,7 @@ export function SchoolSelect({
 
   const createdSchool = created?.school
   const createdMaintainer = created?.maintainer
+  const editScope = editSlug ? `edit:${editSlug}` : null
 
   return (
     <div className="flex flex-col gap-5">
@@ -435,6 +554,85 @@ export function SchoolSelect({
               进入后可继续配置校园账号绑定、手工导入课表或使用助手。
             </span>
           </div>
+        </Card>
+      ) : null}
+
+      {editSlug && editSchool ? (
+        <Card className="flex flex-col gap-4 border-sky-400/30 bg-sky-500/[0.04]">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-slate-50">
+                编辑适配器配置：{editSchool.name}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                仅本校维护者可保存；保存后 profile 版本递增，连接器下次绑定/查询自动使用新配置。
+              </p>
+            </div>
+            <button
+              type="button"
+              className="text-xs text-slate-300 hover:text-white"
+              onClick={closeEdit}
+            >
+              关闭
+            </button>
+          </div>
+          {editLoading ? (
+            <p className="text-sm text-slate-400">正在读取已保存配置…</p>
+          ) : (
+            <form className="flex flex-col gap-4" onSubmit={(event) => void saveEdit(event)}>
+              <AdapterConfigFields
+                form={editForm}
+                onChange={setEditForm}
+                disabled={editSaving}
+                idPrefix={`edit-${editSlug}`}
+              />
+              {editNotice ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
+                >
+                  {editNotice}
+                </p>
+              ) : null}
+              {editError ? <ErrorNotice error={editError} /> : null}
+              {diagnosis && editScope && diagnosis.scope === editScope ? (
+                <DiagnosisPanel
+                  label={diagnosis.label}
+                  report={diagnosis.report}
+                  onClose={() => setDiagnosis(null)}
+                />
+              ) : null}
+              {diagnosisError && editScope && diagnosisError.scope === editScope ? (
+                <ErrorNotice error={diagnosisError.error} />
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" className={btnPrimary} disabled={editSaving}>
+                  {editSaving ? '正在保存…' : '保存适配器'}
+                </button>
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={editSaving || diagnosingKey !== null}
+                  onClick={() => void diagnoseEdit()}
+                >
+                  {editScope && diagnosingKey === editScope
+                    ? '正在诊断…'
+                    : '测试配置并诊断连接'}
+                </button>
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={editSaving}
+                  onClick={closeEdit}
+                >
+                  取消
+                </button>
+                <span className="text-xs text-slate-500">
+                  诊断使用当前表单草稿（未保存也可测试），不登录、不上云
+                </span>
+              </div>
+            </form>
+          )}
         </Card>
       ) : null}
 
@@ -506,100 +704,12 @@ export function SchoolSelect({
             </label>
 
             {form.advanced ? (
-              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="text-xs leading-relaxed text-slate-400">
-                  仅允许 https 公网域名（拒绝 IP、localhost、内网域与查询参数）；出站白名单只包含以下两个地址的主机；
-                  校园账号密码只在本机绑定页输入并保存在本机，不上云。保存后开通能力 = 所选认证方式 + 校历/课表/成绩/考试；
-                  页面路径留空时使用正方 v9 默认路径（见占位符），字段映射固定为正方 v9 默认字段（kcmc/xm/xqj/jcs/zcd/cdmc）。
-                </p>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="flex flex-col gap-1 text-xs text-slate-300">
-                    认证方式
-                    <select
-                      className={inputCls}
-                      value={form.authMode}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          authMode: event.target.value as CreateFormState['authMode']
-                        })
-                      }
-                    >
-                      <option value="cas">统一身份认证（CAS）</option>
-                      <option value="jw_password">教务账号密码</option>
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300">
-                    登录页验证码类型
-                    <select
-                      className={inputCls}
-                      value={form.captchaType}
-                      onChange={(event) =>
-                        setForm({
-                          ...form,
-                          captchaType: event.target.value as CreateFormState['captchaType']
-                        })
-                      }
-                    >
-                      <option value="none">无需验证码</option>
-                      <option value="image">图形验证码</option>
-                      <option value="slider">滑块验证</option>
-                      <option value="sms">短信验证码</option>
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
-                    认证入口地址 *
-                    <input
-                      className={inputCls}
-                      value={form.authEntryUrl}
-                      placeholder="https://ids.example.edu.cn/authserver"
-                      onChange={(event) =>
-                        setForm({ ...form, authEntryUrl: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
-                    教务系统根地址 *
-                    <input
-                      className={inputCls}
-                      value={form.academicBaseUrl}
-                      placeholder="https://jw.example.edu.cn"
-                      onChange={(event) =>
-                        setForm({ ...form, academicBaseUrl: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300 md:col-span-2">
-                    课表页面路径（可选，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
-                    <input
-                      className={inputCls}
-                      value={form.schedulePath}
-                      placeholder="/jwglxt/kbcx/xskbcx_cxXsKb.html"
-                      onChange={(event) =>
-                        setForm({ ...form, schedulePath: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300">
-                    成绩页面路径（可选）
-                    <input
-                      className={inputCls}
-                      value={form.gradesPath}
-                      placeholder="/jwglxt/cjcx/cjcx_cxDgXscj.html"
-                      onChange={(event) => setForm({ ...form, gradesPath: event.target.value })}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-300">
-                    考试页面路径（可选）
-                    <input
-                      className={inputCls}
-                      value={form.examsPath}
-                      placeholder="/jwglxt/kwgl/kscx_cxXsksxxIndex.html"
-                      onChange={(event) => setForm({ ...form, examsPath: event.target.value })}
-                    />
-                  </label>
-                </div>
-              </div>
+              <AdapterConfigFields
+                form={form.adapter}
+                onChange={(adapter) => setForm({ ...form, adapter })}
+                disabled={submitting}
+                idPrefix="create-adapter"
+              />
             ) : null}
 
             {form.advanced ? (
@@ -670,14 +780,16 @@ export function SchoolSelect({
 
       {error ? <ErrorNotice error={error} /> : null}
 
-      {diagnosis && diagnosis.scope !== 'form' ? (
+      {diagnosis && diagnosis.scope !== 'form' && !diagnosis.scope.startsWith('edit:') ? (
         <DiagnosisPanel
           label={diagnosis.label}
           report={diagnosis.report}
           onClose={() => setDiagnosis(null)}
         />
       ) : null}
-      {diagnosisError && diagnosisError.scope !== 'form' ? (
+      {diagnosisError &&
+      diagnosisError.scope !== 'form' &&
+      !diagnosisError.scope.startsWith('edit:') ? (
         <ErrorNotice error={diagnosisError.error} />
       ) : null}
 
@@ -703,6 +815,7 @@ export function SchoolSelect({
       <div className="grid gap-4 md:grid-cols-2">
         {schools.map((school) => {
           const isCurrent = school.slug === currentSlug
+          const maintained = maintainedSlugs.has(school.slug)
           return (
             <Card key={school.slug} className="flex flex-col gap-3">
               <div className="flex items-start justify-between gap-3">
@@ -718,6 +831,7 @@ export function SchoolSelect({
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {school.source === 'user' ? <Badge tone="amber">用户自建</Badge> : null}
+                  {maintained ? <Badge tone="sky">我维护的</Badge> : null}
                   {isCurrent ? <Badge tone="emerald">当前学校</Badge> : null}
                 </div>
               </div>
@@ -741,6 +855,16 @@ export function SchoolSelect({
                 >
                   {isCurrent ? '已选择' : selecting === school.slug ? '切换中…' : '确认选择'}
                 </button>
+                {maintained ? (
+                  <button
+                    type="button"
+                    className={btnSecondary}
+                    disabled={editLoading || editSaving}
+                    onClick={() => void openEdit(school)}
+                  >
+                    {editSlug === school.slug ? '正在编辑' : '编辑适配器'}
+                  </button>
+                ) : null}
                 {school.source === 'user' &&
                 school.capabilities.some((capability) => capability.startsWith('academic.')) ? (
                   <button

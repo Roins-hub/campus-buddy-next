@@ -62,6 +62,13 @@ def _check_fields(profile: SchoolProfile) -> dict[str, str]:
     missing = [key for key in REQUIRED_FIELD_MAP if not profile.systems.academic.field_map.get(key)]
     if missing:
         issues.append(f"字段映射缺少 {', '.join(missing)}")
+    missing_terms = [
+        key
+        for key in ("1", "2", "3")
+        if not str(profile.systems.academic.term_encoding.get(key, "")).strip()
+    ]
+    if missing_terms:
+        warnings.append(f"学期编码缺少 {', '.join(missing_terms)}，对应学期无法映射")
     if issues:
         return _check("profile_fields", "配置项完整性", "fail", "；".join(issues))
     if warnings:
@@ -70,7 +77,8 @@ def _check_fields(profile: SchoolProfile) -> dict[str, str]:
         "profile_fields",
         "配置项完整性",
         "pass",
-        f"路径 3 项与字段映射 {len(profile.systems.academic.field_map)} 项均已配置",
+        f"路径 3 项、字段映射 {len(profile.systems.academic.field_map)} 项与学期编码 "
+        f"{len(profile.systems.academic.term_encoding)} 项均已配置（kit={profile.adapter.kit}）",
     )
 
 

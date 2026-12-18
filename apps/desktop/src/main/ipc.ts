@@ -57,15 +57,22 @@ import type {
   ScheduleData,
   ScheduleQuery,
   SchoolAdapterInfo,
+  SchoolAdapterResult,
   SchoolCalendarConfig,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
   SchoolListResult,
+  SchoolMineResult,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   TimetableImportRequest,
   TimetableImportResult,
   UpdateCheckResult,
+  UpdateDownloadInput,
+  UpdateDownloadResult,
+  UpdateInstallInput,
+  UpdateInstallResult,
   UserProfileResult,
   WireError
 } from '../shared/ipc-types'
@@ -107,6 +114,10 @@ export interface DesktopServices {
     profile: Record<string, unknown>,
     slug?: string
   ) => MaybePromise<AdapterDiagnosisResult>
+  /** P1-I：下载更新安装包到 userData/updates 并校验 sha256 */
+  downloadUpdate?: (input: UpdateDownloadInput) => Promise<UpdateDownloadResult>
+  /** P1-I：启动已校验的本机更新安装包 */
+  installUpdate?: (input: UpdateInstallInput) => Promise<UpdateInstallResult>
 }
 
 export interface IpcDeps {
@@ -238,6 +249,33 @@ export function createIpcHandlers(
         return errorResult<SchoolCreateResult>('UNSUPPORTED_CAPABILITY')
       }
       return await controlPlane.createSchool(payload as SchoolCreateInput)
+    },
+
+    'campus:school:mine': async (): Promise<SchoolMineResult> => {
+      if (!controlPlane.listMySchools) {
+        return { ok: false, items: [], error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.listMySchools()
+    },
+
+    'campus:school:getAdapter': async (payload): Promise<SchoolAdapterResult> => {
+      if (!controlPlane.getSchoolAdapterResult) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      return await controlPlane.getSchoolAdapterResult(
+        (payload as { schoolSlug: string }).schoolSlug
+      )
+    },
+
+    'campus:school:updateAdapter': async (payload): Promise<SchoolAdapterResult> => {
+      if (!controlPlane.updateSchoolAdapter) {
+        return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      }
+      const { schoolSlug, adapter } = payload as {
+        schoolSlug: string
+        adapter: SchoolSelfAdapterConfig
+      }
+      return await controlPlane.updateSchoolAdapter(schoolSlug, adapter)
     },
 
     'campus:school:diagnoseAdapter': async (payload): Promise<AdapterDiagnosisResult> => {
@@ -503,6 +541,28 @@ export function createIpcHandlers(
         })
       } catch {
         return { available: false }
+      }
+    },
+
+    'campus:update:download': async (payload): Promise<UpdateDownloadResult> => {
+      if (!services.downloadUpdate) {
+        return errorResult<UpdateDownloadResult>('UNSUPPORTED_CAPABILITY')
+      }
+      try {
+        return await services.downloadUpdate(payload as UpdateDownloadInput)
+      } catch {
+        return errorResult<UpdateDownloadResult>('INTERNAL')
+      }
+    },
+
+    'campus:update:install': async (payload): Promise<UpdateInstallResult> => {
+      if (!services.installUpdate) {
+        return errorResult<UpdateInstallResult>('UNSUPPORTED_CAPABILITY')
+      }
+      try {
+        return await services.installUpdate(payload as UpdateInstallInput)
+      } catch {
+        return errorResult<UpdateInstallResult>('INTERNAL')
       }
     },
 

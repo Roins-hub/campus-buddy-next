@@ -17,6 +17,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { resolveRepoRoot } from '../src/main/connector/launch'
 import { writeSchoolProfile } from '../src/main/connector/profile-files'
 import { ControlPlaneClient, plainCodec } from '../src/main/control-plane/client'
+import type { SchoolSelfAdapterConfig } from '../src/shared/ipc-types'
 
 const RUN = process.env.CAMPUS_INTEGRATION === '1'
 const describeIntegration = RUN ? describe : describe.skip
@@ -147,6 +148,20 @@ describeIntegration('真实端到端集成：用户自建学校与自助适配�
     expect(mine.body.items.map((item: { slug: string }) => item.slug)).toContain(slug)
     const otherMine = await jsonRequest('GET', '/schools/mine', { token: otherToken })
     expect(otherMine.body.items).toEqual([])
+    // P1-I：桌面端客户端维护学校列表（/schools/mine）与带错误语义的适配器读取
+    const clientMine = await owner.listMySchools()
+    expect(clientMine.ok).toBe(true)
+    expect(clientMine.items.map((item) => item.slug)).toContain(slug)
+    expect(clientMine.items.find((item) => item.slug === slug)?.source).toBe('user')
+    const otherClientMine = await other.listMySchools()
+    expect(otherClientMine).toEqual({ ok: true, items: [] })
+    const detailedAdapter = await owner.getSchoolAdapterResult(slug)
+    expect(detailedAdapter.ok).toBe(true)
+    expect(detailedAdapter.adapter?.config?.authMode).toBe('cas')
+    expect(await owner.getSchoolAdapterResult('missing-p1i-school')).toMatchObject({
+      ok: false,
+      error: { kind: 'NOT_FOUND' }
+    })
 
     // 3. 读取自助适配器与生成的 profile，并落盘到本机 userData/profiles
     const adapter = await owner.getSchoolAdapter(slug)
@@ -212,6 +227,34 @@ describeIntegration('真实端到端集成：用户自建学校与自助适配�
       new Set([`cas.preview-${suffix}.edu.cn`, `jw.preview-${suffix}.edu.cn`])
     )
     expect(await other.listSchools(previewName)).toEqual([])
+
+    // 3.2 P1-I/J：预览同样合并 kit/字段映射/学期编码覆盖（不落库）
+    const previewCustom = await jsonRequest('POST', '/schools/adapter/preview', {
+      token: ownerToken,
+      body: {
+        config: {
+          authMode: 'cas',
+          authEntryUrl: `https://ids.${hostBase}/authserver`,
+          academicBaseUrl: `https://jw.${hostBase}`,
+          kit: 'jwglxt_v9_json',
+          fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+          termEncoding: { '2': '22' }
+        }
+      }
+    })
+    expect(previewCustom.status, previewCustom.text).toBe(200)
+    expect(previewCustom.body.profile.adapter.kit).toBe('jwglxt_v9_json')
+    expect(previewCustom.body.profile.systems.academic.protocol).toBe('jwglxt_v9_json')
+    expect(previewCustom.body.profile.systems.academic.fieldMap).toMatchObject({
+      courseName: 'kc_mc',
+      teacher: 'xm',
+      location: 'cd_mc'
+    })
+    expect(previewCustom.body.profile.systems.academic.termEncoding).toEqual({
+      '1': '3',
+      '2': '22',
+      '3': '16'
+    })
 
     // 4. 自动创建的 school_admin 控制台账号可登录并维护本校校历/知识库/审核策略
     const login = await jsonRequest('POST', '/admin/auth/login', {
@@ -311,7 +354,7 @@ describeIntegration('真实端到端集成：用户自建学校与自助适配�
     })
     expect(otherUpdate.status).toBe(403)
 
-    const updateBody = {
+    const updateBody: SchoolSelfAdapterConfig = {
       authMode: 'jw_password',
       authEntryUrl: `https://cas2.${hostBase}/login`,
       academicBaseUrl: `https://jw2.${hostBase}`,
@@ -334,6 +377,49 @@ describeIntegration('真实端到端集成：用户自建学校与自助适配�
       new Set([`cas2.${hostBase}`, `jw2.${hostBase}`])
     )
     expect(ownerUpdate.body.profile.auth.primary).toBe('jw_password')
+
+    // 5.1 P1-I/J：维护者通过桌面端客户端更新 kit/字段映射/学期编码，profile 合并默认值且版本递增
+    const customKit = await owner.updateSchoolAdapter(slug, {
+      ...updateBody,
+      kit: 'jwglxt_v9_json',
+      fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+      termEncoding: { '2': '22' }
+    })
+    expect(customKit.ok, JSON.stringify(customKit)).toBe(true)
+    expect(customKit.adapter?.config).toMatchObject({
+      kit: 'jwglxt_v9_json',
+      fieldMap: { courseName: 'kc_mc', location: 'cd_mc' },
+      termEncoding: { '2': '22' }
+    })
+    expect(customKit.adapter?.profileVersion).not.toBe(ownerUpdate.body.profileVersion)
+    expect(customKit.adapter?.profile).toMatchObject({
+      adapter: { kit: 'jwglxt_v9_json' },
+      systems: {
+        academic: {
+          protocol: 'jwglxt_v9_json',
+          fieldMap: {
+            courseName: 'kc_mc',
+            teacher: 'xm',
+            weekday: 'xqj',
+            periods: 'jcs',
+            weeks: 'zcd',
+            location: 'cd_mc'
+          },
+          termEncoding: { '1': '3', '2': '22', '3': '16' }
+        }
+      }
+    })
+    // 非维护者与非法覆盖项分别返回 FORBIDDEN / VALIDATION_FAILED
+    const otherClientUpdate = await other.updateSchoolAdapter(slug, {
+      ...updateBody,
+      kit: 'jwglxt_v9'
+    })
+    expect(otherClientUpdate).toMatchObject({ ok: false, error: { kind: 'FORBIDDEN' } })
+    const invalidOverride = await owner.updateSchoolAdapter(slug, {
+      ...updateBody,
+      fieldMap: { courseName: '1bad' }
+    } as never)
+    expect(invalidOverride).toMatchObject({ ok: false, error: { kind: 'VALIDATION_FAILED' } })
 
     // 6. 重复名称 409（其他用户）
     const duplicate = await other.createSchool({ name, shortName: '重复' })
