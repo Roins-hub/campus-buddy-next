@@ -87,6 +87,8 @@ export interface AdminSchool {
   city?: string
   domains: string[]
   status: SchoolStatus
+  /** 学校来源：platform=平台预置，user=用户自建（P1-G） */
+  source?: 'platform' | 'user'
   campuses: Campus[]
   policy: SchoolPolicy
   profileVersion?: string

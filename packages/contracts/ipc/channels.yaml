@@ -151,6 +151,66 @@ channels:
         profileVersion: { type: string }
         capabilities: { type: array, items: { type: string } }
 
+  - name: campus:school:create
+    direction: renderer-to-main
+    kind: invoke
+    description: 用户自建学校（提交即生效）；可选携带自助适配器配置；响应一次性返回控制台维护者账号初始密码
+    request:
+      type: object
+      additionalProperties: false
+      required: [name, shortName]
+      properties:
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        shortName: { type: string, minLength: 2, maxLength: 24 }
+        city: { type: string, maxLength: 40 }
+        domains:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 253 }
+        adapter:
+          type: object
+          additionalProperties: false
+          required: [authMode, authEntryUrl, academicBaseUrl]
+          properties:
+            authMode: { enum: [cas, jw_password] }
+            authEntryUrl: { type: string, maxLength: 300 }
+            academicBaseUrl: { type: string, maxLength: 300 }
+            captchaType: { enum: [none, image, slider, sms] }
+            schedulePath: { type: string, maxLength: 200 }
+            gradesPath: { type: string, maxLength: 200 }
+            examsPath: { type: string, maxLength: 200 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        school:
+          type: object
+          properties:
+            id: { type: string }
+            slug: { type: string }
+            name: { type: string }
+            shortName: { type: string }
+            city: { type: string }
+            source: { enum: [platform, user] }
+            status: { enum: [draft, pilot, active, suspended] }
+            capabilities: { type: array, items: { type: string } }
+        maintainer:
+          type: object
+          properties:
+            role: { enum: [owner] }
+            userId: { type: string }
+            consoleUsername: { type: string }
+            consolePassword: { type: string }
+            displayName: { type: string }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
   - name: campus:connector:status
     direction: renderer-to-main
     kind: invoke

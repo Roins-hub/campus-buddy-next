@@ -45,7 +45,10 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  SchoolCreateInput,
+  SchoolCreateResult,
   SchoolItem,
+  SchoolMaintainerCredential,
   SchoolSelectResult,
   UserProfileResult
 } from '../../shared/ipc-types'
@@ -64,6 +67,8 @@ export interface ControlPlaneState {
 
 export class MockControlPlane {
   private readonly communityBackend: MockCommunityBackend
+  /** mock 模式下用户自建的学校（仅进程内有效，离线演示用） */
+  private readonly createdSchools: SchoolFixture[] = []
 
   constructor(
     private readonly store: JsonStore<ControlPlaneState>,
@@ -72,6 +77,10 @@ export class MockControlPlane {
     this.communityBackend = new MockCommunityBackend(
       () => this.store.read().userId || 'mock-user'
     )
+  }
+
+  private allFixtures(): SchoolFixture[] {
+    return [...this.schoolsProvider(), ...this.createdSchools]
   }
 
   /** 首次启动静默注册设备账号（设备优先，不强制邮箱）。 */
@@ -185,20 +194,23 @@ export class MockControlPlane {
 
   listSchools(query?: string): SchoolItem[] {
     const needle = (query ?? '').trim().toLowerCase()
-    return this.schoolsProvider()
+    return this.allFixtures()
       .filter(({ school }) => {
         if (!needle) return true
-        const haystack = [school.name, school.shortName, school.slug, school.city ?? '']
-        return (
-          haystack.some((item) => item.toLowerCase().includes(needle)) ||
-          (school.domains ?? []).some((domain) => domain.toLowerCase().includes(needle))
-        )
+        const haystack = [
+          school.name,
+          school.shortName,
+          school.slug,
+          school.city ?? '',
+          ...(school.domains ?? [])
+        ]
+        return haystack.some((item) => item.toLowerCase().includes(needle))
       })
       .map((fixture) => ({ ...fixture.school, capabilities: [...fixture.capabilities] }))
   }
 
   selectSchool(slug: string): SchoolSelectResult {
-    const fixture = this.schoolsProvider().find((item) => item.school.slug === slug)
+    const fixture = this.allFixtures().find((item) => item.school.slug === slug)
     if (!fixture) {
       return {
         ok: false,
@@ -210,6 +222,98 @@ export class MockControlPlane {
       profileVersion: fixture.profileVersion,
       capabilities: [...fixture.capabilities]
     }
+  }
+
+  /** mock 模式的自建学校：离线演示校验与返回结构与真实控制面一致。 */
+  createSchool(input: SchoolCreateInput): SchoolCreateResult {
+    const name = input.name.trim()
+    const shortName = input.shortName.trim()
+    const existing = this.allFixtures()
+    if (existing.some((item) => item.school.name.trim().toLowerCase() === name.toLowerCase())) {
+      return {
+        ok: false,
+        error: {
+          kind: 'CONFLICT',
+          message: '学校名称已存在，请直接搜索并选择该学校',
+          retryable: false
+        }
+      }
+    }
+    const domains = (input.domains ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean)
+    if (domains.length > 0) {
+      const occupied = existing
+        .flatMap((item) => item.school.domains ?? [])
+        .find((domain) => domains.includes(domain.toLowerCase()))
+      if (occupied) {
+        return {
+          ok: false,
+          error: {
+            kind: 'CONFLICT',
+            message: `域名已被其他学校使用：${occupied}`,
+            retryable: false
+          }
+        }
+      }
+    }
+    let slug = input.slug?.trim().toLowerCase()
+    if (slug) {
+      if (existing.some((item) => item.school.slug === slug)) {
+        return {
+          ok: false,
+          error: { kind: 'CONFLICT', message: 'slug 已被占用，请更换或留空自动生成', retryable: false }
+        }
+      }
+    } else {
+      const base =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'school'
+      slug = base.length >= 2 ? base : 'school'
+      if (existing.some((item) => item.school.slug === slug)) {
+        slug = `${slug}-${randomUUID().slice(0, 4)}`
+      }
+    }
+    const capabilities = input.adapter
+      ? [
+          `auth.${input.adapter.authMode}`,
+          'academic.calendar',
+          'academic.schedule',
+          'academic.grades',
+          'academic.exams'
+        ]
+      : []
+    const school: SchoolItem = {
+      id: randomUUID(),
+      slug,
+      name,
+      shortName,
+      ...(input.city?.trim() ? { city: input.city.trim() } : {}),
+      ...(domains.length > 0 ? { domains } : {}),
+      status: 'active',
+      source: 'user',
+      campuses: [{ id: 'main', name: '主校区' }],
+      capabilities,
+      policy: {}
+    }
+    const fixture: SchoolFixture = {
+      ...EXAMPLE_UNIV,
+      school,
+      capabilities,
+      terms: [],
+      holidays: [],
+      calendarNote: ''
+    }
+    this.createdSchools.push(fixture)
+    const maintainer: SchoolMaintainerCredential = {
+      role: 'owner',
+      userId: randomUUID(),
+      consoleUsername: `owner-${slug.slice(0, 8)}`,
+      consolePassword: `mock-${randomUUID().slice(0, 12)}`,
+      displayName: `${name}维护员`
+    }
+    return { ok: true, school: { ...school, capabilities: [...capabilities] }, maintainer }
   }
 
   describe(error: unknown): string {

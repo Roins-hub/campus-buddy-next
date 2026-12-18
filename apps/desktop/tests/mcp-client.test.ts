@@ -69,6 +69,28 @@ describe('MCP stdio 客户端', () => {
     expect(restarted.data?.weekday).toBe(4)
   })
 
+  it('reconfigure 更新环境变量并重启连接器子进程', async () => {
+    const client = new McpConnectorClient({
+      command: process.execPath,
+      args: [FAKE_SERVER],
+      env: { ...process.env, CAMPUS_CONNECTOR_PROFILE: '/profiles/first.profile.json' }
+    })
+    clients.push(client)
+    const first = await client.callTool('env', {})
+    expect(first.ok).toBe(true)
+    expect(first.data?.profile).toBe('/profiles/first.profile.json')
+    client.reconfigure({
+      env: {
+        ...process.env,
+        CAMPUS_CONNECTOR_PROFILE: '/profiles/second.profile.json',
+        CAMPUS_CONNECTOR_FIXTURE_DIR: ''
+      }
+    })
+    const second = await client.callTool('env', {})
+    expect(second.ok).toBe(true)
+    expect(second.data?.profile).toBe('/profiles/second.profile.json')
+  })
+
   it('RealConnectorAdapter 映射日历/绑定结果并透传绑定页 URL', async () => {
     const client = makeClient()
     clients.push(client)

@@ -252,6 +252,73 @@ describe('学校选择、绑定与学业查询闭环', () => {
     expect((await harness.invoke('campus:academic:grades')).error?.kind).toBe('AUTH_REQUIRED')
   })
 
+  it('P1-G 用户自建学校：提交即生效、返回维护者凭据、重复名称冲突并可进入学校', async () => {
+    const harness = makeHarness()
+    const created = await harness.invoke('campus:school:create', {
+      name: '自建测试大学',
+      shortName: '自建测试',
+      city: '测试市',
+      domains: ['self-test.edu.cn'],
+      adapter: {
+        authMode: 'cas',
+        authEntryUrl: 'https://ids.self-test.edu.cn/authserver',
+        academicBaseUrl: 'https://jw.self-test.edu.cn'
+      }
+    })
+    expect(created.ok).toBe(true)
+    expect(created.school).toMatchObject({
+      slug: 'school',
+      name: '自建测试大学',
+      source: 'user',
+      status: 'active',
+      capabilities: [
+        'auth.cas',
+        'academic.calendar',
+        'academic.schedule',
+        'academic.grades',
+        'academic.exams'
+      ]
+    })
+    expect(created.maintainer).toMatchObject({
+      role: 'owner',
+      consoleUsername: 'owner-school'
+    })
+    expect(created.maintainer.consolePassword).toMatch(/^mock-/)
+
+    const listed = await harness.invoke('campus:school:list', { query: '自建测试' })
+    expect(listed.items.map((item: { slug: string }) => item.slug)).toEqual(['school'])
+    expect(listed.items[0].source).toBe('user')
+
+    const duplicate = await harness.invoke('campus:school:create', {
+      name: '自建测试大学',
+      shortName: '重复'
+    })
+    expect(duplicate.ok).toBe(false)
+    expect(duplicate.error.kind).toBe('CONFLICT')
+
+    const manual = await harness.invoke('campus:school:create', {
+      name: '无适配器大学',
+      shortName: '无适配'
+    })
+    expect(manual.ok).toBe(true)
+    expect(manual.school.capabilities).toEqual([])
+
+    const selected = await harness.invoke('campus:school:select', {
+      schoolSlug: 'school'
+    })
+    expect(selected).toMatchObject({ ok: true, profileVersion: '2026.12.1' })
+    expect((await harness.invoke('campus:settings:get', { key: 'selectedSchoolSlug' })).value).toBe(
+      'school'
+    )
+    const status = await harness.invoke('campus:connector:status')
+    expect(status.bound).toBe(false)
+    expect(status.capabilities).toContain('academic.schedule')
+
+    await expect(
+      harness.invoke('campus:school:create', { name: '缺简称', shortName: '' })
+    ).rejects.toThrow('参数校验失败')
+  })
+
   it('切换学校会清空原学校绑定状态并保持数据隔离', async () => {
     const second: SchoolFixture = {
       ...EXAMPLE_UNIV,

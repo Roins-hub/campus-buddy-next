@@ -54,6 +54,18 @@ const communityPostFields = {
   contactPolicy: contactPolicySchema.optional()
 }
 
+const schoolAdapterConfigSchema = z
+  .object({
+    authMode: z.enum(['cas', 'jw_password']),
+    authEntryUrl: z.string().url().max(300),
+    academicBaseUrl: z.string().url().max(300),
+    captchaType: z.enum(['none', 'image', 'slider', 'sms']).optional(),
+    schedulePath: z.string().max(200).optional(),
+    gradesPath: z.string().max(200).optional(),
+    examsPath: z.string().max(200).optional()
+  })
+  .strict()
+
 export const ipcSchemas = {
   'campus:app:info': empty,
   'campus:auth:status': empty,
@@ -81,6 +93,16 @@ export const ipcSchemas = {
     .object({ query: z.string().max(40).optional() })
     .strict(),
   'campus:school:select': z.object({ schoolSlug: z.string().regex(SLUG_RE) }).strict(),
+  'campus:school:create': z
+    .object({
+      slug: z.string().regex(SLUG_RE).optional(),
+      name: z.string().min(2).max(80),
+      shortName: z.string().min(2).max(24),
+      city: z.string().max(40).optional(),
+      domains: z.array(z.string().min(1).max(253)).max(20).optional(),
+      adapter: schoolAdapterConfigSchema.optional()
+    })
+    .strict(),
   'campus:connector:status': empty,
   'campus:connector:bind': z
     .object({

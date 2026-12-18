@@ -100,6 +100,16 @@ rl.on('line', (line) => {
       })
       return
     }
+    if (name === 'env') {
+      respondTool(message.id, {
+        ok: true,
+        data: {
+          profile: process.env.CAMPUS_CONNECTOR_PROFILE ?? '',
+          fixture: process.env.CAMPUS_CONNECTOR_FIXTURE_DIR ?? ''
+        }
+      })
+      return
+    }
     if (name === 'crash') {
       process.exit(2)
     }

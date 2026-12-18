@@ -54,6 +54,8 @@ import type {
   ScheduleData,
   ScheduleQuery,
   SchoolCalendarConfig,
+  SchoolCreateInput,
+  SchoolCreateResult,
   SchoolItem,
   SchoolListResult,
   SchoolSelectResult,
@@ -94,6 +96,8 @@ export interface DesktopServices {
   getSelectedSchoolSlug: () => string | undefined
   setSelectedSchoolSlug: (slug: string) => MaybePromise<void>
   getSelectedSchool: () => MaybePromise<SchoolItem | undefined>
+  /** P1-G 真实模式：按当前所选学校写入/刷新连接器 profile 并重启子进程（mock 模式可省略） */
+  prepareConnector?: () => MaybePromise<void>
 }
 
 export interface IpcDeps {
@@ -175,6 +179,14 @@ export function createIpcHandlers(
 ): Record<IpcChannel, InvokeHandler> {
   const { controlPlane, connector, timetable } = services
 
+  const prepareConnector = async (): Promise<void> => {
+    try {
+      await services.prepareConnector?.()
+    } catch {
+      // 连接器按校配置失败不阻塞 IPC；后续调用以 NOT_CONFIGURED 兜底并退回手工导入
+    }
+  }
+
   return {
     'campus:app:info': async () => services.info(),
 
@@ -212,6 +224,13 @@ export function createIpcHandlers(
       return { items: await controlPlane.listSchools(query) }
     },
 
+    'campus:school:create': async (payload): Promise<SchoolCreateResult> => {
+      if (!controlPlane.createSchool) {
+        return errorResult<SchoolCreateResult>('UNSUPPORTED_CAPABILITY')
+      }
+      return await controlPlane.createSchool(payload as SchoolCreateInput)
+    },
+
     'campus:school:select': async (payload): Promise<SchoolSelectResult> => {
       const { schoolSlug } = payload as { schoolSlug: string }
       const result = await controlPlane.selectSchool(schoolSlug)
@@ -223,18 +242,22 @@ export function createIpcHandlers(
         await logoutCampus(services, previousSchool)
       }
       await services.setSelectedSchoolSlug(schoolSlug)
+      // P1-G：按新学校刷新连接器 profile，必要时重启子进程
+      await prepareConnector()
       return result
     },
 
     'campus:connector:status': async (): Promise<ConnectorStatus> => {
       const school = await services.getSelectedSchool()
       if (!school) return { bound: false, capabilities: [] }
+      await prepareConnector()
       return await connector.getStatus([...school.capabilities])
     },
 
     'campus:connector:bind': async (payload): Promise<ConnectorBindResult> => {
       const school = await services.getSelectedSchool()
       if (!school) return errorResult<ConnectorBindResult>('NOT_CONFIGURED')
+      await prepareConnector()
       if (!(await hasPrivacySummaryConsent(controlPlane))) {
         return {
           ok: false,
@@ -290,6 +313,7 @@ export function createIpcHandlers(
       if (calendar) {
         return { ok: true, data: computeCalendarData(calendar, isoDateOf(new Date())) }
       }
+      await prepareConnector()
       return await connector.calendar()
     },
 
@@ -298,6 +322,7 @@ export function createIpcHandlers(
       const school = slug ? await services.getSelectedSchool() : undefined
       if (!slug || !school) return errorResult('NOT_CONFIGURED')
       const query = payload as ScheduleQuery
+      await prepareConnector()
       const status = await connector.getStatus([...school.capabilities])
       if (status.bound) {
         // 控制面校历优先：传给连接器 week 并覆盖响应的 term/teachingWeek
@@ -323,12 +348,14 @@ export function createIpcHandlers(
     'campus:academic:grades': async (payload): Promise<AcademicResponse<GradesData>> => {
       const school = await services.getSelectedSchool()
       if (!school) return errorResult('NOT_CONFIGURED')
+      await prepareConnector()
       return await connector.grades(payload as GradesQuery)
     },
 
     'campus:academic:exams': async (payload): Promise<AcademicResponse<ExamsData>> => {
       const school = await services.getSelectedSchool()
       if (!school) return errorResult('NOT_CONFIGURED')
+      await prepareConnector()
       return await connector.exams(payload as GradesQuery)
     },
 

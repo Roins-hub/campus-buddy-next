@@ -51,10 +51,15 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  SchoolAdapterInfo,
   SchoolCalendarConfig,
+  SchoolCreateInput,
+  SchoolCreateResult,
   SchoolItem,
+  SchoolMaintainerCredential,
   SchoolPolicy,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   SchoolTerm,
   UserProfile,
   UserProfileResult,
@@ -159,6 +164,7 @@ function mapSchool(raw: Record<string, any>, capabilities: string[]): SchoolItem
     city: typeof raw.city === 'string' ? raw.city : undefined,
     domains: Array.isArray(raw.domains) ? raw.domains.map(String) : undefined,
     status: raw.status as SchoolItem['status'],
+    source: raw.source === 'user' ? 'user' : raw.source === 'platform' ? 'platform' : undefined,
     campuses,
     capabilities,
     policy
@@ -499,6 +505,71 @@ export class ControlPlaneClient implements ControlPlaneBackend {
       }
     } catch (error) {
       return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  /** P1-G：用户自建学校（提交即生效）；响应中的控制台初始密码仅返回一次。 */
+  async createSchool(input: SchoolCreateInput): Promise<SchoolCreateResult> {
+    try {
+      await this.ensureAccessToken()
+      const body: Record<string, unknown> = {
+        name: input.name.trim(),
+        shortName: input.shortName.trim()
+      }
+      if (input.slug?.trim()) body.slug = input.slug.trim().toLowerCase()
+      if (input.city?.trim()) body.city = input.city.trim()
+      if (input.domains && input.domains.length > 0) {
+        body.domains = input.domains.map((item) => item.trim()).filter(Boolean)
+      }
+      if (input.adapter) body.adapter = input.adapter
+      const response = await this.raw('POST', '/schools', {
+        body,
+        headers: { 'Idempotency-Key': `school-${randomUUID()}` }
+      })
+      const rawSchool = (response.json.school ?? {}) as Record<string, any>
+      const slug = String(rawSchool.slug ?? '')
+      let school: SchoolItem
+      try {
+        school = (await this.fetchSchoolMeta(slug)).item
+      } catch {
+        school = mapSchool(rawSchool, [])
+      }
+      const rawMaintainer = (response.json.maintainer ?? {}) as Record<string, any>
+      const maintainer: SchoolMaintainerCredential = {
+        role: 'owner',
+        userId: String(rawMaintainer.userId ?? ''),
+        consoleUsername: String(rawMaintainer.consoleUsername ?? ''),
+        consolePassword: String(rawMaintainer.consolePassword ?? '')
+      }
+      if (typeof rawMaintainer.displayName === 'string') {
+        maintainer.displayName = rawMaintainer.displayName
+      }
+      return { ok: true, school, maintainer }
+    } catch (error) {
+      return { ok: false, error: this.wireOf(error) }
+    }
+  }
+
+  /** P1-G：读取用户自建学校的自助适配器配置与生成的连接器 profile（无适配器/失败返回 undefined 之外的 available=false）。 */
+  async getSchoolAdapter(slug: string): Promise<SchoolAdapterInfo | undefined> {
+    try {
+      await this.ensureAccessToken()
+      const response = await this.raw('GET', `/schools/${encodeURIComponent(slug)}/adapter`)
+      const raw = response.json
+      const info: SchoolAdapterInfo = {
+        available: raw.available === true,
+        capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : []
+      }
+      if (typeof raw.profileVersion === 'string') info.profileVersion = raw.profileVersion
+      if (raw.config && typeof raw.config === 'object') {
+        info.config = raw.config as SchoolSelfAdapterConfig
+      }
+      if (raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile)) {
+        info.profile = raw.profile as Record<string, unknown>
+      }
+      return info
+    } catch {
+      return undefined
     }
   }
 

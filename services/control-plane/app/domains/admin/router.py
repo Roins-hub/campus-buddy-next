@@ -89,6 +89,7 @@ def _to_admin_school_out(session: Session, school: School) -> AdminSchoolOut:
         city=school.city,
         domains=list(school.domains or []),
         status=school.status,
+        source=school.source,
         campuses=[CampusOut(id=c.id, name=c.name, code=c.code) for c in campuses],
         policy=dict(school.policy or {}),
         profile_version=profile.version if profile is not None else None,

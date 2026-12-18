@@ -14,6 +14,11 @@ import {
 import { ToolBridgeServer } from './chat/tool-bridge'
 import { resolveConnectorLaunch, resolveRepoRoot } from './connector/launch'
 import { McpConnectorClient } from './connector/mcp-client'
+import {
+  EXAMPLE_SCHOOL_SLUG,
+  resolveSchoolConnectorLaunch,
+  writeSchoolProfile
+} from './connector/profile-files'
 import { RealConnectorAdapter } from './connector/real-connector'
 import { ControlPlaneClient, plainCodec, type SessionCodec } from './control-plane/client'
 import { createIpcHandlers, registerIpcHandlers, type DesktopServices } from './ipc'
@@ -183,6 +188,51 @@ function buildServices(): DesktopServices {
     }
     const launch = resolveConnectorLaunch(repoRoot)
     const mcpClient = new McpConnectorClient({ ...launch, defaultTimeoutMs: 30_000 })
+    // P1-G：按所选学校动态配置连接器（example-univ 走默认示例 profile+fixture；
+    // 用户自建学校写入控制面生成的 profile 并禁用 fixture；无适配器则不传 profile 使连接器返回 NOT_CONFIGURED）
+    let connectorConfiguredKey: string | undefined
+    const prepareConnector = async (): Promise<void> => {
+      const slug = getSelectedSchoolSlug()
+      if (!slug) return
+      if (slug === EXAMPLE_SCHOOL_SLUG) {
+        if (connectorConfiguredKey === `${EXAMPLE_SCHOOL_SLUG}:default`) return
+        mcpClient.reconfigure({
+          ...resolveSchoolConnectorLaunch(repoRoot, process.env, platform, {
+            slug,
+            adapterAvailable: false
+          }),
+          defaultTimeoutMs: 30_000
+        })
+        connectorConfiguredKey = `${EXAMPLE_SCHOOL_SLUG}:default`
+        return
+      }
+      const adapter = await controlPlane.getSchoolAdapter?.(slug)
+      if (adapter?.available && adapter.profile) {
+        const key = `${slug}:adapter:${adapter.profileVersion ?? ''}`
+        if (connectorConfiguredKey === key) return
+        const profilePath = writeSchoolProfile(userData, slug, adapter.profile)
+        mcpClient.reconfigure({
+          ...resolveSchoolConnectorLaunch(repoRoot, process.env, platform, {
+            slug,
+            adapterAvailable: true,
+            profilePath
+          }),
+          defaultTimeoutMs: 30_000
+        })
+        connectorConfiguredKey = key
+        return
+      }
+      const key = `${slug}:none`
+      if (connectorConfiguredKey === key) return
+      mcpClient.reconfigure({
+        ...resolveSchoolConnectorLaunch(repoRoot, process.env, platform, {
+          slug,
+          adapterAvailable: false
+        }),
+        defaultTimeoutMs: 30_000
+      })
+      connectorConfiguredKey = key
+    }
     const connector = new RealConnectorAdapter(mcpClient, openBindWindow)
     // 助手链路：主进程 → 本机 agent-runtime（按需拉起）→ 控制面模型网关；工具查询经本机回环 toolBridge 复用连接器会话
     const toolBridge = new ToolBridgeServer({ connector })
@@ -215,7 +265,8 @@ function buildServices(): DesktopServices {
       exportsDirectory: join(userData, 'exports'),
       getSelectedSchoolSlug,
       setSelectedSchoolSlug,
-      getSelectedSchool
+      getSelectedSchool,
+      prepareConnector
     }
   }
 

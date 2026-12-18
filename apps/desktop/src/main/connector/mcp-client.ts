@@ -41,7 +41,13 @@ export class McpConnectorClient {
   private starting?: Promise<void>
   private bindUrlHandler?: (url: string) => void
 
-  constructor(private readonly options: McpConnectorClientOptions) {}
+  constructor(private options: McpConnectorClientOptions) {}
+
+  /** 切换学校/适配器后更新启动配置并重启连接器子进程（下次调用时懒启动）。 */
+  reconfigure(patch: Partial<McpConnectorClientOptions>): void {
+    this.close()
+    this.options = { ...this.options, ...patch }
+  }
 
   setBindUrlHandler(handler?: (url: string) => void): void {
     this.bindUrlHandler = handler
@@ -119,10 +125,10 @@ export class McpConnectorClient {
   }
 
   private onChildGone(child: ChildProcessWithoutNullStreams, error: Error): void {
-    if (this.child === child) {
-      this.child = undefined
-      this.initialized = false
-    }
+    // 旧子进程在 reconfigure 后退出时不能影响已启动的新子进程的待处理请求
+    if (this.child !== child) return
+    this.child = undefined
+    this.initialized = false
     for (const [id, call] of this.pending.entries()) {
       clearTimeout(call.timer)
       this.pending.delete(id)
