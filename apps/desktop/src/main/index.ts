@@ -31,6 +31,7 @@ import {
 import { RealConnectorAdapter } from './connector/real-connector'
 import { ControlPlaneClient, plainCodec, type SessionCodec } from './control-plane/client'
 import { createIpcHandlers, registerIpcHandlers, type DesktopServices } from './ipc'
+import { ModelConfigService } from './model-config'
 import { EXAMPLE_UNIV } from './mock/fixture-data'
 import { MockChatBackend } from './mock/mock-chat'
 import { MockConnector } from './mock/mock-connector'
@@ -209,6 +210,9 @@ function buildServices(): DesktopServices {
   }
   const platform = process.platform as 'win32' | 'darwin' | 'linux'
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+  const sessionCodec = buildSessionCodec()
+  // BYOK 自定义模型设置：mock 与 real 模式共用设置/测试；仅 real 模式由本地 agent-runtime 直连模型
+  const modelConfig = new ModelConfigService(join(userData, 'model'), sessionCodec)
   const info = (): AppInfo => ({
     version: app.getVersion(),
     platform,
@@ -234,7 +238,7 @@ function buildServices(): DesktopServices {
       appVersion: app.getVersion(),
       platform,
       arch,
-      codec: buildSessionCodec()
+      codec: sessionCodec
     })
     const getSelectedSchool = async (): Promise<SchoolItem | undefined> => {
       const slug = getSelectedSchoolSlug()
@@ -322,7 +326,8 @@ function buildServices(): DesktopServices {
       toolBridge,
       runtimeClient,
       supervisor,
-      getSelectedSchool
+      getSelectedSchool,
+      getByokModel: () => modelConfig.getRuntimeConfig()
     })
     app.on('before-quit', () => {
       chat.dispose()
@@ -345,7 +350,8 @@ function buildServices(): DesktopServices {
       prepareConnector,
       runAdapterDiagnosis,
       downloadUpdate,
-      installUpdate
+      installUpdate,
+      modelConfig
     }
   }
 
@@ -383,7 +389,8 @@ function buildServices(): DesktopServices {
       return await connector.diagnoseAdapter()
     },
     downloadUpdate,
-    installUpdate
+    installUpdate,
+    modelConfig
   }
 }
 

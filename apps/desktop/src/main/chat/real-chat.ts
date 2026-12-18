@@ -36,6 +36,8 @@ export interface RealChatBackendDeps {
   runtimeClient: RuntimeClientLike
   supervisor: RuntimeSupervisorLike
   getSelectedSchool: () => Promise<{ id?: string; slug: string; capabilities: string[] } | undefined>
+  /** BYOK：启用自定义模型时返回本次运行要直连的模型服务配置 */
+  getByokModel?: () => { baseUrl: string; apiKey: string; model: string } | undefined
 }
 
 interface ActiveRun {
@@ -171,6 +173,14 @@ export class RealChatBackend implements ChatBackend {
         capabilities: [...school.capabilities],
         toolBridge: { url: bridgeUrl, token: bridgeToken },
         resetHistory: false
+      }
+      const byok = this.deps.getByokModel?.()
+      if (byok) {
+        payload.byokModel = {
+          baseUrl: byok.baseUrl,
+          apiKey: byok.apiKey,
+          model: byok.model
+        }
       }
       await this.deps.runtimeClient.createRun(payload, token)
       if (active.cancelled) {

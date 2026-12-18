@@ -96,7 +96,7 @@ uv run python -m campus_connector
 
 - **凭据不出设备**：学号/密码只经本机回环页提交给本机连接器；密码写入 OS 钥匙串（`keyring`，键为 `<school_id>:<adapter_id>:credentials`）；Cookie 只在内存（`CookieJar`）；`auth_logout` 全部清除；云端、日志、返回值、审计与绑定页响应中均不出现密码、Cookie、完整学号。
 - **绑定页**：只监听 `127.0.0.1` 随机端口；一次性令牌 5 分钟有效，成功即失效并关闭监听；`CSP: default-src 'self'`、`Cache-Control: no-store`、`Referrer-Policy: no-referrer`，页面无任何外部资源；校验 `Origin/Referer` 同源；验证码/滑块/MFA 由用户在本机完成，不自动绕过；密码错误（`AUTH_FAILED`）一次即停止并让令牌失效，不自动重试。
-- **只读校园**：连接器仅发 GET 与登录 POST；写操作无工具、无实现（后续如遇写操作返回 `WRITE_NOT_SUPPORTED` 并给官方入口）。
+- **只读校园**：连接器仅发 GET、登录 POST 与 JSON 协议族的只读查询 POST 表单（不写数据）；写操作无工具、无实现（后续如遇写操作返回 `WRITE_NOT_SUPPORTED` 并给官方入口）。
 - **出站限制**：每次请求（含每一跳重定向）校验 `profile.egressAllowlist`；实时传输额外要求域名解析结果全部为公网地址；`30x` 不自动信任；POST 遇到 301/302/303 转 GET 并丢弃请求体（避免密码被带到下一跳）。
 - **限速与失败保护**：默认 1 rps；`loginFailureLimit=1`；429 → `RATE_LIMITED`，超时/连接失败 → `UPSTREAM_DOWN`，解析失败 → `SCHEMA_CHANGED`（不返回空数据冒充成功）。
 - **审计脱敏**：只记录动作、能力、结果与耗时；`http_client` 只记录 method+url（不回显请求体）。
@@ -105,6 +105,6 @@ uv run python -m campus_connector
 
 - 实时 HTTP 传输（`LiveHttpTransport`）已实现但未对任何真实学校验证；真实学校接入前需完成书面授权、profile 编写与 fixture/在线联调；目前内置正方 v9 两个协议族模式 `jwglxt_v9`（HTML 页面）与 `jwglxt_v9_json`（JSON 接口），未经验证的第三厂商 kit（强智/学工等）待真实样例后再按 ADR-0004 扩展。
 - `auth_bind` 工具调用会阻塞等待用户在本机页面完成；桌面端已通过 stderr 的 `BIND_URL=` 事件打开本机绑定页模态窗口（M4 联调已接通）。
-- 登录会话过期后的静默续期（读取钥匙串自动重登）尚未实现；当前会话过期需重新绑定。
-- 课后/成绩等真实 jwglxt v9 页面解析目前以匿名化 fixture 的 `data-*`（`data-kcmc/xm/xqj/jcs/zcd/cdmc` 等）与 JSON 契约结构为基线，接入真实学校时按真实 HTML/JSON 扩展解析器与 fixture；课表字段映射（`fieldMap`）与学期编码（`termEncoding`）已由 profile 驱动并在诊断中检查完整性。
+- P1-J 登录与解析补齐（均用匿名 fixture / 合成页面测试）：按 `profile.auth.primary/methods` 分支 `cas` / `jw_password`；`jw_password` 走教务登录页，识别内联 PEM / `modulus+exponent` / 正方 `login_getPublicKey.html` 公钥并以 PKCS#1 v1.5 加密密码后提交，无法获取公钥时返回 `SCHEMA_CHANGED` 且不 POST 密码；验证码/MFA 缺失仍挂起不绕过，错误密码只 POST 一次；会话失效（未绑定、Cookie 清空、401/403/登录页）时从钥匙串读取凭据自动重登**一次**并重试一次，验证码/MFA 阻断或密码错误时返回 `AUTH_REQUIRED`（错误密码同时清除本机凭据防锁号）。
+- 真实页面解析扩展：HTML 表格支持表头别名 → 列下标映射（课表/成绩/考试，支持非默认列序与按表头/`id` 识别无 `data-role` 的真实页面），`data-*` 属性仍优先；`jwglxt_v9_json` 优先 POST 表单 `xnm/xqm`（404/405 回退 GET），未传学期时按 profile 校历与当前日期推断当前学期。真实学校仍可能有个性化 HTML/JS 加密变体（如额外盐值/验证码类型），接入前必须取得授权样例做在线联调并补充 fixture，不以 fixture 通过等同于真实学校可用。
 - 生产 SMTP/控制面绑定证明上传不在此进程职责内。

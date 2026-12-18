@@ -1344,3 +1344,75 @@ channels:
       required: [ok]
       properties:
         ok: { type: boolean }
+
+  - name: campus:model:get
+    direction: renderer-to-main
+    kind: invoke
+    description: 读取 BYOK 自定义模型设置（不回传 API Key 明文，只返回是否已保存与掩码）
+    request: { type: object, additionalProperties: false, properties: {} }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        config:
+          type: object
+          required: [enabled, baseUrl, model, apiKeySet]
+          properties:
+            enabled: { type: boolean }
+            baseUrl: { type: string }
+            model: { type: string }
+            apiKeySet: { type: boolean }
+            apiKeyMasked: { type: string, maxLength: 16 }
+        error: *wire_error
+
+  - name: campus:model:set
+    direction: renderer-to-main
+    kind: invoke
+    description: 保存 BYOK 自定义模型设置（Base URL/模型名/可选 API Key；API Key 经系统安全存储加密落盘）
+    request:
+      type: object
+      additionalProperties: false
+      required: [enabled, baseUrl, model]
+      properties:
+        enabled: { type: boolean }
+        baseUrl: { type: string, maxLength: 2048 }
+        model: { type: string, maxLength: 128 }
+        apiKey: { type: string, maxLength: 512 }
+        clearApiKey: { type: boolean }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        config:
+          type: object
+          required: [enabled, baseUrl, model, apiKeySet]
+          properties:
+            enabled: { type: boolean }
+            baseUrl: { type: string }
+            model: { type: string }
+            apiKeySet: { type: boolean }
+            apiKeyMasked: { type: string, maxLength: 16 }
+        error: *wire_error
+
+  - name: campus:model:test
+    direction: renderer-to-main
+    kind: invoke
+    description: 用给定或已保存配置测试自定义模型服务连通性（优先 GET /models，404/405 时回退最小 /chat/completions）
+    request:
+      type: object
+      additionalProperties: false
+      required: [baseUrl, model]
+      properties:
+        baseUrl: { type: string, maxLength: 2048 }
+        model: { type: string, maxLength: 128 }
+        apiKey: { type: string, maxLength: 512 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        message: { type: string, maxLength: 200 }
+        models: { type: array, items: { type: string }, maxItems: 20 }
+        error: *wire_error

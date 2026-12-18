@@ -14,6 +14,8 @@ import { MockChatBackend } from '../src/main/mock/mock-chat'
 import { MockConnector } from '../src/main/mock/mock-connector'
 import { MockControlPlane, type ControlPlaneState } from '../src/main/mock/mock-control-plane'
 import { EXAMPLE_UNIV, type SchoolFixture } from '../src/main/mock/fixture-data'
+import { plainCodec } from '../src/main/control-plane/client'
+import { ModelConfigService } from '../src/main/model-config'
 import { JsonStore, type SettingsState } from '../src/main/state/store'
 import { TimetableService } from '../src/main/timetable/service'
 import type { ChatEventPayload } from '../src/shared/ipc-types'
@@ -90,7 +92,8 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
       settingsStore.write({ values: { ...settingsStore.read().values, selectedSchoolSlug: slug } })
     },
     getSelectedSchool,
-    runAdapterDiagnosis: async () => connector.diagnoseAdapter()
+    runAdapterDiagnosis: async () => connector.diagnoseAdapter(),
+    modelConfig: new ModelConfigService(join(dir, 'model'), plainCodec)
   }
   const handlers = createIpcHandlers(services, {
     openExternal: async (url) => {
@@ -1040,5 +1043,51 @@ describe('隐私中心：同意门禁、导出与删除', () => {
     expect(after.signedIn).toBe(true)
     expect(after.userId).not.toBe(before.userId)
     expect(after.emailMasked).toBeUndefined()
+  })
+})
+
+describe('BYOK 自定义模型设置 IPC', () => {
+  it('get/set 只返回掩码状态，校验非法地址且不泄露 API Key', async () => {
+    const harness = makeHarness()
+    const initial = await harness.invoke('campus:model:get')
+    expect(initial).toEqual({
+      ok: true,
+      config: { enabled: false, baseUrl: '', model: '', apiKeySet: false }
+    })
+
+    const saved = await harness.invoke('campus:model:set', {
+      enabled: true,
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      apiKey: 'sk-ipc-secret-abcd'
+    })
+    expect(saved.ok).toBe(true)
+    expect(saved.config).toEqual({
+      enabled: true,
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      apiKeySet: true,
+      apiKeyMasked: '••••abcd'
+    })
+    expect(JSON.stringify(saved)).not.toContain('sk-ipc-secret-abcd')
+
+    const rejected = await harness.invoke('campus:model:set', {
+      enabled: true,
+      baseUrl: 'ftp://example.com/v1',
+      model: 'gpt-4o-mini'
+    })
+    expect(rejected.ok).toBe(false)
+    expect(rejected.error.kind).toBe('BAD_REQUEST')
+
+    const testRejected = await harness.invoke('campus:model:test', {
+      baseUrl: 'https://u:p@example.com/v1',
+      model: 'm'
+    })
+    expect(testRejected.ok).toBe(false)
+    expect(testRejected.error.kind).toBe('BAD_REQUEST')
+
+    await expect(
+      harness.invoke('campus:model:set', { enabled: true, baseUrl: 'https://a.example/v1' })
+    ).rejects.toThrow('参数校验失败')
   })
 })

@@ -4,11 +4,18 @@ import { useCallback, useEffect, useState, type JSX } from 'react'
 
 import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
 import type {
+  AdapterAuthMode,
+  AdapterCaptchaType,
+  AdapterFieldMap,
+  AdapterKit,
+  AdapterTermEncoding,
   AdminPrincipal,
   AdminSchool,
   AdminSchoolListResponse,
   Campus,
   PageMeta,
+  SchoolAdapterInfo,
+  SchoolSelfAdapterConfig,
   SchoolStatus
 } from '@/lib/types'
 
@@ -197,6 +204,143 @@ function statusBadgeClass(status: SchoolStatus): string {
   return 'badge'
 }
 
+// ---------------------------------------------------------------------------
+// P1-J：自建学校适配器配置（管理台维护者编辑）
+// ---------------------------------------------------------------------------
+interface AdapterFormState {
+  authMode: AdapterAuthMode
+  authEntryUrl: string
+  academicBaseUrl: string
+  captchaType: AdapterCaptchaType
+  kit: AdapterKit
+  schedulePath: string
+  gradesPath: string
+  examsPath: string
+  fieldMap: Required<AdapterFieldMap>
+  termEncoding: Required<AdapterTermEncoding>
+}
+
+const FIELD_MAP_PLACEHOLDERS: Record<keyof AdapterFieldMap, string> = {
+  courseName: 'kcmc',
+  teacher: 'xm',
+  weekday: 'xqj',
+  periods: 'jcs',
+  weeks: 'zcd',
+  location: 'cdmc'
+}
+
+function emptyAdapterForm(): AdapterFormState {
+  return {
+    authMode: 'cas',
+    authEntryUrl: '',
+    academicBaseUrl: '',
+    captchaType: 'none',
+    kit: 'jwglxt_v9',
+    schedulePath: '',
+    gradesPath: '',
+    examsPath: '',
+    fieldMap: { courseName: '', teacher: '', weekday: '', periods: '', weeks: '', location: '' },
+    termEncoding: { '1': '', '2': '', '3': '' }
+  }
+}
+
+function adapterFormFromConfig(config?: SchoolSelfAdapterConfig): AdapterFormState {
+  if (!config) return emptyAdapterForm()
+  return {
+    authMode: config.authMode,
+    authEntryUrl: config.authEntryUrl,
+    academicBaseUrl: config.academicBaseUrl,
+    captchaType: config.captchaType ?? 'none',
+    kit: config.kit ?? 'jwglxt_v9',
+    schedulePath: config.schedulePath ?? '',
+    gradesPath: config.gradesPath ?? '',
+    examsPath: config.examsPath ?? '',
+    fieldMap: {
+      courseName: config.fieldMap?.courseName ?? '',
+      teacher: config.fieldMap?.teacher ?? '',
+      weekday: config.fieldMap?.weekday ?? '',
+      periods: config.fieldMap?.periods ?? '',
+      weeks: config.fieldMap?.weeks ?? '',
+      location: config.fieldMap?.location ?? ''
+    },
+    termEncoding: {
+      '1': config.termEncoding?.['1'] ?? '',
+      '2': config.termEncoding?.['2'] ?? '',
+      '3': config.termEncoding?.['3'] ?? ''
+    }
+  }
+}
+
+function validateAdapterForm(form: AdapterFormState): string | null {
+  if (!form.authEntryUrl.trim()) return '请填写认证入口地址（authEntryUrl）'
+  if (!form.academicBaseUrl.trim()) return '请填写教务系统根地址（academicBaseUrl）'
+  for (const [label, value] of [
+    ['认证入口地址', form.authEntryUrl],
+    ['教务系统根地址', form.academicBaseUrl]
+  ] as const) {
+    try {
+      const parsed = new URL(value.trim())
+      if (parsed.protocol !== 'https:') return `${label}必须为 https 公网地址`
+      if (parsed.username || parsed.password) return `${label}不能包含用户名或密码`
+    } catch {
+      return `${label}格式不正确`
+    }
+  }
+  for (const [label, value] of [
+    ['课表路径', form.schedulePath],
+    ['成绩路径', form.gradesPath],
+    ['考试路径', form.examsPath]
+  ] as const) {
+    const trimmed = value.trim()
+    if (!trimmed) continue
+    if (!trimmed.startsWith('/') || trimmed.includes('..') || trimmed.includes('//')) {
+      return `${label}必须以 / 开头且不能包含 .. 或 //`
+    }
+  }
+  for (const [key, value] of Object.entries(form.fieldMap) as Array<[keyof AdapterFieldMap, string]>) {
+    const trimmed = value.trim()
+    if (trimmed && !/^[A-Za-z_][A-Za-z0-9_]{0,31}$/.test(trimmed)) {
+      return `字段映射 ${key} 需为字母或下划线开头的 1～32 位标识符`
+    }
+  }
+  for (const [key, value] of Object.entries(form.termEncoding) as Array<[string, string]>) {
+    const trimmed = value.trim()
+    if (trimmed && !/^[0-9]{1,3}$/.test(trimmed)) {
+      return `学期编码 ${key} 需为 1～3 位数字`
+    }
+  }
+  return null
+}
+
+function buildAdapterPayload(form: AdapterFormState): SchoolSelfAdapterConfig {
+  const payload: SchoolSelfAdapterConfig = {
+    authMode: form.authMode,
+    authEntryUrl: form.authEntryUrl.trim(),
+    academicBaseUrl: form.academicBaseUrl.trim(),
+    captchaType: form.captchaType,
+    kit: form.kit
+  }
+  const schedulePath = form.schedulePath.trim()
+  const gradesPath = form.gradesPath.trim()
+  const examsPath = form.examsPath.trim()
+  if (schedulePath) payload.schedulePath = schedulePath
+  if (gradesPath) payload.gradesPath = gradesPath
+  if (examsPath) payload.examsPath = examsPath
+  const fieldMap: AdapterFieldMap = {}
+  for (const [key, value] of Object.entries(form.fieldMap) as Array<[keyof AdapterFieldMap, string]>) {
+    if (value.trim()) fieldMap[key] = value.trim()
+  }
+  if (Object.keys(fieldMap).length > 0) payload.fieldMap = fieldMap
+  const termEncoding: AdapterTermEncoding = {}
+  for (const [key, value] of Object.entries(form.termEncoding) as Array<[string, string]>) {
+    if (value.trim() && (key === '1' || key === '2' || key === '3')) {
+      termEncoding[key] = value.trim()
+    }
+  }
+  if (Object.keys(termEncoding).length > 0) payload.termEncoding = termEncoding
+  return payload
+}
+
 export function SchoolsPanel({
   principal
 }: {
@@ -214,6 +358,14 @@ export function SchoolsPanel({
   const [editorMode, setEditorMode] = useState<'closed' | 'create' | 'edit'>('closed')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<SchoolForm>(emptyForm())
+  // P1-J 适配器配置编辑
+  const [adapterSchool, setAdapterSchool] = useState<AdminSchool | null>(null)
+  const [adapterInfo, setAdapterInfo] = useState<SchoolAdapterInfo | null>(null)
+  const [adapterForm, setAdapterForm] = useState<AdapterFormState>(emptyAdapterForm())
+  const [adapterLoading, setAdapterLoading] = useState(false)
+  const [adapterBusy, setAdapterBusy] = useState(false)
+  const [adapterError, setAdapterError] = useState<string | null>(null)
+  const [adapterNotice, setAdapterNotice] = useState<string | null>(null)
 
   const loadSchools = useCallback(
     async (cursor?: string): Promise<void> => {
@@ -307,6 +459,78 @@ export function SchoolsPanel({
       setError('保存学校失败，请稍后重试')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const openAdapter = async (school: AdminSchool): Promise<void> => {
+    setAdapterSchool(school)
+    setAdapterInfo(null)
+    setAdapterForm(emptyAdapterForm())
+    setAdapterError(null)
+    setAdapterNotice(null)
+    setAdapterLoading(true)
+    try {
+      const response = await fetch(`/api/admin/schools/${school.id}/adapter`, {
+        cache: 'no-store'
+      })
+      if (redirectIfUnauthorized(response)) return
+      if (!response.ok) {
+        const problem = await readProblem(response)
+        setAdapterError(problemText(problem, '加载适配器配置失败'))
+        return
+      }
+      const info = (await response.json()) as SchoolAdapterInfo
+      setAdapterInfo(info)
+      setAdapterForm(adapterFormFromConfig(info.config))
+    } catch {
+      setAdapterError('加载适配器配置失败，请检查控制面是否可用')
+    } finally {
+      setAdapterLoading(false)
+    }
+  }
+
+  const closeAdapter = (): void => {
+    setAdapterSchool(null)
+    setAdapterInfo(null)
+    setAdapterError(null)
+    setAdapterNotice(null)
+  }
+
+  const submitAdapter = async (): Promise<void> => {
+    if (!adapterSchool) return
+    const validation = validateAdapterForm(adapterForm)
+    if (validation) {
+      setAdapterError(validation)
+      return
+    }
+    setAdapterBusy(true)
+    setAdapterError(null)
+    setAdapterNotice(null)
+    try {
+      const response = await fetch(`/api/admin/schools/${adapterSchool.id}/adapter`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildAdapterPayload(adapterForm))
+      })
+      if (redirectIfUnauthorized(response)) return
+      if (!response.ok) {
+        const problem = await readProblem(response)
+        setAdapterError(problemText(problem, '保存适配器配置失败'))
+        return
+      }
+      const saved = (await response.json()) as SchoolAdapterInfo
+      setAdapterInfo(saved)
+      setAdapterForm(adapterFormFromConfig(saved.config))
+      setAdapterNotice(
+        `已保存「${adapterSchool.name}」适配器配置（profile ${
+          saved.profileVersion ?? '未发布'
+        }）；桌面端下次重新选择学校或重新诊断时生效。`
+      )
+      await loadSchools()
+    } catch {
+      setAdapterError('保存适配器配置失败，请稍后重试')
+    } finally {
+      setAdapterBusy(false)
     }
   }
 
@@ -647,6 +871,252 @@ export function SchoolsPanel({
         </section>
       ) : null}
 
+      {adapterSchool ? (
+        <section className="panel">
+          <div className="row between" style={{ marginBottom: 10 }}>
+            <strong>适配器配置：{adapterSchool.name}（{adapterSchool.slug}）</strong>
+            <span className="muted">
+              {adapterInfo?.available
+                ? `当前 profile ${adapterInfo.profileVersion ?? '—'} · 能力：${
+                    adapterInfo.capabilities.join('、') || '无'
+                  }`
+                : '尚未配置适配器'}
+            </span>
+          </div>
+          <p className="muted" style={{ marginTop: 0, marginBottom: 12, lineHeight: 1.7 }}>
+            仅支持只读查询：认证入口与教务根地址必须为 https 公网域名（egressAllowlist 由两者主机自动派生）；
+            保存后能力与 profile 版本自动重新生成并写审计，桌面端维护者与连接器下次诊断/重新选校时生效。
+            请确认已获得学校授权并只配置账号本人可访问的只读入口。
+          </p>
+          {adapterError ? (
+            <div className="error" style={{ marginBottom: 12 }}>
+              {adapterError}
+            </div>
+          ) : null}
+          {adapterNotice ? (
+            <div className="notice" style={{ marginBottom: 12 }}>
+              {adapterNotice}
+            </div>
+          ) : null}
+          {adapterLoading ? (
+            <div className="empty">正在加载适配器配置…</div>
+          ) : (
+            <>
+              <div className="filters">
+                <div className="field">
+                  <label className="label" htmlFor="adapter-auth-mode">
+                    认证方式
+                  </label>
+                  <select
+                    id="adapter-auth-mode"
+                    className="select"
+                    value={adapterForm.authMode}
+                    onChange={(event) =>
+                      setAdapterForm({
+                        ...adapterForm,
+                        authMode: event.target.value as AdapterAuthMode
+                      })
+                    }
+                  >
+                    <option value="cas">统一身份认证（CAS）</option>
+                    <option value="jw_password">教务账号密码</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-captcha">
+                    登录页验证码类型
+                  </label>
+                  <select
+                    id="adapter-captcha"
+                    className="select"
+                    value={adapterForm.captchaType}
+                    onChange={(event) =>
+                      setAdapterForm({
+                        ...adapterForm,
+                        captchaType: event.target.value as AdapterCaptchaType
+                      })
+                    }
+                  >
+                    <option value="none">无需验证码</option>
+                    <option value="image">图形验证码</option>
+                    <option value="slider">滑块验证</option>
+                    <option value="sms">短信验证码</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-kit">
+                    教务协议族 kit
+                  </label>
+                  <select
+                    id="adapter-kit"
+                    className="select"
+                    value={adapterForm.kit}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, kit: event.target.value as AdapterKit })
+                    }
+                  >
+                    <option value="jwglxt_v9">正方 v9 HTML 页面解析</option>
+                    <option value="jwglxt_v9_json">正方 v9 JSON 接口解析（POST 表单）</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-entry-url">
+                    认证入口地址（https）
+                  </label>
+                  <input
+                    id="adapter-entry-url"
+                    className="input"
+                    placeholder="https://ids.example.edu.cn/authserver"
+                    value={adapterForm.authEntryUrl}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, authEntryUrl: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-academic-url">
+                    教务系统根地址（https）
+                  </label>
+                  <input
+                    id="adapter-academic-url"
+                    className="input"
+                    placeholder="https://jw.example.edu.cn"
+                    value={adapterForm.academicBaseUrl}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, academicBaseUrl: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-schedule-path">
+                    课表路径（可空，默认 /jwglxt/kbcx/xskbcx_cxXsKb.html）
+                  </label>
+                  <input
+                    id="adapter-schedule-path"
+                    className="input"
+                    value={adapterForm.schedulePath}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, schedulePath: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-grades-path">
+                    成绩路径（可空，默认 /jwglxt/cjcx/cjcx_cxDgXscj.html）
+                  </label>
+                  <input
+                    id="adapter-grades-path"
+                    className="input"
+                    value={adapterForm.gradesPath}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, gradesPath: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="adapter-exams-path">
+                    考试路径（可空，默认 /jwglxt/kwgl/kscx_cxXsksxxIndex.html）
+                  </label>
+                  <input
+                    id="adapter-exams-path"
+                    className="input"
+                    value={adapterForm.examsPath}
+                    onChange={(event) =>
+                      setAdapterForm({ ...adapterForm, examsPath: event.target.value })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="row between" style={{ marginTop: 14, marginBottom: 6 }}>
+                <strong>课表字段映射（可空，留空使用默认值）</strong>
+                <span className="muted">
+                  标准字段 → 目标字段/data 属性名（字母或下划线开头，1～32 位）
+                </span>
+              </div>
+              <div className="filters">
+                {(Object.keys(FIELD_MAP_PLACEHOLDERS) as Array<keyof AdapterFieldMap>).map(
+                  (key) => (
+                    <div className="field" key={key}>
+                      <label className="label" htmlFor={`adapter-field-${key}`}>
+                        {key}（默认 {FIELD_MAP_PLACEHOLDERS[key]}）
+                      </label>
+                      <input
+                        id={`adapter-field-${key}`}
+                        className="input"
+                        placeholder={FIELD_MAP_PLACEHOLDERS[key]}
+                        value={adapterForm.fieldMap[key]}
+                        onChange={(event) =>
+                          setAdapterForm({
+                            ...adapterForm,
+                            fieldMap: { ...adapterForm.fieldMap, [key]: event.target.value }
+                          })
+                        }
+                      />
+                    </div>
+                  )
+                )}
+              </div>
+
+              <div className="row between" style={{ marginTop: 14, marginBottom: 6 }}>
+                <strong>学期编码（可空，留空使用默认值 1→3、2→12、3→16）</strong>
+                <span className="muted">学期 1/2/3 → 学校系统 xqm 参数（1～3 位数字）</span>
+              </div>
+              <div className="filters">
+                {(
+                  [
+                    ['1', '学期 1（默认 3）'],
+                    ['2', '学期 2（默认 12）'],
+                    ['3', '学期 3（默认 16）']
+                  ] as Array<['1' | '2' | '3', string]>
+                ).map(([key, label]) => (
+                  <div className="field" key={key}>
+                    <label className="label" htmlFor={`adapter-term-${key}`}>
+                      {label}
+                    </label>
+                    <input
+                      id={`adapter-term-${key}`}
+                      className="input"
+                      inputMode="numeric"
+                      placeholder={key === '1' ? '3' : key === '2' ? '12' : '16'}
+                      value={adapterForm.termEncoding[key]}
+                      onChange={(event) =>
+                        setAdapterForm({
+                          ...adapterForm,
+                          termEncoding: {
+                            ...adapterForm.termEncoding,
+                            [key]: event.target.value
+                          }
+                        })
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="row" style={{ marginTop: 14 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={adapterBusy}
+                  onClick={() => void submitAdapter()}
+                >
+                  {adapterBusy ? '保存中…' : '保存适配器配置'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={adapterBusy}
+                  onClick={closeAdapter}
+                >
+                  关闭
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
+
       <section className="panel">
         {schools.length === 0 ? (
           <div className="empty">
@@ -683,6 +1153,14 @@ export function SchoolsPanel({
                   </div>
                 </div>
                 <div className="row">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || adapterBusy}
+                    onClick={() => void openAdapter(school)}
+                  >
+                    适配器配置
+                  </button>
                   <button
                     type="button"
                     className="btn"

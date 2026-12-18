@@ -115,6 +115,8 @@ def test_m1_endpoint_set_matches_plan() -> None:
         # P1-E1 管理台内容配置（10-A2/A3/A4）
         ("GET", "/v1/admin/schools/{}/calendar"),
         ("PUT", "/v1/admin/schools/{}/calendar"),
+        ("GET", "/v1/admin/schools/{}/adapter"),
+        ("PUT", "/v1/admin/schools/{}/adapter"),
         ("GET", "/v1/admin/schools/{}/knowledge/docs"),
         ("POST", "/v1/admin/schools/{}/knowledge/docs"),
         ("DELETE", "/v1/admin/schools/{}/knowledge/docs/{}"),

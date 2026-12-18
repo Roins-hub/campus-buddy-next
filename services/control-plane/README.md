@@ -214,12 +214,17 @@ uv run pytest -q
 | `CAMPUS_CP_USER_SCHOOL_LIMIT` | P1-G 每位用户最多维护（自建）学校数量（默认 5） |
 | `CAMPUS_CP_VALKEY_URL`、`CAMPUS_CP_S3_*` | 后续切片使用（P1-B 知识库入库先用 `python -m app.seed_knowledge` / `app.seed` 的 CLIs；P1-E1 已提供管理台 HTTP 上传） |
 
+## 自建学校适配器（P1-G/P1-H/P1-I/P1-J）
+
+- 用户侧：`POST /v1/schools`（提交即生效、自动维护者与 school_admin 账号）、`GET /v1/schools/mine`、`GET /v1/schools/{slug}/adapter`、`PUT /v1/schools/{slug}/adapter`（仅创建者维护者）、`POST /v1/schools/adapter/preview`（不落库预览）。配置支持 `authMode`（cas/jw_password）、`captchaType`、`kit`（jwglxt_v9/jwglxt_v9_json）、三条路径、`fieldMap`、`termEncoding`，服务端校验后合并默认值写入只读 profile 并自动派生 egressAllowlist，更新递增 `YYYY.MM.N` 版本并写审计 `school.adapter.update`。
+- 管理台侧（P1-J）：`GET/PUT /v1/admin/schools/{school_id}/adapter`（`platform_admin` 任意学校、`school_admin` 仅本校；沿用同一校验与 profile 生成逻辑；审计 `actor_type=admin`），供 `apps/console` 的“适配器配置”面板维护。
+
 ## 暂未覆盖 / 后续切片
 
 - 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却与发布/举报的 24 小时配额；Redis 速率限制待接入）。
 - PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` / `school_id` 过滤，跨用户/跨校隔离已覆盖；RLS 留待后续切片）。
 - `Idempotency-Key` 重放缓存（当前仅校验格式；重复提交由业务唯一性约束/冲突处理兜底）。
-- 知识库向量检索（`embedding` 列与检索接口预留；P1-E1 已提供管理台上传/删除 txt/md/csv/pdf，不做 PDF OCR/扫描件、docx/xlsx 与在线编辑/版本回滚）、真实模型供应商接入（只用 mock 跑通，填 `CAMPUS_CP_AI_*` 即可切换 OpenAI 兼容模型）。
+- 知识库向量检索（`embedding` 列与检索接口预留；P1-E1 已提供管理台上传/删除 txt/md/csv/pdf，不做 PDF OCR/扫描件、docx/xlsx 与在线编辑/版本回滚）、真实模型供应商接入（控制面网关默认 mock，填 `CAMPUS_CP_AI_*` 可切换 OpenAI 兼容模型；P1-J 起桌面端用户也可配置 BYOK 自定义模型由本机 agent-runtime 直连，不使用本网关）。
 - 管理端 OAuth/OIDC/SSO、MFA、密码找回邮件、角色/绑定学校在线变更、审批超时自动过期/通知（P1-F 已落地账号会话、platform_admin/school_admin 范围隔离、学校状态与发布回滚双人复核、审计关键词模糊检索）；profile 签名签发与品牌图片管理（后续切片）；审核策略多套模板/定时生效与独立审计全文搜索引擎（当前为 SQLite/Python 侧不区分大小写子串匹配）。
 - P1-E 外部依赖：真实代码签名证书、Apple 公证、Linux 包签名、ICP/等保/算法备案与生产监控后端需运维配置（见 `docs/ops/RELEASE-RUNBOOK.md`）；桌面端自动静默安装/真实崩溃上报后端与 Python 侧车分发方案待后续确定，本切片提供签名清单校验、更新检查、灰度/回滚与可观测性闭环。
 - 异步导出队列/对象存储与邮件发送导出包（当前同步生成 JSON 工单并即时可下载；到期清理为运维 CLI，生产需接入定时任务）。

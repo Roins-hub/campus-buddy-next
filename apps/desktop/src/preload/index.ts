@@ -34,6 +34,10 @@ import type {
   LoginRequest,
   LoginResult,
   MarkAllReadResult,
+  ModelSettingsInput,
+  ModelSettingsResult,
+  ModelTestInput,
+  ModelTestResult,
   MyApplicationListResult,
   NotificationListResult,
   NotifyOpenPayload,
@@ -133,6 +137,11 @@ const campusBuddy: CampusBuddyBridge = {
   shell: {
     openExternal: (payload: { url: string }) =>
       invoke<OkResult>('campus:shell:openExternal', payload)
+  },
+  model: {
+    get: () => invoke<ModelSettingsResult>('campus:model:get'),
+    set: (payload: ModelSettingsInput) => invoke<ModelSettingsResult>('campus:model:set', payload),
+    test: (payload: ModelTestInput) => invoke<ModelTestResult>('campus:model:test', payload)
   },
   update: {
     check: (payload?: { channel?: 'stable' | 'beta' }) =>

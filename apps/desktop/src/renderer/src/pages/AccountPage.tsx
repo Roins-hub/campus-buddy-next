@@ -4,6 +4,7 @@ import type {
   AppInfo,
   AuthStatus,
   ConnectorStatus,
+  ModelSettings,
   SchoolItem,
   UpdateCheckResult,
   WireError
@@ -21,6 +22,18 @@ import {
 } from '../ui'
 import { Select } from '../components/Select'
 import { BindingCard } from './BindingCard'
+
+const MODEL_PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
+  { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  {
+    label: '通义千问兼容',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-plus'
+  },
+  { label: 'Ollama 本地', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b' },
+  { label: 'LM Studio 本地', baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model' }
+]
 
 interface AccountPageProps {
   school: SchoolItem
@@ -71,6 +84,19 @@ export function AccountPage({
   const [installing, setInstalling] = useState(false)
   const [installNotice, setInstallNotice] = useState<string | null>(null)
   const [updateError, setUpdateError] = useState<WireError | null>(null)
+  // BYOK 自定义模型设置
+  const [modelEnabled, setModelEnabled] = useState(false)
+  const [modelBaseUrl, setModelBaseUrl] = useState('')
+  const [modelName, setModelName] = useState('')
+  const [modelApiKey, setModelApiKey] = useState('')
+  const [modelKeySet, setModelKeySet] = useState(false)
+  const [modelKeyMasked, setModelKeyMasked] = useState<string | undefined>(undefined)
+  const [modelSaving, setModelSaving] = useState(false)
+  const [modelTesting, setModelTesting] = useState(false)
+  const [modelHint, setModelHint] = useState<string | null>(null)
+  const [modelError, setModelError] = useState<WireError | null>(null)
+  const [modelTestMessage, setModelTestMessage] = useState<string | null>(null)
+  const [modelTestModels, setModelTestModels] = useState<string[]>([])
 
   useEffect(() => {
     let active = true
@@ -84,6 +110,102 @@ export function AccountPage({
       active = false
     }
   }, [api])
+
+  useEffect(() => {
+    let active = true
+    void api.model
+      .get()
+      .then((result) => {
+        if (!active || !result.ok || !result.config) return
+        const config = result.config
+        setModelEnabled(config.enabled)
+        setModelBaseUrl(config.baseUrl)
+        setModelName(config.model)
+        setModelKeySet(config.apiKeySet)
+        setModelKeyMasked(config.apiKeyMasked)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [api])
+
+  const applyModelConfig = (config: ModelSettings): void => {
+    setModelEnabled(config.enabled)
+    setModelBaseUrl(config.baseUrl)
+    setModelName(config.model)
+    setModelKeySet(config.apiKeySet)
+    setModelKeyMasked(config.apiKeyMasked)
+    setModelApiKey('')
+  }
+
+  const saveModelSettings = async (clearApiKey = false): Promise<void> => {
+    setModelSaving(true)
+    setModelError(null)
+    setModelHint(null)
+    setModelTestMessage(null)
+    setModelTestModels([])
+    try {
+      const result = await api.model.set({
+        enabled: modelEnabled,
+        baseUrl: modelBaseUrl,
+        model: modelName,
+        ...(modelApiKey.trim() ? { apiKey: modelApiKey } : {}),
+        ...(clearApiKey ? { clearApiKey: true } : {})
+      })
+      if (result.ok && result.config) {
+        applyModelConfig(result.config)
+        setModelHint(
+          modelEnabled
+            ? '已保存：真实模式下助手将使用自定义模型（仍需本机控制面与助手运行时可用）。'
+            : '已保存：当前使用默认模型网关。'
+        )
+      } else {
+        setModelError(
+          result.error ?? { kind: 'BAD_REQUEST', message: '保存模型设置失败', retryable: false }
+        )
+      }
+    } catch {
+      setModelError({ kind: 'INTERNAL', message: '保存模型设置失败，请稍后重试', retryable: true })
+    } finally {
+      setModelSaving(false)
+    }
+  }
+
+  const testModelConnection = async (): Promise<void> => {
+    setModelTesting(true)
+    setModelError(null)
+    setModelHint(null)
+    setModelTestMessage(null)
+    setModelTestModels([])
+    try {
+      const result = await api.model.test({
+        baseUrl: modelBaseUrl,
+        model: modelName,
+        ...(modelApiKey.trim() ? { apiKey: modelApiKey } : {})
+      })
+      if (result.ok) {
+        setModelTestMessage(result.message ?? '连接成功')
+        setModelTestModels(result.models ?? [])
+      } else {
+        setModelError(
+          result.error ?? {
+            kind: 'MODEL_UNAVAILABLE',
+            message: '连接测试失败，请检查 Base URL、模型名称与网络',
+            retryable: true
+          }
+        )
+      }
+    } catch {
+      setModelError({
+        kind: 'MODEL_UNAVAILABLE',
+        message: '连接测试失败，请检查 Base URL、模型名称与网络',
+        retryable: true
+      })
+    } finally {
+      setModelTesting(false)
+    }
+  }
 
   const toggleNotify = async (next: boolean): Promise<void> => {
     setNotifyEnabled(next)
@@ -324,6 +446,151 @@ export function AccountPage({
           onBind={onBind}
           onLogout={onLogoutBind}
         />
+      </Card>
+
+      <Card className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100">助手模型（BYOK 自定义模型）</h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              启用后，真实模式下本机助手直连你的 OpenAI 兼容模型服务（
+              <span className="font-mono text-[11px]">/chat/completions</span>
+              ），不经过校园搭子云端模型网关；API Key 经系统安全存储加密后只保存在本机。关闭后使用默认网关模型。
+            </p>
+          </div>
+          <label className="flex shrink-0 items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              aria-label="启用自定义模型"
+              checked={modelEnabled}
+              onChange={(event) => setModelEnabled(event.target.checked)}
+            />
+            {modelEnabled ? '已启用' : '未启用'}
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+          <span>常用预设：</span>
+          {MODEL_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className="rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11px] text-ink-2 transition-colors hover:border-hairline-strong hover:bg-hover hover:text-ink"
+              onClick={() => {
+                setModelBaseUrl(preset.baseUrl)
+                setModelName(preset.model)
+                setModelError(null)
+                setModelHint(null)
+                setModelTestMessage(null)
+                setModelTestModels([])
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2 md:col-span-2">
+            Base URL
+            <input
+              className={inputCls}
+              type="url"
+              spellCheck={false}
+              placeholder="https://api.openai.com/v1"
+              value={modelBaseUrl}
+              onChange={(event) => setModelBaseUrl(event.target.value)}
+            />
+            <span className="text-[11px] font-normal text-slate-500">
+              仅支持 http/https；填到 <span className="font-mono">/v1</span>{' '}
+              即可，自动拼接 <span className="font-mono">/chat/completions</span>
+              ；本地 Ollama / LM Studio 地址也可直接使用。
+            </span>
+          </label>
+          <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
+            模型名称
+            <input
+              className={inputCls}
+              type="text"
+              spellCheck={false}
+              placeholder="如 gpt-4o-mini / deepseek-chat / qwen-plus"
+              value={modelName}
+              onChange={(event) => setModelName(event.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
+            API Key
+            <input
+              className={inputCls}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={
+                modelKeySet
+                  ? `已保存 ${modelKeyMasked ?? '••••'}，留空保持不变`
+                  : '可选；本地模型服务可留空'
+              }
+              value={modelApiKey}
+              onChange={(event) => setModelApiKey(event.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={modelSaving}
+            onClick={() => void saveModelSettings()}
+          >
+            {modelSaving ? '正在保存…' : '保存设置'}
+          </button>
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={modelTesting}
+            onClick={() => void testModelConnection()}
+          >
+            {modelTesting ? '正在测试连接…' : '测试连接'}
+          </button>
+          {modelKeySet ? (
+            <button
+              type="button"
+              className={btnSecondary}
+              disabled={modelSaving}
+              onClick={() => void saveModelSettings(true)}
+            >
+              清除已保存的 Key
+            </button>
+          ) : null}
+          {modelKeySet ? (
+            <span className="text-xs text-slate-500">已保存 API Key：{modelKeyMasked ?? '••••'}</span>
+          ) : null}
+        </div>
+
+        {modelHint ? <p className="text-xs leading-relaxed text-slate-500">{modelHint}</p> : null}
+        {modelTestMessage ? (
+          <div className="rounded-[12px] border border-success-border bg-success-bg px-3.5 py-2.5 text-xs leading-relaxed text-emerald-200">
+            <p>{modelTestMessage}</p>
+            {modelTestModels.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {modelTestModels.map((item) => (
+                  <span
+                    key={item}
+                    className="rounded-full border border-success-border/60 bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-2"
+                  >
+                    {item}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {modelError ? <ErrorNotice error={modelError} /> : null}
+        <p className="text-xs leading-relaxed text-slate-500">
+          说明：自定义模型由本机直接请求你填写的地址，问题和查询结果会发送给该模型服务；离线演示模式下对话仍使用本地演示回答。
+          切换或清空 API Key 后请重新保存。
+        </p>
       </Card>
 
       <Card className="flex flex-col gap-2 text-sm leading-relaxed text-slate-400">

@@ -185,8 +185,104 @@ class ConnectorRuntime:
 
     def _require_session(self) -> None:
         self._require_profile()
-        if not self.bound or len(self.cookie_jar) == 0:
-            raise ConnectorError("AUTH_REQUIRED", "尚未绑定校园账号或会话已过期，请先调用 auth_bind")
+        if self.bound and len(self.cookie_jar) > 0:
+            return
+        if self._silent_relogin():
+            return
+        last_error = getattr(self, "_last_relogin_error", None)
+        if last_error is not None and last_error.kind in {"CAPTCHA_REQUIRED", "MFA_REQUIRED"}:
+            raise ConnectorError(
+                "AUTH_REQUIRED", "登录会话已过期，且登录需要验证码/二次验证，请重新绑定校园账号"
+            )
+        raise ConnectorError("AUTH_REQUIRED", "尚未绑定校园账号或会话已过期，请先调用 auth_bind")
+
+    def _silent_relogin(self) -> bool:
+        """会话失效时从本机凭据库读取账号密码自动重登一次（不绕过验证码/MFA，错误密码即停）。"""
+        if self.profile is None or self._cas is None:
+            return False
+        if getattr(self, "_relogin_running", False):
+            return False
+        self._last_relogin_error = None
+        try:
+            stored = self.secret_store.get_secret(self._secret_key())
+        except ConnectorError:
+            stored = None
+        if not stored:
+            return False
+        try:
+            payload = json.loads(stored)
+        except (json.JSONDecodeError, TypeError):
+            return False
+        if not isinstance(payload, dict):
+            return False
+        username = str(payload.get("username") or "").strip()
+        password = str(payload.get("password") or "")
+        if not username or not password:
+            return False
+        self._relogin_running = True
+        started = time.perf_counter()
+        try:
+            self.cookie_jar.clear()
+            self._cas.login(username, password)
+            self.bound = True
+            if not self.masked_account:
+                self.masked_account = mask_account(username)
+            self.audit.record(
+                "auth.relogin",
+                capability="auth.bind",
+                ok=True,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            return True
+        except ConnectorError as exc:
+            self.cookie_jar.clear()
+            self.bound = False
+            self._last_relogin_error = exc
+            self.audit.record(
+                "auth.relogin",
+                capability="auth.bind",
+                ok=False,
+                error_kind=exc.kind,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            if exc.kind == "AUTH_FAILED":
+                # 密码已变更/失效：清除本机凭据，避免后续调用重复尝试导致锁号
+                try:
+                    self.secret_store.delete_secret(self._secret_key())
+                except ConnectorError:
+                    pass
+            return False
+        except Exception:  # noqa: BLE001 - 自动重登失败不泄露内部细节
+            self.cookie_jar.clear()
+            self.bound = False
+            self.audit.record(
+                "auth.relogin",
+                capability="auth.bind",
+                ok=False,
+                error_kind="INTERNAL",
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            return False
+        finally:
+            self._relogin_running = False
+
+    def _with_session(self, operation: Callable[[], Any]) -> Any:
+        """执行教务只读操作；遇到 AUTH_REQUIRED（会话过期/401/403）时自动重登一次并重试一次。"""
+        self._require_session()
+        try:
+            return operation()
+        except ConnectorError as exc:
+            if exc.kind != "AUTH_REQUIRED":
+                raise
+            self.bound = False
+            if not self._silent_relogin():
+                last_error = getattr(self, "_last_relogin_error", None)
+                if last_error is not None and last_error.kind in {"CAPTCHA_REQUIRED", "MFA_REQUIRED"}:
+                    message = "登录会话已失效，且自动重登需要验证码/二次验证，请重新绑定校园账号"
+                else:
+                    message = "登录会话已失效，自动重新登录失败，请重新绑定校园账号"
+                raise ConnectorError("AUTH_REQUIRED", message) from exc
+            return operation()
 
     # ---- 自助适配器只读诊断（P1-H，见 ADR-0015） ----
 
@@ -397,10 +493,10 @@ class ConnectorRuntime:
         week: int | None = None,
     ) -> dict[str, Any]:
         def run() -> dict[str, Any]:
-            self._require_session()
-            if self._academic is None:
+            academic = self._academic
+            if academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            courses = self._academic.fetch_schedule(term)
+            courses = self._with_session(lambda: academic.fetch_schedule(term))
             today = self._today()
             today_calendar = self._calendar_data(today)
             target_week = week or int(today_calendar["teachingWeek"])
@@ -437,10 +533,10 @@ class ConnectorRuntime:
 
     def academic_get_grades(self, term: dict[str, Any] | None = None) -> dict[str, Any]:
         def run() -> dict[str, Any]:
-            self._require_session()
-            if self._academic is None:
+            academic = self._academic
+            if academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            items, weighted = self._academic.fetch_grades(term)
+            items, weighted = self._with_session(lambda: academic.fetch_grades(term))
             data: dict[str, Any] = {"term": self._term_label(term), "items": items}
             if weighted is not None:
                 data["weightedGpa"] = weighted
@@ -450,10 +546,10 @@ class ConnectorRuntime:
 
     def academic_get_exams(self, term: dict[str, Any] | None = None) -> dict[str, Any]:
         def run() -> dict[str, Any]:
-            self._require_session()
-            if self._academic is None:
+            academic = self._academic
+            if academic is None:
                 raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
-            items = self._academic.fetch_exams(term)
+            items = self._with_session(lambda: academic.fetch_exams(term))
             return {"term": self._term_label(term), "items": items}
 
         return self._run("academic.exams", "academic.exams", run)

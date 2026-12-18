@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.domains.admin.adapter import router as admin_adapter_router
 from app.domains.admin.approvals import router as admin_approvals_router
 from app.domains.admin.auth import router as admin_auth_router
 from app.domains.admin.calendar import router as admin_calendar_router
@@ -37,6 +38,7 @@ router.include_router(admin_auth_router)
 router.include_router(admin_users_router)
 router.include_router(admin_approvals_router)
 router.include_router(admin_calendar_router)
+router.include_router(admin_adapter_router)
 router.include_router(admin_knowledge_router)
 router.include_router(admin_policy_router)
 router.include_router(release_router)

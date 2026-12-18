@@ -387,6 +387,31 @@ def update_adapter(
     _ensure_not_banned(user)
     if not is_maintainer(session, school.id, user.id):
         raise ProblemError("FORBIDDEN", "仅该校维护者可更新适配器配置")
+    return _persist_adapter_update(
+        session, school, payload, actor_type="user", actor_id=str(user.id)
+    )
+
+
+def update_adapter_by_admin(
+    session: Session,
+    school: School,
+    admin_actor_id: str,
+    payload: SchoolSelfAdapterConfig,
+) -> SchoolProfile:
+    """管理台维护者（platform_admin 或本校 school_admin）更新自建学校适配器配置。"""
+    return _persist_adapter_update(
+        session, school, payload, actor_type="admin", actor_id=admin_actor_id
+    )
+
+
+def _persist_adapter_update(
+    session: Session,
+    school: School,
+    payload: SchoolSelfAdapterConfig,
+    *,
+    actor_type: str,
+    actor_id: str,
+) -> SchoolProfile:
     now = utcnow()
     config_json = payload.to_config_dict()
     capabilities = derive_capabilities(config_json)
@@ -423,8 +448,8 @@ def update_adapter(
     community_service.write_audit(
         session,
         school_id=school.id,
-        actor_type="user",
-        actor_id=str(user.id),
+        actor_type=actor_type,
+        actor_id=actor_id,
         action="school.adapter.update",
         target=f"school:{school.slug}",
         detail={

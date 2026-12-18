@@ -40,6 +40,10 @@ import type {
   LoginRequest,
   LoginResult,
   MarkAllReadResult,
+  ModelSettingsInput,
+  ModelSettingsResult,
+  ModelTestInput,
+  ModelTestResult,
   MyApplicationListResult,
   NotificationListResult,
   OkErrorResult,
@@ -94,6 +98,7 @@ import {
 import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/store'
 import { verifyUpdateResponse } from './update'
 import type { TimetableService } from './timetable/service'
+import type { ModelConfigService } from './model-config'
 
 export interface DesktopServices {
   info: () => AppInfo
@@ -118,6 +123,8 @@ export interface DesktopServices {
   downloadUpdate?: (input: UpdateDownloadInput) => Promise<UpdateDownloadResult>
   /** P1-I：启动已校验的本机更新安装包 */
   installUpdate?: (input: UpdateInstallInput) => Promise<UpdateInstallResult>
+  /** BYOK：自定义模型设置（API Key 经系统安全存储加密保存；真实模式由本地 agent-runtime 直连） */
+  modelConfig?: ModelConfigService
 }
 
 export interface IpcDeps {
@@ -518,6 +525,28 @@ export function createIpcHandlers(
       if (!deps.isAllowedExternalUrl(url)) return { ok: false }
       await deps.openExternal(url)
       return { ok: true }
+    },
+
+    'campus:model:get': async (): Promise<ModelSettingsResult> => {
+      const service = services.modelConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      return { ok: true, config: service.get() }
+    },
+
+    'campus:model:set': async (payload): Promise<ModelSettingsResult> => {
+      const service = services.modelConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      return service.set(payload as ModelSettingsInput)
+    },
+
+    'campus:model:test': async (payload): Promise<ModelTestResult> => {
+      const service = services.modelConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      try {
+        return await service.test(payload as ModelTestInput)
+      } catch {
+        return { ok: false, error: wireErrorOf('INTERNAL') }
+      }
     },
 
     'campus:update:check': async (payload): Promise<UpdateCheckResult> => {
