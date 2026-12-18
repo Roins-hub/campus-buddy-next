@@ -8,6 +8,7 @@
 :root {
   color-scheme: light;
   --app-bg: #f6f6f4;
+  --shell-bg: #e8e8e4;
   --sidebar-bg: #ffffff;
   --surface: #ffffff;
   --surface-subtle: #f7f7f5;
@@ -51,6 +52,7 @@
   :root:not([data-theme='light']) {
     color-scheme: dark;
     --app-bg: #141413;
+    --shell-bg: #0d0d0c;
     --sidebar-bg: #1a1a18;
     --surface: #1d1d1b;
     --surface-subtle: #232321;
@@ -91,6 +93,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   --app-bg: #141413;
+  --shell-bg: #0d0d0c;
   --sidebar-bg: #1a1a18;
   --surface: #1d1d1b;
   --surface-subtle: #232321;
@@ -130,6 +133,7 @@
 @theme inline {
   --font-sans: var(--font-app);
   --color-app: var(--app-bg);
+  --color-shell: var(--shell-bg);
   --color-sidebar: var(--sidebar-bg);
   --color-surface: var(--surface);
   --color-panel: var(--surface-subtle);
@@ -181,11 +185,11 @@
 
   body {
     margin: 0;
-    background-color: var(--app-bg);
+    background-color: var(--shell-bg);
     color: var(--ink);
     font-family: var(--font-app);
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.55;
   }
 
   button,
@@ -420,6 +424,97 @@
   );
   background-size: 200% 100%;
   animation: ds-shimmer 1.4s linear infinite;
+}
+
+/* ---------------------------------------------------------------------------
+ * 全局布局基元：反色焦点面板（浅色主题为墨黑、深色主题自动反转为暖白）、
+ * 可交互卡片悬浮反馈与工作台画布层次。
+ * ------------------------------------------------------------------------- */
+.ds-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ds-hero::before,
+.ds-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.ds-hero::before {
+  background:
+    radial-gradient(
+      115% 115% at 100% 0%,
+      color-mix(in srgb, var(--accent-ink) 18%, transparent) 0%,
+      transparent 55%
+    ),
+    radial-gradient(
+      75% 90% at 0% 100%,
+      color-mix(in srgb, var(--accent-ink) 9%, transparent) 0%,
+      transparent 60%
+    );
+}
+
+.ds-hero::after {
+  opacity: 0.7;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--accent-ink) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent-ink) 9%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(72% 92% at 96% 6%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(72% 92% at 96% 6%, #000 0%, transparent 72%);
+}
+
+.ds-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ds-hero-rule {
+  border-color: color-mix(in srgb, var(--accent-ink) 16%, transparent);
+}
+
+.ds-lift {
+  transition:
+    transform 220ms var(--ds-ease-out),
+    box-shadow 220ms var(--ds-ease-out),
+    border-color 200ms var(--ds-ease-out),
+    background-color 200ms var(--ds-ease-out);
+}
+
+.ds-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
+}
+
+.ds-shell-shadow {
+  box-shadow:
+    0 1px 2px rgb(20 20 19 / 0.04),
+    0 18px 48px -28px rgb(20 20 19 / 0.24);
+}
+
+:root[data-theme='dark'] .ds-shell-shadow {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 24px 60px -32px rgb(0 0 0 / 0.72);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ds-shell-shadow {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.4),
+      0 24px 60px -32px rgb(0 0 0 / 0.72);
+  }
 }
 
 /* 按压反馈：按钮与可点击卡片轻微缩放；卡片悬停轻微上浮（原项目 press/drag 反馈的克制动效） */

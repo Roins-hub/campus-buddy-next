@@ -66,27 +66,88 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
     }
   }
 
+  const brand = (
+    <div className="flex items-center gap-3">
+      <img
+        src={campusIcon}
+        alt=""
+        className="h-10 w-10 rounded-[12px] border border-hairline bg-surface p-0.5 shadow-ds-elevated"
+      />
+      <div>
+        <p className="text-[10px] font-semibold tracking-[0.2em] text-muted uppercase">
+          CAMPUS BUDDY
+        </p>
+        <p className="text-[15px] leading-5 font-semibold tracking-tight">校园搭子</p>
+      </div>
+    </div>
+  )
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
-      <div className="w-full max-w-[420px]">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          <img src={campusIcon} alt="" className="h-14 w-14 rounded-2xl shadow-ds-elevated" />
+    <main className="grid min-h-screen gap-3 bg-shell p-3 text-ink min-[900px]:grid-cols-[1.04fr_0.96fr]">
+      <section className="ds-hero hidden flex-col justify-between rounded-[26px] p-9 min-[900px]:flex xl:p-11">
+        <div className="flex items-center gap-3">
+          <img
+            src={campusIcon}
+            alt=""
+            className="h-10 w-10 rounded-[12px] border border-accent-ink/15 bg-accent-ink/10 p-0.5"
+          />
           <div>
-            <p className="text-[10px] font-semibold tracking-[0.24em] text-muted uppercase">
+            <p className="text-[10px] font-semibold tracking-[0.2em] text-accent-ink/60 uppercase">
               CAMPUS BUDDY
             </p>
-            <h1 className="mt-1 text-[22px] leading-8 font-semibold tracking-tight">
-              登录校园搭子
-            </h1>
+            <p className="text-[15px] leading-5 font-semibold tracking-tight text-accent-ink">
+              校园搭子
+            </p>
           </div>
         </div>
-        <div className="ds-dialog-in rounded-3xl border border-hairline bg-surface p-7 shadow-ds-pop">
-          <p className="text-[13px] leading-relaxed text-muted">
-            默认使用本机设备账号（无需邮箱）。退出登录后可用邮箱验证码重新登录；当前为演示环境，验证码固定为
-            123456。
-          </p>
 
-          <div className="mt-6 flex flex-col gap-4">
+        <div className="max-w-[420px]">
+          <p className="text-[10.5px] font-semibold tracking-[0.18em] text-accent-ink/60 uppercase">
+            DESKTOP WORKSPACE
+          </p>
+          <h1 className="mt-3 text-[38px] leading-[46px] font-semibold tracking-[-0.04em] xl:text-[44px] xl:leading-[52px]">
+            回到你的
+            <br />
+            校园工作台。
+          </h1>
+          <p className="mt-4 max-w-[360px] text-[13.5px] leading-relaxed text-accent-ink/70">
+            课表、成绩、考试与校内制度检索，收进一个安静的本机工作台。只读查询，凭据只保存在本机。
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4 border-t border-accent-ink/15 pt-5">
+          {[
+            { title: '只读查询', detail: '不代提交任何申请' },
+            { title: '本机存储', detail: '凭据与 API Key 不上云' },
+            { title: '桌面优先', detail: '助手、课表与校园广场' }
+          ].map((item) => (
+            <div key={item.title}>
+              <p className="text-[13px] font-semibold text-accent-ink">{item.title}</p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-accent-ink/60">
+                {item.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex items-center justify-center rounded-[26px] border border-hairline bg-app px-6 py-10 shadow-ds-elevated sm:px-10">
+        <div className="w-full max-w-[380px]">
+          <div className="min-[900px]:hidden">{brand}</div>
+          <div className="mt-8 min-[900px]:mt-0">
+            <p className="text-[10.5px] font-semibold tracking-[0.18em] text-muted uppercase">
+              LOGIN
+            </p>
+            <h2 className="mt-2 text-[28px] leading-[34px] font-semibold tracking-[-0.035em]">
+              登录校园搭子
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted">
+              默认使用本机设备账号（无需邮箱）。退出登录后可用邮箱验证码重新登录；当前为演示环境，验证码固定为
+              123456。
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-4 rounded-[22px] border border-hairline bg-surface p-6 shadow-ds-elevated">
             <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
               邮箱
               <input
@@ -119,7 +180,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
               </div>
             </label>
 
-            {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
+            {hint ? <p className="text-[12px] leading-relaxed text-muted">{hint}</p> : null}
             {error ? (
               <p role="alert" className="text-[13px] text-danger">
                 {describeError(error)}
@@ -128,18 +189,19 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
 
             <button
               type="button"
-              className={`${btnPrimary} mt-1 w-full`}
+              className={`${btnPrimary} mt-0.5 h-10 w-full`}
               disabled={submitting}
               onClick={() => void submit()}
             >
               {submitting ? '登录中…' : '登录'}
             </button>
           </div>
+
+          <p className="mt-4 text-center text-[11.5px] leading-relaxed text-subtle-ink">
+            校园账号密码只在本机绑定页输入，不会上传云端
+          </p>
         </div>
-        <p className="mt-4 text-center text-[11px] text-subtle-ink">
-          校园账号密码只在本机绑定页输入，不会上传云端
-        </p>
-      </div>
+      </section>
     </main>
   )
 }
