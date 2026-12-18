@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, Menu, Notification, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, Notification, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
 import type {
@@ -108,7 +108,7 @@ function createMainWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     title: '校园搭子',
-    backgroundColor: '#0b1120',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1a18' : '#f7f6f4',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -144,12 +144,14 @@ function openBindWindow(url: string): () => void {
   const bindWindow = new BrowserWindow({
     parent: mainWindow ?? undefined,
     modal: true,
-    width: 520,
-    height: 640,
+    width: 560,
+    height: 700,
+    minWidth: 460,
+    minHeight: 560,
     show: false,
-    title: '校园账号绑定',
+    title: '校园搭子 · 校园账号绑定',
     autoHideMenuBar: true,
-    backgroundColor: '#0b1120',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1a18' : '#f7f6f4',
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
