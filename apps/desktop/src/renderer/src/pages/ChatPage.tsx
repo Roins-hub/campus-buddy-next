@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react
 import { describeError } from '../../../shared/errors'
 import type { ChatCitation, ConnectorStatus, SchoolItem } from '../../../shared/ipc-types'
 import { applyChatEvent, type ChatMessage, type ToolCardState } from '../chat-model'
-import { NavIcon } from '../components/Icons'
 import { Badge, btnGhost, btnPrimary, btnSecondary, capabilityLabels, PageHeading } from '../ui'
 
 interface ChatPageProps {
@@ -304,9 +303,9 @@ export function ChatPage({
         />
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 gap-8 overflow-hidden px-9 xl:gap-10 xl:px-12">
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-9 pb-4 xl:px-12">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-4">
             <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
               {noticeAcknowledged === false ? (
                 <div className="rounded-[24px] bg-warning-bg p-6 sm:p-7">
@@ -470,7 +469,7 @@ export function ChatPage({
             </div>
           </div>
 
-          <div className="shrink-0 px-9 pt-2 pb-7 xl:px-12">
+          <div className="shrink-0 pt-2 pb-7">
             <div className="mx-auto w-full max-w-[760px]">
               {sendError ? (
                 <p role="alert" className="mb-3 px-2 text-[13px] text-danger">
@@ -518,7 +517,7 @@ export function ChatPage({
           </div>
         </section>
 
-        <aside className="hidden w-[264px] shrink-0 flex-col gap-6 overflow-y-auto py-2 pl-7 pr-0 min-[1160px]:flex">
+        <aside className="hidden w-[268px] shrink-0 flex-col gap-6 pt-2 pb-7 min-[1160px]:flex">
           <div className="ds-hero shrink-0 rounded-[24px] p-5">
             <p className="text-[12px] font-medium text-accent-ink/60">当前空间</p>
             <div className="mt-3.5 flex items-center gap-3">
@@ -574,10 +573,7 @@ export function ChatPage({
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 px-1">
-            <div className="flex items-center gap-2">
-              <NavIcon name="theme" className="h-4 w-4 text-subtle-ink" />
-              <p className="text-[13px] font-medium text-ink-2">对话模型</p>
-            </div>
+            <p className="text-[13px] font-medium text-ink-2">对话模型</p>
             <p className="truncate text-[14px] font-medium text-ink">
               {byokModel ?? '默认模型网关'}
             </p>
