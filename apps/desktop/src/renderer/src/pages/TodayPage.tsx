@@ -45,13 +45,13 @@ function QuickLinkGrid({
         <button
           key={item.id}
           type="button"
-          className={`ds-lift flex items-center gap-2.5 rounded-[14px] border border-hairline px-3 py-2.5 text-left text-[12.5px] font-medium text-ink-2 ${
-            tone === 'panel' ? 'bg-surface' : 'bg-panel'
+          className={`ds-lift flex items-center gap-3 rounded-[16px] px-4 py-3.5 text-left text-[13px] font-medium text-ink-2 ${
+            tone === 'panel' ? 'bg-panel hover:bg-hover' : 'bg-panel hover:bg-hover'
           }`}
           onClick={() => onNavigate?.(item.id)}
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border border-hairline bg-surface text-ink">
-            <NavIcon name={item.icon} className="h-3.5 w-3.5" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-surface text-ink">
+            <NavIcon name={item.icon} className="h-4 w-4" />
           </span>
           {item.label}
         </button>
@@ -118,16 +118,15 @@ export function TodayPage({
     : null
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="今天"
-        eyebrow="TODAY OVERVIEW"
         description={`${school.name} · ${school.campuses.map((campus) => campus.name).join(' / ') || '主校区'}`}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_336px] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-5">
-          <section className="ds-hero flex min-h-[236px] flex-col justify-between gap-6 rounded-[24px] p-6">
+      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_336px] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-10">
+          <section className="ds-hero flex min-h-[264px] flex-col justify-between gap-7 rounded-[28px] p-8">
             {calendar ? (
               <>
                 <div className="flex items-center justify-between gap-3">
@@ -145,14 +144,14 @@ export function TodayPage({
                   </button>
                 </div>
                 <div>
-                  <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                    <p className="text-[40px] leading-none font-semibold tracking-[-0.045em] tabular-nums sm:text-[46px]">
+                  <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+                    <p className="text-[46px] leading-none font-semibold tracking-[-0.045em] tabular-nums sm:text-[54px]">
                       {calendar.date}
                     </p>
-                    <div className="pb-0.5">
-                      <p className="text-[14px] leading-5 font-medium">{weekdayLabel}</p>
+                    <div className="pb-1">
+                      <p className="text-[15px] leading-6 font-medium">{weekdayLabel}</p>
                       {typeof calendar.teachingWeek === 'number' ? (
-                        <p className="text-[12px] text-accent-ink/60">
+                        <p className="text-[13px] text-accent-ink/60">
                           第 {calendar.teachingWeek} 教学周
                         </p>
                       ) : null}
@@ -160,7 +159,7 @@ export function TodayPage({
                   </div>
                 </div>
                 {calendar.calendarNote ? (
-                  <p className="border-t border-accent-ink/15 pt-4 text-[12px] leading-relaxed text-accent-ink/65">
+                  <p className="text-[13px] leading-relaxed text-accent-ink/60">
                     {calendar.calendarNote}
                   </p>
                 ) : null}
@@ -200,35 +199,32 @@ export function TodayPage({
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section className="flex flex-col gap-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                  SCHEDULE
-                </p>
-                <h3 className="mt-1 text-[18px] leading-6 font-semibold tracking-tight text-ink">
-                  今日课程
-                </h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-[20px] leading-7 font-semibold tracking-tight text-ink">
+                今日课程
+              </h3>
+              <div className="flex flex-wrap items-center gap-2.5">
                 {schedule?.source === 'manual_import' ? (
                   <Badge tone="amber">来自手工导入</Badge>
                 ) : null}
-                {schedule ? <Badge>{courses.length} 门课</Badge> : null}
+                {schedule ? (
+                  <span className="text-[13px] text-muted">{courses.length} 门课</span>
+                ) : null}
               </div>
             </div>
 
             {loading && !schedule ? (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-4">
                 {[0, 1, 2].map((item) => (
                   <div
                     key={item}
-                    className="flex items-center gap-4 rounded-[20px] border border-hairline bg-surface p-4"
+                    className="flex items-center gap-5 rounded-[22px] bg-surface p-5 shadow-ds-elevated"
                   >
-                    <div className="ds-skeleton h-[58px] w-16 shrink-0" />
+                    <div className="ds-skeleton h-16 w-[68px] shrink-0 rounded-[16px]" />
                     <div className="flex-1">
-                      <div className="ds-skeleton h-4 w-2/5" />
-                      <div className="ds-skeleton mt-2 h-3 w-3/5" />
+                      <div className="ds-skeleton h-4 w-2/5 rounded-full" />
+                      <div className="ds-skeleton mt-3 h-3 w-3/5 rounded-full" />
                     </div>
                   </div>
                 ))}
@@ -244,7 +240,7 @@ export function TodayPage({
                   action={
                     <button
                       type="button"
-                      className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                      className={`${btnSecondary} h-9 px-4 text-[13px]`}
                       onClick={() => onNavigate?.('schedule')}
                     >
                       查看课表
@@ -252,31 +248,24 @@ export function TodayPage({
                   }
                 />
               ) : (
-                <div className="ds-stagger flex flex-col gap-2.5">
+                <div className="ds-stagger flex flex-col gap-4">
                   {courses.map((course, index) => (
                     <article
                       key={`${course.name}-${course.periods}-${index}`}
-                      className="ds-lift flex items-center gap-4 rounded-[20px] border border-hairline bg-surface p-4 shadow-ds-elevated"
+                      className="ds-lift flex items-center gap-5 rounded-[22px] bg-surface p-5 shadow-ds-elevated"
                     >
-                      <div className="flex h-[58px] w-[64px] shrink-0 flex-col items-center justify-center rounded-[14px] border border-hairline bg-panel">
-                        <span className="text-[10px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
-                          节次
-                        </span>
-                        <span className="max-w-full truncate px-1 text-[14px] font-semibold text-ink">
+                      <div className="flex h-16 w-[68px] shrink-0 flex-col items-center justify-center rounded-[16px] bg-panel">
+                        <span className="text-[10.5px] font-medium text-muted">节次</span>
+                        <span className="mt-0.5 max-w-full truncate px-1 text-[15px] font-semibold text-ink">
                           {course.periods || '待定'}
                         </span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="text-[10.5px] font-semibold tabular-nums text-subtle-ink">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                          <h4 className="truncate text-[16px] leading-6 font-semibold tracking-tight text-ink">
-                            {course.name}
-                          </h4>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
-                          {course.location ? <span>地点 {course.location}</span> : null}
+                        <h4 className="truncate text-[17px] leading-6 font-semibold tracking-tight text-ink">
+                          {course.name}
+                        </h4>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+                          {course.location ? <span>{course.location}</span> : null}
                           {course.teacher ? <span>{course.teacher}</span> : null}
                           {!course.location && !course.teacher ? (
                             <span>地点与教师未填写</span>
@@ -284,10 +273,10 @@ export function TodayPage({
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <Badge>
+                        <span className="text-[13px] font-medium text-ink-2">
                           {WEEKDAY_NAMES[course.weekday] ?? `周${course.weekday}`}
-                        </Badge>
-                        <span className="text-[11px] text-subtle-ink">
+                        </span>
+                        <span className="text-[12px] text-subtle-ink">
                           周次 {course.weeks || '—'}
                         </span>
                       </div>
@@ -337,41 +326,37 @@ export function TodayPage({
                 onBind={onBind}
                 onLogout={onLogoutBind}
               />
-              <Card className="flex flex-col gap-3">
-                <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                  快捷入口
-                </p>
+              <Card className="flex flex-col gap-4">
+                <p className="text-[13px] text-muted">快捷入口</p>
                 <QuickLinkGrid tone="panel" onNavigate={onNavigate} />
               </Card>
             </>
           ) : (
-            <Card className="flex flex-col gap-4">
+            <Card className="flex flex-col gap-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                    今日概览
-                  </p>
-                  <h3 className="mt-1 text-[16px] font-semibold tracking-tight text-ink">
+                  <p className="text-[13px] text-muted">今日概览</p>
+                  <h3 className="mt-1.5 text-[18px] font-semibold tracking-tight text-ink">
                     今天的节奏
                   </h3>
                 </div>
-                <span className="inline-flex items-baseline gap-1 text-[30px] leading-none font-semibold tracking-[-0.04em] tabular-nums text-ink">
+                <span className="inline-flex items-baseline gap-1.5 text-[34px] leading-none font-semibold tracking-[-0.04em] tabular-nums text-ink">
                   {courses.length}
-                  <span className="text-[11px] font-medium text-muted">门课</span>
+                  <span className="text-[12px] font-medium text-muted">门课</span>
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-[14px] border border-hairline bg-panel p-3">
-                  <p className="text-[10.5px] font-medium text-muted">教学周</p>
-                  <p className="mt-1 text-[14px] font-semibold text-ink">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-[18px] bg-panel p-4">
+                  <p className="text-[12px] text-muted">教学周</p>
+                  <p className="mt-1.5 text-[15px] font-semibold text-ink">
                     {typeof calendar?.teachingWeek === 'number'
                       ? `第 ${calendar.teachingWeek} 周`
                       : '未确定'}
                   </p>
                 </div>
-                <div className="rounded-[14px] border border-hairline bg-panel p-3">
-                  <p className="text-[10.5px] font-medium text-muted">数据来源</p>
-                  <p className="mt-1 text-[14px] font-semibold text-ink">
+                <div className="rounded-[18px] bg-panel p-4">
+                  <p className="text-[12px] text-muted">数据来源</p>
+                  <p className="mt-1.5 text-[15px] font-semibold text-ink">
                     {schedule?.source === 'manual_import'
                       ? '手工导入'
                       : schedule?.source === 'school_system'
@@ -381,26 +366,22 @@ export function TodayPage({
                 </div>
               </div>
               {nextCourse ? (
-                <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
-                  <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
-                    下一门课
-                  </p>
-                  <p className="mt-1 text-[14px] font-semibold text-ink">{nextCourse.name}</p>
-                  <p className="mt-0.5 text-[12px] text-muted">
+                <div className="rounded-[18px] bg-panel p-4">
+                  <p className="text-[12px] text-muted">下一门课</p>
+                  <p className="mt-1.5 text-[15px] font-semibold text-ink">{nextCourse.name}</p>
+                  <p className="mt-1 text-[12.5px] text-muted">
                     {nextCourse.periods || '时间未填写'}
                     {nextCourse.location ? ` · ${nextCourse.location}` : ''}
                   </p>
                 </div>
               ) : (
-                <div className="rounded-[14px] border border-dashed border-hairline-strong bg-panel/50 p-3.5 text-[12.5px] text-muted">
+                <p className="text-[13px] leading-relaxed text-muted">
                   {schedule ? '今天没有排课，留点时间给自己。' : '正在读取今日课程…'}
-                </div>
+                </p>
               )}
               <div>
-                <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                  快捷入口
-                </p>
-                <div className="mt-2">
+                <p className="text-[13px] text-muted">快捷入口</p>
+                <div className="mt-3">
                   <QuickLinkGrid tone="panel" onNavigate={onNavigate} />
                 </div>
               </div>

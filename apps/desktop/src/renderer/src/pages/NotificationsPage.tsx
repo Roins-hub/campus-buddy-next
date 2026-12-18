@@ -101,19 +101,17 @@ export function NotificationsPage({
   }
 
   const filteredItems = onlyUnread ? items.filter((item) => !item.read) : items
-  const readRatio = items.length > 0 ? Math.round(((items.length - unread) / items.length) * 100) : 100
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="通知"
-        eyebrow="INBOX"
         description="报名、审核、举报与申诉结果会在这里提醒；点击通知可定位到对应帖子并标记已读。"
         actions={
           <>
             <button
               type="button"
-              className={`${btnSecondary} h-8 px-3 text-[12px]`}
+              className={`${btnSecondary} h-9 px-4 text-[13px]`}
               disabled={loading}
               onClick={() => void load()}
             >
@@ -121,7 +119,7 @@ export function NotificationsPage({
             </button>
             <button
               type="button"
-              className={`${btnPrimary} h-8 px-3.5 text-[12px]`}
+              className={`${btnPrimary} h-9 px-4 text-[13px]`}
               disabled={busy || unread === 0}
               onClick={() => void markAllRead()}
             >
@@ -132,46 +130,33 @@ export function NotificationsPage({
       />
 
       {notice ? (
-        <div className="ds-toast-in rounded-[14px] border border-success-border bg-success-bg px-4 py-2.5 text-[13px] text-success">
+        <div className="ds-toast-in rounded-[16px] bg-surface px-5 py-3 text-[13px] text-success shadow-ds-elevated">
           {notice}
         </div>
       ) : null}
       {error ? <ErrorNotice error={error} /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
-        <aside className="flex min-w-0 flex-col gap-3">
-          <section className="ds-hero rounded-[22px] p-5">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-accent-ink/60 uppercase">
-              未读通知
-            </p>
-            <p className="mt-3 text-[46px] leading-none font-semibold tracking-[-0.05em] tabular-nums">
+      <div className="grid gap-8 min-[1100px]:grid-cols-[248px_minmax(0,1fr)] min-[1100px]:items-start min-[1100px]:gap-12">
+        <aside className="flex min-w-0 flex-col gap-7">
+          <section className="ds-hero rounded-[26px] p-7">
+            <p className="text-[13px] font-medium text-accent-ink/60">未读通知</p>
+            <p className="mt-4 text-[56px] leading-none font-semibold tracking-[-0.05em] tabular-nums">
               {unread}
             </p>
-            <p className="mt-2 text-[12px] text-accent-ink/65">
-              共 {items.length} 条通知 · 保留最近 50 条
-            </p>
-            <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-accent-ink/15">
-              <span
-                className="block h-full rounded-full bg-accent-ink transition-[width] duration-500"
-                style={{ width: `${readRatio}%` }}
-              />
-            </div>
-            <p className="mt-2 text-[11px] text-accent-ink/55">
+            <p className="mt-4 text-[13px] leading-relaxed text-accent-ink/65">
+              共 {items.length} 条通知，保留最近 50 条。
               {unread > 0 ? '点击未读通知即可标记已读并定位帖子。' : '全部已读，保持清爽。'}
             </p>
           </section>
 
-          <Card padding="sm" className="flex flex-col gap-2">
-            <p className="px-1 text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-              筛选
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
+          <div className="flex flex-col gap-3 px-1">
+            <div className="inline-flex items-center gap-1 rounded-full bg-panel p-1">
               <button
                 type="button"
-                className={`h-8 rounded-full px-3 text-[12px] font-medium transition-colors ${
+                className={`h-9 flex-1 rounded-full px-4 text-[13px] font-medium transition-colors ${
                   !onlyUnread
                     ? 'bg-accent text-accent-ink shadow-ds-control'
-                    : 'border border-hairline bg-panel text-muted hover:bg-hover hover:text-ink'
+                    : 'text-muted hover:text-ink'
                 }`}
                 onClick={() => setOnlyUnread(false)}
               >
@@ -179,61 +164,52 @@ export function NotificationsPage({
               </button>
               <button
                 type="button"
-                className={`h-8 rounded-full px-3 text-[12px] font-medium transition-colors ${
+                className={`h-9 flex-1 rounded-full px-4 text-[13px] font-medium transition-colors ${
                   onlyUnread
                     ? 'bg-accent text-accent-ink shadow-ds-control'
-                    : 'border border-hairline bg-panel text-muted hover:bg-hover hover:text-ink'
+                    : 'text-muted hover:text-ink'
                 }`}
                 onClick={() => setOnlyUnread(true)}
               >
                 未读 {unread}
               </button>
             </div>
-          </Card>
-
-          <Card padding="sm">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-              处理说明
-            </p>
-            <p className="mt-2 text-[12px] leading-relaxed text-muted">
+            <p className="text-[12.5px] leading-relaxed text-muted">
               点击通知会跳转到对应帖子并标记已读；没有关联帖子的通知只更新已读状态。
             </p>
-          </Card>
+          </div>
         </aside>
 
         <section className="min-w-0">
           {loading && items.length === 0 ? (
-            <Card padding="none" className="overflow-hidden">
+            <div className="flex flex-col gap-6 py-4">
               {[0, 1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="flex items-start gap-3.5 border-b border-hairline p-5 last:border-b-0"
-                >
-                  <div className="ds-skeleton mt-1 h-5 w-5 rounded-full" />
+                <div key={item} className="flex items-start gap-4">
+                  <div className="ds-skeleton mt-1 h-8 w-8 rounded-full" />
                   <div className="flex-1">
                     <div className="ds-skeleton h-4 w-28 rounded-full" />
-                    <div className="ds-skeleton mt-2.5 h-3.5 w-3/4" />
+                    <div className="ds-skeleton mt-3 h-3.5 w-3/4 rounded-full" />
                   </div>
                 </div>
               ))}
-            </Card>
+            </div>
           ) : items.length === 0 ? (
             <EmptyState
-              className="min-h-[360px]"
-              icon={<NavIcon name="notify" className="h-5 w-5" />}
+              className="min-h-[460px]"
+              icon={<NavIcon name="notify" className="h-6 w-6" />}
               text="暂时没有通知"
               hint="申请报名或等待审核结果后，这里会收到提醒。"
             />
           ) : filteredItems.length === 0 ? (
             <EmptyState
-              className="min-h-[360px]"
-              icon={<NavIcon name="notify" className="h-5 w-5" />}
+              className="min-h-[460px]"
+              icon={<NavIcon name="notify" className="h-6 w-6" />}
               text="没有未读通知"
               hint="所有通知都已处理完毕。"
               action={
                 <button
                   type="button"
-                  className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                  className={`${btnSecondary} h-9 px-4 text-[13px]`}
                   onClick={() => setOnlyUnread(false)}
                 >
                   查看全部通知
@@ -242,56 +218,53 @@ export function NotificationsPage({
             />
           ) : (
             <Card padding="none" className="overflow-hidden">
-              <div className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[15px] font-semibold tracking-tight text-ink">
+              <div className="flex items-center justify-between gap-3 px-7 py-5">
+                <div className="flex items-center gap-3">
+                  <h3 className="text-[17px] font-semibold tracking-tight text-ink">
                     {onlyUnread ? '未读通知' : '全部通知'}
                   </h3>
-                  <Badge>{filteredItems.length} 条</Badge>
+                  <span className="text-[12.5px] text-muted">{filteredItems.length} 条</span>
                 </div>
-                <span className="text-[11.5px] text-subtle-ink">
+                <span className="text-[12px] text-subtle-ink">
                   {onlyUnread ? '仅显示未读' : '按时间倒序'}
                 </span>
               </div>
-              <div className="ds-stagger divide-y divide-hairline">
+              <div className="ds-stagger flex flex-col gap-1 px-3 pb-3">
                 {filteredItems.map((item) => {
                   const postId = parseNotificationPostId(item.link)
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className={`group flex w-full items-start gap-3.5 px-5 py-4 text-left transition-colors hover:bg-hover/70 ${
-                        item.read ? '' : 'bg-accent-subtle'
+                      className={`group flex w-full items-start gap-4 rounded-[18px] px-4 py-5 text-left transition-colors hover:bg-hover ${
+                        item.read ? '' : 'bg-panel'
                       }`}
                       onClick={() => void handleClick(item)}
                     >
-                      <span className="mt-1.5 flex h-5 w-5 shrink-0 items-center justify-center">
+                      <span className="mt-2 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
                         {!item.read ? (
-                          <span
-                            aria-label="未读"
-                            className="h-2 w-2 rounded-full bg-accent ring-4 ring-accent-subtle"
-                          />
+                          <span aria-label="未读" className="h-2 w-2 rounded-full bg-accent" />
                         ) : (
-                          <span className="h-1.5 w-1.5 rounded-full border border-hairline-strong" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-hairline-strong" />
                         )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex flex-wrap items-center gap-2">
+                          <span className="flex flex-wrap items-center gap-2.5">
                             <Badge tone={notificationTone(item.type)}>{item.title}</Badge>
                             {postId ? (
-                              <span className="text-[11.5px] font-medium text-ink-2">
+                              <span className="text-[12px] font-medium text-ink-2">
                                 点击查看帖子
                               </span>
                             ) : null}
                           </span>
-                          <span className="text-[11px] tabular-nums text-subtle-ink">
+                          <span className="text-[12px] tabular-nums text-subtle-ink">
                             {formatDateTime(item.createdAt)}
                           </span>
                         </span>
                         {item.body ? (
                           <span
-                            className={`mt-2 block text-[13px] leading-relaxed ${
+                            className={`mt-2.5 block text-[13.5px] leading-relaxed ${
                               item.read ? 'text-muted' : 'font-medium text-ink'
                             }`}
                           >
@@ -302,7 +275,7 @@ export function NotificationsPage({
                       {postId ? (
                         <span
                           aria-hidden
-                          className="mt-0.5 shrink-0 text-subtle-ink transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                          className="mt-1 shrink-0 text-subtle-ink transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
                         >
                           →
                         </span>

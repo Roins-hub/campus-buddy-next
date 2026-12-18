@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, Notification, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Notification, safeStorage, shell } from 'electron'
 
 import { isoDateOf } from '../shared/format'
 import type {
@@ -106,6 +106,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1000,
     minHeight: 680,
     show: false,
+    autoHideMenuBar: true,
     title: '校园搭子',
     backgroundColor: '#0b1120',
     webPreferences: {
@@ -406,6 +407,7 @@ function errorUnsupportedDiagnosis(): AdapterDiagnosisResult {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
   services = buildServices()
   mainWindow = createMainWindow()
 

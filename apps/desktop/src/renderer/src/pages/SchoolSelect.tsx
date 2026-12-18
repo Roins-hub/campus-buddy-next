@@ -495,10 +495,7 @@ export function SchoolSelect({
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[10.5px] font-semibold tracking-[0.18em] text-muted uppercase">
-            SCHOOL DIRECTORY
-          </p>
-          <h1 className="mt-1.5 text-[22px] leading-7 font-semibold tracking-[-0.03em] text-ink">
+          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.03em] text-ink">
             {title}
           </h1>
           <p className="mt-1 max-w-[720px] text-[12.5px] leading-relaxed text-muted">{description}</p>
@@ -770,16 +767,16 @@ export function SchoolSelect({
         </Card>
       ) : null}
 
-      <div className="flex items-center gap-2 rounded-[18px] border border-hairline bg-surface p-2 shadow-ds-elevated">
+      <div className="flex items-center gap-2 rounded-[20px] bg-surface p-2.5 shadow-ds-elevated">
         <input
-          className={`${inputCls} border-transparent bg-panel shadow-none hover:border-transparent focus:border-hairline-strong`}
+          className={inputCls}
           value={query}
           placeholder="搜索学校名称、城市或域名（如 示例 / example.edu.cn）"
           onChange={(event) => setQuery(event.target.value)}
         />
         <button
           type="button"
-          className={`${btnSecondary} h-9 shrink-0 px-4`}
+          className={`${btnSecondary} h-10 shrink-0 px-5`}
           disabled={loading}
           onClick={() => void load(query)}
         >

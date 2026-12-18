@@ -842,3 +842,14 @@ python scripts\validate_contracts.py
 - **验证**：`npm run typecheck`、`npm test`（**106 vitest 通过**，8 组真实集成默认跳过）、`npm run build` 通过；Electron + CDP 实际截图核对浅色/深色主题的助手、今天、课表、广场、通知、导入、我的、隐私与首次选校页面，控制台无错误；确认顶部/输入区/右侧栏已无可见分界横竖线。
 - **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,112,805 bytes，sha256 `61394F0B42A38ACEB883A913B603CF1BD6F64A4775C44957BB07732FD9C10905`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,632,361 bytes，sha256 `ABBE4954C15005B84E3EE641BB58FB4F17D6DADF4A8A48296AA43DD91E225CFF`）。
 - **收尾**：新增 ADR-0020、ADR 索引、桌面端 README 与根 README 同步；分支 `feat/p1-k-desktop-global-layout` → PR → CI 9/9 → merge main。
+
+## 24. 桌面端去网页感二次优化（2026-12-18 更新）
+
+- **用户反馈**：首版重构后仍像网页、布局紧凑、卡片边框像网页嵌入元素，且顶部多了一条横栏；要求参考 Trae 桌面布局，采用大留白、不要挤在一起，并明确「这里不要有个横着栏」。
+- **壳层**：`App.tsx` 改为全幅双栏——外层无 `bg-shell` 留边、无圆角/边框/壳层阴影；侧栏 252px，`--sidebar-bg` 略深于 `--app-bg` 画布（浅色 `#f0efec` / `#f7f6f4`，深色 `#121211` / `#1a1a18`），侧栏学校卡改用浅色 `bg-app/70` 无边框块；**删除主内容区顶部横栏**（面包屑、日期、绑定状态条），页面直接从内容开始；`main/index.ts` 设置 `autoHideMenuBar: true` 并 `Menu.setApplicationMenu(null)` 移除 Electron 原生 File/Edit/View/Window 菜单栏，顶部只保留系统标题栏。
+- **设计基础**：`ui.tsx` 的 `Card` 改为无边框 `rounded-[24px] bg-surface shadow-ds-elevated`（`padding` sm/md/lg = p-5/p-6/p-8）；`Badge` 去边框纯底色；`PageHeading` 移除 `eyebrow`，标题 32px；`EmptyState` 去虚线框与背景，改为无边框居中大留白空态；`btnPrimary/btnSecondary/btnDanger` 40px 高、`btnGhost` 36px；`inputCls` 与 `Select` 触发器改为浅填充无边框、聚焦显现边线；`ErrorNotice/SuccessNotice` 无边框；`--shadow-card` 调整为更柔和的扩散投影。
+- **页面**：全站移除 `eyebrow` 与大写宽字距小标签；根间距提升到 `gap-8`、栅格 `gap-6~12`；今天/课表课程改为无边框 22px 软卡片 + 开放式统计大数字；成绩/考试去内嵌边框，GPA/最近考试 hero 加大；社区频道与筛选去边框并加宽间距；我的分区卡/输入/预设/模型列表去边框；导入编辑卡与格式说明/深色示例侧栏去边框并放大内边距；隐私摘要/同意/导出/删除区去边框并拉大间距；登录分屏与首次选校去浮窗壳层和大写标签；`BindingCard` 重排为无边框大留白分区卡。
+- **助手与通知**：助手页压缩欢迎 hero 与建议卡纵向占用，默认 1240×840 窗口内完整显示 hero、2×2 建议卡与无边框输入卡；右栏三步去边框、子项 `shrink-0` 避免裁切，隐私文案缩短至 3 行内；通知页改为「左侧反色未读概览 + 胶囊筛选 + 说明文字 / 右侧无边框列表或 460px 大留白空态」。
+- **验证**：`npm run typecheck`、`npm test -- --run`（**106 通过**，8 组真实集成默认跳过）、`npm run build` 通过；Electron + CDP 截图核对浅色/深色助手、通知、今天、广场、我的、导入，控制台无错误；确认顶部横栏与菜单栏移除、助手默认窗口完整显示、无虚线框。
+- **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,111,402 bytes，sha256 `3D5DAE7677C376F0BAA44B380CE175A763F15910CB4B67C07768E82ABBE4676F`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,624,570 bytes，sha256 `F9A57DDD73D77EFF6DDF15D01F4D8EE894642D67E40D2625A2D87C82861F9A0C`）。
+- **收尾**：更新 ADR-0020 补充、ADR 索引、桌面端 README、HANDOVER §24；分支 `feat/p1-l-desktop-native-whitespace` → PR → CI → merge main。

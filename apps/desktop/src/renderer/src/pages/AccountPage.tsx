@@ -363,32 +363,29 @@ export function AccountPage({
   const accountLabel = auth.emailMasked ?? '设备账号'
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="我的"
-        eyebrow="ACCOUNT & SETTINGS"
         description="账号、邮箱绑定、校园绑定状态、助手模型与隐私说明。"
       />
 
-      <div className="grid gap-5 min-[1100px]:grid-cols-[216px_minmax(0,1fr)] min-[1100px]:items-start">
-        <aside className="flex min-w-0 flex-col gap-3 min-[1100px]:sticky min-[1100px]:top-0">
-          <div className="ds-hero rounded-[22px] p-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-accent-ink/15 bg-accent-ink/10 text-[17px] font-semibold text-accent-ink">
+      <div className="grid gap-8 min-[1100px]:grid-cols-[210px_minmax(0,1fr)] min-[1100px]:items-start min-[1100px]:gap-10">
+        <aside className="flex min-w-0 flex-col gap-5 min-[1100px]:sticky min-[1100px]:top-0">
+          <div className="ds-hero rounded-[24px] p-5">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] bg-accent-ink/10 text-[18px] font-semibold text-accent-ink">
                 {auth.emailMasked ? auth.emailMasked.slice(0, 1).toUpperCase() : '校'}
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold tracking-[0.16em] text-accent-ink/60 uppercase">
-                  ACCOUNT
-                </p>
-                <p className="mt-0.5 truncate text-[13px] font-semibold text-accent-ink">
+                <p className="text-[12px] text-accent-ink/60">当前账号</p>
+                <p className="mt-1 truncate text-[14px] font-semibold text-accent-ink">
                   {accountLabel}
                 </p>
               </div>
             </div>
-            <div className="mt-4 flex flex-col gap-1.5 border-t border-accent-ink/15 pt-3 text-[11.5px] text-accent-ink/70">
+            <div className="mt-5 flex flex-col gap-2 text-[12.5px] text-accent-ink/70">
               <p className="truncate">{school.name}</p>
-              <p className="flex items-center gap-1.5">
+              <p className="flex items-center gap-2">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     connector?.bound ? 'bg-accent-ink' : 'bg-accent-ink/40'
@@ -403,14 +400,14 @@ export function AccountPage({
             padding="sm"
             className="flex flex-row gap-1 overflow-x-auto min-[1100px]:flex-col"
           >
-            <p className="hidden px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase min-[1100px]:block">
+            <p className="hidden px-3.5 pt-2 pb-1.5 text-[12px] text-muted min-[1100px]:block">
               设置导航
             </p>
             {ACCOUNT_SECTIONS.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-[12px] px-3 text-[13px] font-medium transition-colors min-[1100px]:w-full min-[1100px]:justify-between ${
+                className={`flex h-10 shrink-0 items-center justify-center gap-2 rounded-[14px] px-3.5 text-[13.5px] font-medium transition-colors min-[1100px]:w-full min-[1100px]:justify-between ${
                   activeSection === item.id
                     ? 'bg-accent text-accent-ink shadow-ds-control'
                     : 'text-muted hover:bg-hover hover:text-ink'
@@ -419,7 +416,7 @@ export function AccountPage({
               >
                 <span>{item.label}</span>
                 {activeSection === item.id ? (
-                  <span aria-hidden className="hidden text-[11px] opacity-70 min-[1100px]:inline">
+                  <span aria-hidden className="hidden text-[12px] opacity-70 min-[1100px]:inline">
                     →
                   </span>
                 ) : null}
@@ -428,7 +425,7 @@ export function AccountPage({
           </Card>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card id="account-email" className="flex scroll-mt-4 flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -440,7 +437,7 @@ export function AccountPage({
               <Badge tone="emerald">设备账号</Badge>
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+              <div className="rounded-[18px] bg-panel p-4">
                 <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
                   账号标识
                 </p>
@@ -448,7 +445,7 @@ export function AccountPage({
                   {auth.userId ? `${auth.userId.slice(0, 8)}…` : '—'}
                 </p>
               </div>
-              <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+              <div className="rounded-[18px] bg-panel p-4">
                 <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
                   绑定邮箱
                 </p>
@@ -464,7 +461,7 @@ export function AccountPage({
               </div>
             </div>
             {!auth.emailMasked ? (
-              <div className="flex flex-col gap-3 rounded-[16px] border border-hairline bg-panel p-4">
+              <div className="flex flex-col gap-4 rounded-[20px] bg-panel p-5">
                 <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
                 <div className="grid gap-3 md:grid-cols-2">
                   <input
@@ -550,7 +547,7 @@ export function AccountPage({
                 </button>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                <div className="rounded-[18px] bg-panel p-4">
                   <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
                     校区
                   </p>
@@ -558,7 +555,7 @@ export function AccountPage({
                     {school.campuses.map((campus) => campus.name).join(' / ') || '未配置'}
                   </p>
                 </div>
-                <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
+                <div className="rounded-[18px] bg-panel p-4">
                   <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
                     可用能力
                   </p>
@@ -567,7 +564,7 @@ export function AccountPage({
                       capabilityLabels(school.capabilities).map((label) => (
                         <span
                           key={label}
-                          className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2"
+                          className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-2"
                         >
                           {label}
                         </span>
@@ -605,7 +602,7 @@ export function AccountPage({
                   </p>
                 </div>
               </div>
-              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-hairline bg-panel px-3 py-1.5 text-[12px] font-medium text-ink-2">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-panel px-3.5 py-2 text-[12.5px] font-medium text-ink-2">
                 <input
                   type="checkbox"
                   aria-label="启用自定义模型"
@@ -616,14 +613,14 @@ export function AccountPage({
               </label>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-[16px] border border-hairline bg-panel p-4">
-              <span className="text-[11px] font-semibold text-ink-2">常用预设</span>
+            <div className="flex flex-col gap-3 rounded-[20px] bg-panel p-5">
+              <span className="text-[12.5px] font-medium text-ink-2">常用预设</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {MODEL_PRESETS.map((preset) => (
                   <button
                     key={preset.label}
                     type="button"
-                    className="rounded-full border border-hairline bg-surface px-2.5 py-1 text-[11.5px] text-ink-2 transition-colors hover:border-hairline-strong hover:bg-hover hover:text-ink"
+                    className="rounded-full bg-surface px-3 py-1.5 text-[12px] text-ink-2 transition-colors hover:bg-hover hover:text-ink"
                     onClick={() => {
                       setModelBaseUrl(preset.baseUrl)
                       setModelName(preset.model)
@@ -783,7 +780,7 @@ export function AccountPage({
                   本机运行期间收到新的未读通知时弹出系统通知；点击通知会跳转到「通知」页。关闭后仍可在应用内查看未读徽标。
                 </p>
               </div>
-              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-hairline bg-panel px-3 py-1.5 text-[12px] font-medium text-ink-2">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-panel px-3.5 py-2 text-[12.5px] font-medium text-ink-2">
                 <input
                   type="checkbox"
                   aria-label="开启桌面通知"
@@ -892,7 +889,7 @@ export function AccountPage({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[15px] font-semibold tracking-tight text-ink">关于</h3>
-              <span className="rounded-full border border-hairline bg-panel px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
+              <span className="rounded-full bg-panel px-3 py-1 font-mono text-[11.5px] text-ink-2">
                 {info ? `v${info.version}` : 'desktop'}
               </span>
             </div>

@@ -75,9 +75,9 @@ function CheckIcon(): JSX.Element {
 }
 
 const SIZE_CLASSES: Record<NonNullable<SelectProps['size']>, string> = {
-  xs: 'h-7 px-2.5 text-[12px]',
-  sm: 'h-8 px-3 text-[13px]',
-  md: 'h-9 px-3 text-[13px]'
+  xs: 'h-8 px-3 text-[12px]',
+  sm: 'h-9 px-3.5 text-[13px]',
+  md: 'h-10 px-4 text-[13.5px]'
 }
 
 /**
@@ -242,7 +242,7 @@ export function Select({
         aria-expanded={open}
         onClick={() => (open ? close() : openMenu())}
         onKeyDown={onTriggerKeyDown}
-        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-[12px] border border-hairline bg-surface text-left text-ink shadow-xs transition-[background-color,border-color,box-shadow] outline-none hover:border-hairline-strong hover:bg-hover focus-visible:border-hairline-strong focus-visible:ring-2 focus-visible:ring-hairline disabled:cursor-not-allowed disabled:opacity-45 ${
+        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-[14px] border border-transparent bg-panel text-left text-ink transition-[background-color,border-color,box-shadow] outline-none hover:border-hairline-strong hover:bg-hover focus-visible:border-hairline-strong focus-visible:ring-2 focus-visible:ring-hairline disabled:cursor-not-allowed disabled:opacity-45 ${
           SIZE_CLASSES[size]
         } ${open ? 'border-hairline-strong bg-hover ring-2 ring-hairline' : ''} ${triggerClassName}`}
       >
@@ -262,7 +262,7 @@ export function Select({
               tabIndex={-1}
               style={menuStyle}
               onKeyDown={onMenuKeyDown}
-              className="ds-pop-in overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-surface p-1.5 shadow-ds-pop outline-none"
+              className="ds-pop-in overflow-y-auto overscroll-contain rounded-[20px] bg-surface p-2 shadow-ds-pop outline-none"
             >
               {options.length === 0 ? (
                 <div className="px-2.5 py-2 text-[12px] text-muted">暂无可选项</div>

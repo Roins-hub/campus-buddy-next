@@ -4,7 +4,7 @@ import { describeError } from '../../../shared/errors'
 import type { ChatCitation, ConnectorStatus, SchoolItem } from '../../../shared/ipc-types'
 import { applyChatEvent, type ChatMessage, type ToolCardState } from '../chat-model'
 import { NavIcon } from '../components/Icons'
-import { Badge, btnPrimary, btnSecondary, capabilityLabels, PageHeading } from '../ui'
+import { Badge, btnGhost, btnPrimary, btnSecondary, capabilityLabels, PageHeading } from '../ui'
 
 interface ChatPageProps {
   school: SchoolItem
@@ -31,7 +31,7 @@ function newConversationId(): string {
 
 function ToolCardView({ tool }: { tool: ToolCardState }): JSX.Element {
   return (
-    <div className="rounded-[12px] border border-hairline bg-panel px-3 py-2 text-[12px]">
+    <div className="rounded-[16px] bg-panel px-4 py-3 text-[12.5px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium text-ink-2">{tool.title}</span>
         {tool.status === 'running' ? (
@@ -43,13 +43,13 @@ function ToolCardView({ tool }: { tool: ToolCardState }): JSX.Element {
         )}
       </div>
       {tool.argsSummary ? (
-        <p className="mt-1 break-all font-mono text-[11px] text-slate-500">{tool.argsSummary}</p>
+        <p className="mt-1.5 break-all font-mono text-[11.5px] text-muted">{tool.argsSummary}</p>
       ) : null}
       {tool.status === 'done' ? (
         tool.ok ? (
-          <p className="mt-1 text-slate-300">{tool.summary}</p>
+          <p className="mt-1.5 leading-relaxed text-ink-2">{tool.summary}</p>
         ) : (
-          <p className="mt-1 text-rose-200">
+          <p className="mt-1.5 leading-relaxed text-danger">
             {tool.error?.message || describeError(tool.error)}
             {tool.error?.retryable ? '（可稍后重试）' : ''}
           </p>
@@ -71,18 +71,18 @@ function CitationsView({ citations }: { citations: ChatCitation[] }): JSX.Elemen
         <button
           key={`${item.docId}-${item.page ?? 0}-${index}`}
           type="button"
-          className="rounded-[12px] border border-hairline bg-surface px-3 py-2 text-left transition-colors hover:border-hairline-strong hover:bg-hover"
+          className="rounded-[16px] bg-panel px-4 py-3 text-left transition-colors hover:bg-hover"
           onClick={() => openSource(item.sourceUrl)}
         >
-          <span className="text-[12px] font-medium text-ink">
+          <span className="text-[13px] font-medium text-ink">
             《{item.docTitle}》{item.page ? `第 ${item.page} 页` : ''}
           </span>
           {item.snippet ? (
-            <span className="mt-1 block text-xs leading-relaxed text-slate-400">
+            <span className="mt-1.5 block text-[12.5px] leading-relaxed text-muted">
               {item.snippet}
             </span>
           ) : null}
-          <span className="mt-1 block text-[11px] text-slate-500">点击在浏览器打开来源</span>
+          <span className="mt-1.5 block text-[11.5px] text-subtle-ink">点击在浏览器打开来源</span>
         </button>
       ))}
     </div>
@@ -285,7 +285,7 @@ export function ChatPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-end justify-between gap-4 px-6 pt-6 pb-4 xl:px-8">
+      <div className="flex shrink-0 items-center justify-between gap-4 px-9 pt-7 pb-5 xl:px-12">
         <PageHeading
           title="助手"
           description={`${school.name} · 校内制度检索与只读查询（回答仅供参考，以学校官方为准）`}
@@ -294,7 +294,7 @@ export function ChatPage({
               {byokModel ? <Badge tone="slate">自定义模型 · {byokModel}</Badge> : null}
               <button
                 type="button"
-                className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
+                className={`${btnGhost} h-10 shrink-0 px-4`}
                 onClick={() => void clearConversation()}
               >
                 清空会话
@@ -306,25 +306,25 @@ export function ChatPage({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4 xl:px-8">
-            <div className="mx-auto flex w-full max-w-[840px] flex-col gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-9 pb-4 xl:px-12">
+            <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
               {noticeAcknowledged === false ? (
-                <div className="rounded-[20px] border border-warning-border bg-warning-bg p-4 sm:p-5">
-                  <div className="flex flex-col gap-3">
-                    <div className="text-[13px] leading-relaxed text-warning">
-                      <p className="font-semibold">提问前请了解</p>
-                      <p className="mt-1.5">
+                <div className="rounded-[24px] bg-warning-bg p-6 sm:p-7">
+                  <div className="flex flex-col gap-4">
+                    <div className="text-[13.5px] leading-relaxed text-warning">
+                      <p className="text-[15px] font-semibold">提问前请了解</p>
+                      <p className="mt-2">
                         你的问题文本、当前学校与脱敏后的必要字段（如校历上下文、工具查询结果摘要）会发送给模型服务用于生成回答；
                         不会发送校园密码、Cookie、验证码或完整学号。涉及个人查询时模型只读取当前账号的只读结果，回答可能出错，请以学校官方为准。
                       </p>
-                      <p className="mt-1">
+                      <p className="mt-1.5">
                         校园系统仅支持只读查询，助手不会代你提交选课、评教、请假、缴费等任何申请。
                       </p>
                     </div>
                     <div>
                       <button
                         type="button"
-                        className={btnPrimary}
+                        className={`${btnPrimary} h-9 px-4 text-[13px]`}
                         onClick={() => void acknowledgeNotice()}
                       >
                         我已知晓，开始提问
@@ -335,28 +335,28 @@ export function ChatPage({
               ) : null}
 
               {!connector?.bound ? (
-                <div className="flex items-start gap-2.5 rounded-[14px] border border-hairline bg-panel px-4 py-3 text-[12.5px] leading-relaxed text-muted">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
+                <div className="flex items-start gap-3 px-1 text-[13px] leading-relaxed text-muted">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
                   <p>
                     尚未绑定校园账号：可以咨询校内制度与办事指南；课表、成绩、考试等个人查询会提示你先绑定，不会展示示例数据。
                   </p>
                 </div>
               ) : null}
 
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-5">
                 {messages.map((message) =>
                   message.role === 'user' ? (
                     <div key={message.id} className="ds-message-in flex justify-end">
-                      <div className="max-w-[80%] rounded-[18px] rounded-br-[6px] bg-accent px-4 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-accent-ink shadow-ds-control">
+                      <div className="max-w-[80%] rounded-[22px] rounded-br-[8px] bg-accent px-5 py-3 text-[14px] leading-relaxed whitespace-pre-wrap text-accent-ink shadow-ds-control">
                         {message.content}
                       </div>
                     </div>
                   ) : (
-                    <div key={message.id} className="ds-message-in flex items-start gap-2.5">
-                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface text-[10.5px] font-semibold text-ink-2 shadow-ds-elevated">
+                    <div key={message.id} className="ds-message-in flex items-start gap-3">
+                      <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel text-[11px] font-semibold text-ink-2">
                         AI
                       </span>
-                      <div className="min-w-0 flex-1 rounded-[18px] rounded-tl-[6px] border border-hairline bg-surface px-4 py-3.5 shadow-ds-elevated">
+                      <div className="min-w-0 flex-1 rounded-[24px] rounded-tl-[8px] bg-surface px-6 py-5 shadow-ds-elevated">
                         {message.tools.length > 0 ? (
                           <div className="mb-2 flex flex-col gap-2">
                             {message.tools.map((tool) => (
@@ -375,11 +375,11 @@ export function ChatPage({
                           <p className="animate-pulse text-[13px] text-muted">正在思考…</p>
                         ) : null}
                         {message.status === 'failed' ? (
-                          <div className="mt-2 rounded-[12px] border border-danger-border bg-danger-bg px-3 py-2 text-xs text-danger">
+                          <div className="mt-3 rounded-[16px] bg-danger-bg px-4 py-3 text-[12.5px] leading-relaxed text-danger">
                             <p>{message.error?.message || describeError(message.error)}</p>
                             <button
                               type="button"
-                              className="mt-2 rounded-full border border-danger-border px-2.5 py-1 text-xs font-medium text-danger hover:bg-hover disabled:opacity-50"
+                              className="mt-2 rounded-full px-3 py-1.5 text-xs font-medium text-danger hover:bg-hover disabled:opacity-50"
                               disabled={busy}
                               onClick={retryLast}
                             >
@@ -388,11 +388,11 @@ export function ChatPage({
                           </div>
                         ) : null}
                         {message.status === 'cancelled' ? (
-                          <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+                          <div className="mt-3 flex items-center gap-3 text-xs text-muted">
                             <span>已停止回答</span>
                             <button
                               type="button"
-                              className="rounded-full border border-hairline px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-hover disabled:opacity-50"
+                              className="rounded-full px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-hover disabled:opacity-50"
                               disabled={busy}
                               onClick={retryLast}
                             >
@@ -407,11 +407,11 @@ export function ChatPage({
                 )}
 
                 {thinking ? (
-                  <div className="ds-message-in flex items-start gap-2.5">
-                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface text-[10.5px] font-semibold text-ink-2 shadow-ds-elevated">
+                  <div className="ds-message-in flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel text-[11px] font-semibold text-ink-2">
                       AI
                     </span>
-                    <div className="rounded-[18px] rounded-tl-[6px] border border-hairline bg-surface px-4 py-3.5 shadow-ds-elevated">
+                    <div className="rounded-[24px] rounded-tl-[8px] bg-surface px-6 py-5 shadow-ds-elevated">
                       <p className="animate-pulse text-[13px] text-muted">正在思考…</p>
                     </div>
                   </div>
@@ -419,47 +419,30 @@ export function ChatPage({
 
                 {messages.length === 0 && !thinking ? (
                   <div className="ds-stagger flex flex-col gap-4 pt-0.5">
-                    <section className="ds-hero rounded-[24px] px-6 py-7 sm:px-8 sm:py-8">
-                      <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-                        <div className="max-w-[500px]">
-                          <p className="text-[10.5px] font-semibold tracking-[0.18em] text-accent-ink/60 uppercase">
-                            CAMPUS COPILOT
-                          </p>
-                          <h3 className="mt-2 text-[26px] leading-[34px] font-semibold tracking-[-0.035em] sm:text-[30px] sm:leading-[38px]">
-                            把校园事务问清楚，
-                            <br />
-                            把时间留给正事。
-                          </h3>
-                          <p className="mt-3 text-[13px] leading-relaxed text-accent-ink/70">
-                            我是校园助手，可以帮你查校历、课表、成绩、考试安排，也能检索校内制度与办事指南并给出出处。
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-1.5 sm:max-w-[164px] sm:justify-end">
-                          {['校历', '课表', '成绩', '考试', '制度检索'].map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-full border border-accent-ink/15 bg-accent-ink/10 px-2.5 py-1 text-[11px] font-medium text-accent-ink/85"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
+                    <section className="ds-hero rounded-[28px] px-8 py-8 sm:px-9">
+                      <h3 className="max-w-[520px] text-[28px] leading-[36px] font-semibold tracking-[-0.04em] sm:text-[32px] sm:leading-[40px]">
+                        把校园事务问清楚，
+                        <br />
+                        把时间留给正事。
+                      </h3>
+                      <p className="mt-3 max-w-[460px] text-[13px] leading-relaxed text-accent-ink/70">
+                        我是校园助手，可以帮你查校历、课表、成绩、考试安排，也能检索校内制度与办事指南并给出出处。
+                      </p>
                     </section>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {SUGGESTIONS.map((item, index) => (
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      {SUGGESTIONS.map((item) => (
                         <button
                           key={item.prompt}
                           type="button"
-                          className="ds-lift group flex flex-col items-start gap-2 rounded-[18px] border border-hairline bg-surface p-4 text-left shadow-ds-elevated disabled:cursor-not-allowed disabled:opacity-45"
+                          className="ds-lift group flex h-full flex-col items-start gap-2 rounded-[22px] bg-surface p-5 text-left shadow-ds-elevated disabled:cursor-not-allowed disabled:opacity-45"
                           disabled={!acknowledged || busy}
                           onClick={() => setInput(item.prompt)}
                         >
-                          <span className="flex w-full items-center justify-between gap-2">
-                            <span className="text-[10.5px] font-semibold tracking-[0.14em] text-subtle-ink">
-                              0{index + 1}
+                          <span className="flex w-full items-center justify-between gap-3">
+                            <span className="text-[15px] leading-6 font-semibold tracking-tight text-ink">
+                              {item.prompt}
                             </span>
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline text-muted transition-colors group-hover:border-hairline-strong group-hover:bg-hover group-hover:text-ink">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-panel text-muted transition-colors group-hover:bg-hover group-hover:text-ink">
                               <svg
                                 aria-hidden
                                 viewBox="0 0 16 16"
@@ -468,16 +451,13 @@ export function ChatPage({
                                 strokeWidth="1.5"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                className="h-3 w-3"
+                                className="h-3.5 w-3.5"
                               >
                                 <path d="M4.5 11.5l7-7M6 4.5h5.5V10" />
                               </svg>
                             </span>
                           </span>
-                          <span className="text-[14px] font-semibold tracking-tight text-ink">
-                            {item.prompt}
-                          </span>
-                          <span className="text-[12px] leading-relaxed text-muted">
+                          <span className="text-[12.5px] leading-relaxed text-muted">
                             {item.hint}
                           </span>
                         </button>
@@ -490,16 +470,16 @@ export function ChatPage({
             </div>
           </div>
 
-          <div className="shrink-0 px-6 pt-1 pb-4 xl:px-8">
-            <div className="mx-auto w-full max-w-[840px]">
+          <div className="shrink-0 px-9 pt-2 pb-7 xl:px-12">
+            <div className="mx-auto w-full max-w-[760px]">
               {sendError ? (
-                <p role="alert" className="mb-2 text-[13px] text-danger">
+                <p role="alert" className="mb-3 px-2 text-[13px] text-danger">
                   {sendError}
                 </p>
               ) : null}
-              <div className="rounded-[20px] border border-hairline bg-surface p-2.5 shadow-ds-elevated transition-[border-color,box-shadow] focus-within:border-hairline-strong focus-within:shadow-ds-pop">
+              <div className="rounded-[26px] bg-surface p-3.5 shadow-ds-elevated transition-shadow focus-within:shadow-ds-pop">
                 <textarea
-                  className="min-h-[58px] w-full resize-none bg-transparent px-2.5 py-2 text-[13.5px] leading-relaxed text-ink outline-none placeholder:text-subtle-ink disabled:opacity-45"
+                  className="min-h-[72px] w-full resize-none bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-ink outline-none placeholder:text-subtle-ink disabled:opacity-45"
                   value={input}
                   maxLength={4000}
                   placeholder={
@@ -509,11 +489,11 @@ export function ChatPage({
                   onChange={(event) => setInput(event.target.value)}
                   onKeyDown={onKeyDown}
                 />
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1">
-                  <span className="text-[11px] text-subtle-ink">
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-3 px-2 pb-0.5">
+                  <span className="text-[11.5px] text-subtle-ink">
                     Enter 发送 · Shift+Enter 换行 · 内容会发送给模型服务
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2.5">
                     {busy ? (
                       <button
                         type="button"
@@ -538,25 +518,23 @@ export function ChatPage({
           </div>
         </section>
 
-        <aside className="hidden w-[264px] shrink-0 flex-col gap-3 overflow-y-auto p-4 pl-2 min-[1160px]:flex">
-          <div className="ds-hero rounded-[18px] p-4">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-accent-ink/60 uppercase">
-              当前空间
-            </p>
-            <div className="mt-3 flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-accent-ink/15 bg-accent-ink/10 text-[14px] font-semibold text-accent-ink">
+        <aside className="hidden w-[264px] shrink-0 flex-col gap-6 overflow-y-auto py-2 pl-7 pr-0 min-[1160px]:flex">
+          <div className="ds-hero shrink-0 rounded-[24px] p-5">
+            <p className="text-[12px] font-medium text-accent-ink/60">当前空间</p>
+            <div className="mt-3.5 flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-accent-ink/10 text-[15px] font-semibold text-accent-ink">
                 {(school.shortName || school.name).slice(0, 1)}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold text-accent-ink">{school.name}</p>
-                <p className="truncate text-[11px] text-accent-ink/60">
+                <p className="truncate text-[14px] font-semibold text-accent-ink">{school.name}</p>
+                <p className="mt-0.5 truncate text-[11.5px] text-accent-ink/60">
                   {school.campuses.map((campus) => campus.name).join(' / ') || '主校区'}
                 </p>
               </div>
             </div>
             <button
               type="button"
-              className="mt-3.5 inline-flex h-8 w-full items-center justify-between rounded-full border border-accent-ink/15 bg-accent-ink/10 px-3 text-[12px] font-medium text-accent-ink transition-colors hover:bg-accent-ink/15"
+              className="mt-4 inline-flex h-9 w-full items-center justify-between rounded-full bg-accent-ink/10 px-4 text-[12.5px] font-medium text-accent-ink transition-colors hover:bg-accent-ink/15"
               onClick={() => onOpenToday?.()}
             >
               查看今日课表
@@ -564,38 +542,29 @@ export function ChatPage({
             </button>
           </div>
 
-          <div className="rounded-[16px] border border-hairline bg-surface p-4">
+          <div className="flex shrink-0 flex-col gap-2.5 px-1">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                校园账号
-              </p>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
+              <p className="text-[13px] font-medium text-ink-2">校园账号</p>
+              <span className="inline-flex items-center gap-2 text-[12px] text-muted">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${connector?.bound ? 'bg-success' : 'bg-warning'}`}
                 />
                 {connector?.bound ? '已绑定' : '未绑定'}
               </span>
             </div>
-            <p className="mt-2 text-[12px] leading-relaxed text-muted">
+            <p className="text-[13px] leading-relaxed text-muted">
               {connector?.bound
                 ? `已连接 ${connector.maskedAccount ?? '校园账号'}，可只读查询个人数据。`
                 : '绑定后可查询课表、成绩与考试；未绑定仍可咨询校内制度。'}
             </p>
             {connector?.bound ? (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {capabilityLabels(connector.capabilities).map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-full border border-hairline bg-panel px-2 py-0.5 text-[10.5px] font-medium text-ink-2"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
+              <p className="text-[12.5px] leading-relaxed text-muted">
+                {capabilityLabels(connector.capabilities).join(' · ')}
+              </p>
             ) : (
               <button
                 type="button"
-                className={`${btnPrimary} mt-3 h-8 w-full px-3 text-[12px]`}
+                className={`${btnPrimary} mt-2 h-9 w-full px-4 text-[13px]`}
                 disabled={bindBusy}
                 onClick={() => onBind?.(false)}
               >
@@ -604,36 +573,33 @@ export function ChatPage({
             )}
           </div>
 
-          <div className="rounded-[16px] border border-hairline bg-surface p-4">
+          <div className="flex shrink-0 flex-col gap-2 px-1">
             <div className="flex items-center gap-2">
-              <NavIcon name="theme" className="h-3.5 w-3.5 text-subtle-ink" />
-              <p className="text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                对话模型
-              </p>
+              <NavIcon name="theme" className="h-4 w-4 text-subtle-ink" />
+              <p className="text-[13px] font-medium text-ink-2">对话模型</p>
             </div>
-            <p className="mt-2 truncate text-[13px] font-medium text-ink">
+            <p className="truncate text-[14px] font-medium text-ink">
               {byokModel ?? '默认模型网关'}
             </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+            <p className="text-[13px] leading-relaxed text-muted">
               {byokModel
                 ? '已启用自定义模型，本机直连你配置的服务。'
                 : '使用默认网关；可在「我的」中配置自己的模型与 Base URL。'}
             </p>
             <button
               type="button"
-              className="mt-2.5 inline-flex items-center gap-1 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
+              className="mt-1 inline-flex items-center gap-1.5 self-start text-[13px] font-medium text-ink-2 transition-colors hover:text-ink"
               onClick={() => onOpenAccount?.()}
             >
               模型设置 <span aria-hidden>→</span>
             </button>
           </div>
 
-          <div className="rounded-[16px] border border-dashed border-hairline-strong px-4 py-3 text-[11.5px] leading-relaxed text-muted">
-            <p className="font-medium text-ink-2">只读与隐私</p>
-            <p className="mt-1">
-              助手仅做校内制度检索与只读查询，不会代你提交任何申请；回答仅供参考，请以学校官方为准。
-            </p>
-          </div>
+          <p className="shrink-0 px-1 text-[12.5px] leading-relaxed text-muted">
+            <span className="font-medium text-ink-2">只读与隐私</span>
+            <br />
+            仅做制度检索与只读查询，不代提交任何申请；回答仅供参考。
+          </p>
         </aside>
       </div>
     </div>
