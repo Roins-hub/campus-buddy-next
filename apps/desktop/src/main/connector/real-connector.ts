@@ -2,6 +2,10 @@
 
 import type {
   AcademicResponse,
+  AdapterDiagnosisCheck,
+  AdapterDiagnosisReport,
+  AdapterDiagnosisResult,
+  AdapterDiagnosisStatus,
   CalendarData,
   ConnectorBindResult,
   ConnectorStatus,
@@ -100,6 +104,37 @@ export class RealConnectorAdapter implements ConnectorBackend {
     if (!envelope.ok || !envelope.data) return { ok: false, error: toWire(envelope.error) }
     const data = envelope.data as unknown as ExamsData
     return { ok: true, data: { ...data, items: Array.isArray(data.items) ? data.items : [] } }
+  }
+
+  /** P1-H：调用连接器只读诊断工具并映射为 {ok, report}；诊断失败项体现在 report.overall/checks 中。 */
+  async diagnoseAdapter(): Promise<AdapterDiagnosisResult> {
+    const envelope = await this.call('adapter_diagnose', {}, 45_000)
+    if (!envelope.ok || !envelope.data) {
+      return { ok: false, error: toWire(envelope.error) }
+    }
+    const data = envelope.data as Record<string, unknown>
+    const rawChecks = Array.isArray(data.checks) ? data.checks : []
+    const checks: AdapterDiagnosisCheck[] = []
+    for (const item of rawChecks) {
+      if (!item || typeof item !== 'object') continue
+      const raw = item as Record<string, unknown>
+      const status: AdapterDiagnosisStatus =
+        raw.status === 'pass' || raw.status === 'warn' || raw.status === 'fail'
+          ? raw.status
+          : 'fail'
+      checks.push({
+        id: String(raw.id ?? ''),
+        label: String(raw.label ?? ''),
+        status,
+        message: String(raw.message ?? '')
+      })
+    }
+    const overall: AdapterDiagnosisStatus =
+      data.overall === 'pass' || data.overall === 'warn' || data.overall === 'fail'
+        ? data.overall
+        : 'fail'
+    const report: AdapterDiagnosisReport = { overall, checks }
+    return { ok: true, report }
   }
 
   async bind(options: { switchAccount?: boolean } = {}): Promise<ConnectorBindResult> {

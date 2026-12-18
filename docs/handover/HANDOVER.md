@@ -699,3 +699,41 @@ python scripts\validate_contracts.py
   全量校验通过后分支 `feat/p1-g-user-created-schools` → PR → CI 9/9 全绿 → merge main。
 - **下一步**：真实学校网页结构差异下的适配器扩展（更多 kit、字段映射/学期编码可视化配置）、违规学校用户侧举报与平台处置联动、
   真实学校授权与真实模型接入、真实证书签名/公证/备案与生产监控后端接入、自动静默更新安装器与崩溃上报、异步导出/清理定时任务。
+
+## 19. P1-H 自助适配器连接自测与配置完善落地进展（2026-12-18 更新）
+
+- **范围与拍板**：延续 P1-G，让用户添加/维护自己的学校时即可验证适配器配置：控制面提供不落库的 profile 预览、
+  本机连接器提供只读诊断工具 `adapter_diagnose`、桌面端在添加学校表单与已保存学校卡片展示结构化诊断报告并补全
+  高级配置说明。诊断只做只读页面可达性与配置检查（不登录、不提交凭据、不返回页面原文、不上云、不加入智能体工具白名单）；
+  不自定义字段映射/新增协议族 kit、不新增第三方依赖。计划见 `docs/handover/P1-H-PLAN.md`，架构决策见
+  `docs/adr/0015-self-adapter-diagnostics.md`。
+- **契约（H0）**：OpenAPI 升至 0.9.0：新增 `POST /v1/schools/adapter/preview`（`SchoolAdapterPreview`）；
+  新增工具描述符 `packages/contracts/tools/campus/adapter_diagnose.json`（`overall/checks` 输出约束）；
+  `ipc/channels.yaml` 新增 `campus:school:diagnoseAdapter`；`capabilities.yaml` CAP-SCHOOL 同步
+  （openapi/ipc/tools/events/acceptance）；契约校验 22 checks、交叉引用 272 checks、文档链接 108 条通过。
+- **控制面（H1）**：`app/domains/school/` 新增 `SchoolAdapterPreviewIn`、`self_service.preview_adapter` 与
+  `POST /schools/adapter/preview`：复用创建/更新相同的 https 公网域名与安全路径校验，返回 `available=true`、
+  能力列表、规范化 config 与完整连接器 profile（占位学校 `preview-school`、预览版本 `YYYY.MM.0`、空校历），
+  不落库、不写审计、不发起外部请求；补齐未认证 401/校验失败 422/缺省名称/白名单/不落库断言；**98 pytest**（ruff 通过）。
+- **连接器（H2）**：新增 `diagnostics.py` 与 `cas.inspect_login_page`，`ConnectorRuntime.adapter_diagnose` 与
+  `server.py` 工具 `adapter_diagnose`（8 个契约工具）：检查 `profile`、`profile_fields`（https/路径/默认字段映射）、
+  `auth_page`（登录表单/验证码/二次验证/维护页/不可达分类）、`academic_schedule/grades/exams`（2xx/4xx/超时/5xx 分类）、
+  `calendar`（未配置学期校历给出 warn，不编造）、`security`（readOnly + loginFailureLimit=1）；
+  所有请求经既有 HttpClient（每跳 egress 白名单、限速、超时、审计）；**49 pytest**（新增 `test_diagnostics.py` 7 项，
+  工具契约桩更新）。
+- **桌面端（H3）**：类型/bridge/preload/zod/backend types/mock/`ControlPlaneClient.previewSchoolAdapter`/
+  `RealConnectorAdapter.diagnoseAdapter`/`MockConnector.diagnoseAdapter`/`ConnectorBackend` 扩展；
+  IPC `campus:school:diagnoseAdapter`（`schoolSlug` 与 `adapter` 二选一，草稿先预览再诊断、已保存学校读 adapter，
+  未配置适配器直接返回可读 fail 报告）；真实主进程用独立临时 `McpConnectorClient`（写入 `profiles/<slug>.profile.json`
+  或 `diagnose-preview.profile.json`、禁用默认 fixture）执行诊断后关闭，不打断当前学校绑定会话；
+  `SchoolSelect.tsx` 高级配置说明（默认路径/字段映射/能力/白名单/只读声明）、“测试配置并诊断连接”按钮、内联
+  `DiagnosisPanel`（总体徽标/逐项检查/能力标签/白名单/profile 版本）、用户自建学校卡片“诊断适配器”复测；
+  **82 vitest**（新增 IPC 草稿/已保存/无适配器/未知学校/二选一校验、控制面客户端预览解析、MCP/真实连接器诊断映射）；
+  typecheck/build 通过。
+- **真实集成（H4）**：`integration-user-school.test.ts` 增加预览接口断言（占位学校/预览版本/能力/白名单/不落库）；
+  `integration-real.test.ts` 增加真实 Python 连接器对 example-univ fixture 的 `adapter_diagnose` 断言（`overall=pass`、
+  8 项检查顺序稳定）；本地真实端到端 2/2 通过。
+- **收尾（H5）**：根 README、控制面/连接器/桌面端 README、ADR 索引与本手记更新；全量校验通过后
+  分支 `feat/p1-h-adapter-diagnostics` → PR → CI 9/9 全绿 → merge main。
+- **下一步**：更多真实校园教务协议族 kit 与字段映射/学期编码可视化配置；基于诊断结果的一键修复建议；
+  用户自建学校适配器在线编辑（PUT 已有但桌面端暂未提供表单）；真实学校账号实测与真实模型接入。

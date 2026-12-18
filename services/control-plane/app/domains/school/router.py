@@ -29,6 +29,7 @@ from app.domains.school.schemas import (
     ConnectorReleaseOut,
     PageMeta,
     SchoolAdapterOut,
+    SchoolAdapterPreviewIn,
     SchoolListResponse,
     SchoolMaintainerCredentialOut,
     SchoolMineList,
@@ -146,6 +147,19 @@ def create_school_self(
             display_name=admin.display_name,
         ),
     )
+
+
+@router.post(
+    "/adapter/preview",
+    response_model=SchoolAdapterOut,
+    response_model_exclude_none=True,
+)
+def preview_school_adapter(
+    payload: SchoolAdapterPreviewIn,
+    _ctx: AuthContext = Depends(get_auth_context),
+) -> SchoolAdapterOut:
+    """自助适配器配置预览（不落库、不写审计、不发外部请求），供本机连接器做连接自测。"""
+    return self_service.preview_adapter(payload)
 
 
 @router.get("/mine", response_model=SchoolMineList, response_model_exclude_none=True)

@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Campus Buddy Control Plane API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     校园搭子云端控制面契约（MVP）。负责账号/设备、学校目录与用户自建学校、绑定证明、知识库、
     模型网关、搭子广场、内容审核、隐私与审计、管理台内容配置、管理端角色与双人复核、
-    桌面发布通道与自助适配器配置。
+    桌面发布通道与自助适配器配置/预览。
 
     约定：
     - 所有业务接口以 `/v1` 为前缀；本文件 servers 已包含 `/v1`。
@@ -268,6 +268,30 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SchoolMineList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /schools/adapter/preview:
+    post:
+      tags: [Schools]
+      operationId: previewSchoolAdapter
+      summary: 预览自助适配器配置生成的 profile（不落库、不发起外部请求）
+      description: |
+        按与创建/更新学校相同的校验规则（https 公网域名、安全路径）生成只读连接器 profile 预览，
+        供桌面端在本机连接器上做连接自测/诊断；不写数据库、不写审计、不访问学校系统。
+        生成的 profile 使用占位学校标识 `preview-school`、预览版本号 `YYYY.MM.0` 与空校历；
+        正式创建/更新时仍由服务端生成真实学校标识、版本号与校历绑定。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolAdapterPreview" }
+      responses:
+        "200":
+          description: 生成的预览适配器 profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolAdapterOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /schools/{slug}:
     get:
@@ -2498,6 +2522,15 @@ components:
           items: { $ref: "#/components/schemas/Campus" }
           description: 可选；缺省创建主校区（id=main，name=主校区）
         adapter: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
+
+    SchoolAdapterPreview:
+      type: object
+      additionalProperties: false
+      required: [config]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80, description: 可选；仅用于预览 profile 的展示名称 }
+        shortName: { type: string, minLength: 2, maxLength: 24, description: 可选；仅用于预览 profile 的展示简称 }
+        config: { $ref: "#/components/schemas/SchoolSelfAdapterConfig" }
 
     SchoolMaintainerCredential:
       type: object

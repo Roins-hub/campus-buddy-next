@@ -1,6 +1,6 @@
 # services/control-plane
 
-云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）、P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）、P1-E1（**管理台内容配置：校历与学期、学校知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限**，见 ADR-0011）、P1-E 发布硬化（**桌面发布通道 stable/beta、灰度与回滚、Ed25519 签名清单、`/readyz` 就绪探针与 `/metrics` Prometheus 指标**，见 ADR-0012）与 P1-F 管理端角色与双人复核（**管理员账号与会话登录（platform_admin/school_admin）、学校范围隔离、学校状态变更与发布回滚双人复核、审计关键词 `q` 检索、`admin_bootstrap` 建号 CLI**，见 ADR-0013）与 P1-G 用户自建学校与自助适配器配置（**用户提交即生效添加自己的学校（source=user）、查重/配额/封禁/审计、自动维护者与 school_admin 控制台账号、自助适配器 https 公网域名校验与只读 profile 生成/版本递增**，见 ADR-0014）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.8.0）。
+云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）、P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）、P1-E1（**管理台内容配置：校历与学期、学校知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限**，见 ADR-0011）、P1-E 发布硬化（**桌面发布通道 stable/beta、灰度与回滚、Ed25519 签名清单、`/readyz` 就绪探针与 `/metrics` Prometheus 指标**，见 ADR-0012）与 P1-F 管理端角色与双人复核（**管理员账号与会话登录（platform_admin/school_admin）、学校范围隔离、学校状态变更与发布回滚双人复核、审计关键词 `q` 检索、`admin_bootstrap` 建号 CLI**，见 ADR-0013）、P1-G 用户自建学校与自助适配器配置（**用户提交即生效添加自己的学校（source=user）、查重/配额/封禁/审计、自动维护者与 school_admin 控制台账号、自助适配器 https 公网域名校验与只读 profile 生成/版本递增**，见 ADR-0014）与 P1-H 自助适配器预览（**`POST /schools/adapter/preview` 不落库/不发外部请求生成预览 profile，供桌面端本机连接器做连接自测**，见 ADR-0015）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.9.0）。
 
 ## 技术栈
 
@@ -33,7 +33,7 @@ app/
 │   └── security.py      # 哈希/JWT/Ed25519/邮箱掩码
 └── domains/
     ├── identity/        # 设备注册/挑战/令牌、refresh 轮换、logout、email 验证码、/auth/me
-    ├── school/          # 学校搜索/详情/profile 摘要/适配器版本列表；P1-G 用户自建学校（self_service.py：查重/配额/自动维护者与 school_admin 账号/自助适配器 profile 生成与版本递增）、GET/PUT /schools/{slug}/adapter
+    ├── school/          # 学校搜索/详情/profile 摘要/适配器版本列表；P1-G 用户自建学校（self_service.py：查重/配额/自动维护者与 school_admin 账号/自助适配器 profile 生成与版本递增）、GET/PUT /schools/{slug}/adapter；P1-H 预览 POST /schools/adapter/preview（preview_adapter 不落库/不写审计/不访问外网）
     ├── binding/         # 绑定证明 attest / 列表 / 解绑（跨用户 404）
     ├── consent/         # 同意记录列表 / upsert
     ├── knowledge/       # 文档/切片模型、切片入库、文本/PDF 提取（extract.py，纯标准库）、中文 BM25 检索（按 school_id 严格隔离）、示例文档
@@ -49,13 +49,14 @@ app/
                          # P1-F 管理员认证（auth.py）、管理员账号（users.py）、双人复核（approvals.py）、模型（models.py）
 alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai、0003_p1c_community_moderation、0004_p1d_privacy_admin、0005_admin_content_config、0006_release_hardening、0007_admin_roles_approvals、0008_user_created_schools
 alembic.ini
-tests/                   # 97 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
+tests/                   # 98 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
                          # 搭子广场 06-A1～A10、审核/举报 08-A1～A5、通知、管理端鉴权/批量/审计、
                          # P1-D 隐私导出/下载/过期/限流、注销匿名化与不可登录、到期硬删 CLI、学校管理与审计 CSV、审计关键词 q、
                          # P1-E1 校历读写/校验/公共读取、知识库 txt/md/csv/pdf 上传/去重/删除/隔离、审核策略先发后审/敏感词/发布上限、
                          # P1-E 发布管理/灰度/回滚/更新检查/审计、/readyz 与 /metrics（含令牌与生产环境门禁）、
                          # P1-F 管理员登录/会话/停用/改密、school_admin 范围隔离与 403、双人复核（自审 403/重复 409/通过执行/驳回/破窗直通）、admin_bootstrap CLI、
-                         # P1-G 用户自建学校提交即生效/自动维护者登录管理台/查重配额封禁/自助适配器校验与 profile 生成/越权 403/审计
+                         # P1-G 用户自建学校提交即生效/自动维护者登录管理台/查重配额封禁/自助适配器校验与 profile 生成/越权 403/审计、
+                         # P1-H 适配器配置预览（不落库/校验/占位学校与预览版本/能力与 egress 白名单）
 ```
 
 ## 本地启动（Windows PowerShell 7）
@@ -121,6 +122,7 @@ uv run pytest -q
 | | `GET /schools/{slug}/connectors` | 适配器 release 列表（当前为空，待发布流程） |
 | | `GET /schools/{slug}/adapter` | P1-G 任意登录用户读取自助适配器：`{available, profileVersion?, capabilities, config?, profile?}`；已配置时返回生成的 `jwglxt_v9` 只读 profile（egressAllowlist 仅含两个 URL 主机、legal.readOnly=true/authorizationRef=USER-SELF-DECLARED、calendar 同步管理台校历且未配置时不编造学期） |
 | | `PUT /schools/{slug}/adapter` | P1-G 仅该校维护者可更新（其他用户 403）：重新校验并重建 profile、能力与 `YYYY.MM.N` 递增版本，写审计 `school.adapter.update` |
+| | `POST /schools/adapter/preview` | P1-H 适配器配置预览（用户 JWT，不落库/不写审计/不发外部请求）：复用相同 URL/路径校验，返回 `available=true`、能力列表、规范化 config 与连接器 profile（占位学校标识 `preview-school`、预览版本 `YYYY.MM.0`、空校历），供桌面端本机连接器做只读连接诊断；校验失败 422 |
 | 绑定 | `POST /bindings/attest` | 校验设备签名（canonical 原文见 OpenAPI）后记录绑定；**仅存随机 `subjectRef` 与掩码账号** |
 | | `GET /bindings` | 当前用户绑定列表 |
 | | `DELETE /bindings/{id}` | 解绑（软删除为 `revoked`）；非本人绑定返回 404 |

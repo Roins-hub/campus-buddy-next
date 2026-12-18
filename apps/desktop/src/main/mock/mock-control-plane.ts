@@ -45,14 +45,16 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  SchoolAdapterInfo,
   SchoolCreateInput,
   SchoolCreateResult,
   SchoolItem,
   SchoolMaintainerCredential,
   SchoolSelectResult,
+  SchoolSelfAdapterConfig,
   UserProfileResult
 } from '../../shared/ipc-types'
-import type { PrivacyExportPayload } from '../backend/types'
+import type { PrivacyExportPayload, SchoolAdapterPreviewResult } from '../backend/types'
 import { JsonStore } from '../state/store'
 import { DEMO_EMAIL_CODE, EXAMPLE_UNIV, type SchoolFixture } from './fixture-data'
 import { MockCommunityBackend } from './mock-community'
@@ -69,6 +71,7 @@ export class MockControlPlane {
   private readonly communityBackend: MockCommunityBackend
   /** mock 模式下用户自建的学校（仅进程内有效，离线演示用） */
   private readonly createdSchools: SchoolFixture[] = []
+  private readonly createdAdapters = new Map<string, SchoolSelfAdapterConfig>()
 
   constructor(
     private readonly store: JsonStore<ControlPlaneState>,
@@ -297,6 +300,7 @@ export class MockControlPlane {
       capabilities,
       policy: {}
     }
+    if (input.adapter) this.createdAdapters.set(slug, input.adapter)
     const fixture: SchoolFixture = {
       ...EXAMPLE_UNIV,
       school,
@@ -314,6 +318,77 @@ export class MockControlPlane {
       displayName: `${name}维护员`
     }
     return { ok: true, school: { ...school, capabilities: [...capabilities] }, maintainer }
+  }
+
+  private buildMockAdapterInfo(
+    config: SchoolSelfAdapterConfig,
+    name = '配置预览学校',
+    shortName = '配置预览',
+    version = '2026.12.0'
+  ): SchoolAdapterInfo {
+    const capabilities = [
+      `auth.${config.authMode}`,
+      'academic.calendar',
+      'academic.schedule',
+      'academic.grades',
+      'academic.exams'
+    ]
+    const hosts: string[] = []
+    for (const rawUrl of [config.authEntryUrl, config.academicBaseUrl]) {
+      try {
+        const host = new URL(rawUrl).hostname.toLowerCase()
+        if (host && !hosts.includes(host)) hosts.push(host)
+      } catch {
+        // 非法 URL 在 mock 预览中忽略主机
+      }
+    }
+    hosts.sort()
+    return {
+      available: true,
+      profileVersion: version,
+      capabilities,
+      config,
+      profile: {
+        schemaVersion: 1,
+        profileVersion: version,
+        school: { id: 'preview-school', name, shortName, timezone: 'Asia/Shanghai', locale: 'zh-CN' },
+        adapter: { kit: 'jwglxt_v9', apiVersion: '1.2', minClient: '1.0.0', capabilities },
+        auth: { primary: config.authMode, entryUrl: config.authEntryUrl },
+        systems: { academic: { baseUrl: config.academicBaseUrl, protocol: 'jwglxt_v9' } },
+        egressAllowlist: hosts,
+        legal: { readOnly: true, authorizationRef: 'USER-SELF-DECLARED' }
+      }
+    }
+  }
+
+  /** P1-H：mock 模式的适配器预览（不落库、不访问网络）。 */
+  async previewSchoolAdapter(input: {
+    adapter: SchoolSelfAdapterConfig
+    name?: string
+    shortName?: string
+  }): Promise<SchoolAdapterPreviewResult> {
+    return {
+      ok: true,
+      adapter: this.buildMockAdapterInfo(
+        input.adapter,
+        input.name?.trim() || undefined,
+        input.shortName?.trim() || undefined
+      )
+    }
+  }
+
+  /** P1-H：mock 模式读取已保存学校的适配器信息（自建学校从内存映射取配置）。 */
+  async getSchoolAdapter(slug: string): Promise<SchoolAdapterInfo | undefined> {
+    const fixture = this.allFixtures().find((item) => item.school.slug === slug)
+    if (!fixture) return undefined
+    const config = this.createdAdapters.get(slug)
+    if (!config) return { available: false, capabilities: [...fixture.capabilities] }
+    return this.buildMockAdapterInfo(
+      config,
+      fixture.school.name,
+      fixture.school.shortName,
+      fixture.profileVersion
+    )
   }
 
   describe(error: unknown): string {

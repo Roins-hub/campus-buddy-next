@@ -112,6 +112,21 @@ describeIntegration('真实三端集成（控制面 + Python 连接器 + 桌面�
       }
     })
 
+    // P1-H：真实连接器只读诊断（example-univ fixture 应全部通过）
+    const diagnosis = await connector.diagnoseAdapter()
+    expect(diagnosis.ok).toBe(true)
+    expect(diagnosis.report?.overall).toBe('pass')
+    expect(diagnosis.report?.checks.map((check) => check.id)).toEqual([
+      'profile',
+      'profile_fields',
+      'auth_page',
+      'academic_schedule',
+      'academic_grades',
+      'academic_exams',
+      'calendar',
+      'security'
+    ])
+
     const statusBefore = await connector.getStatus(school.capabilities)
     expect(statusBefore.bound).toBe(false)
     const scheduleBefore = await connector.schedule({ day: 'today' })

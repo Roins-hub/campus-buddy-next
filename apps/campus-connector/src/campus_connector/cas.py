@@ -67,6 +67,18 @@ def parse_html(html: str) -> _LoginPageParser:
     return parser
 
 
+def inspect_login_page(html: str) -> dict[str, bool]:
+    """只读诊断：判断登录页是否包含账号密码表单/验证码/二次验证/维护标记（不返回页面原文）。"""
+    page = parse_html(html)
+    return {
+        "login_form": any(bool(form.get("has_password")) for form in page.forms),
+        "captcha": any(bool(form.get("has_captcha")) for form in page.forms)
+        or any(hint in html for hint in _CAPTCHA_HINTS),
+        "mfa": "data-cas-mfa=required" in page.markers or "data-marker=mfa" in page.markers,
+        "maintenance": "data-marker=maintenance" in page.markers,
+    }
+
+
 class CasClient:
     def __init__(self, profile: SchoolProfile, http: HttpClient) -> None:
         self.profile = profile

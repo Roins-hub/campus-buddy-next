@@ -10,7 +10,7 @@ from .runtime import get_runtime
 mcp = FastMCP(
     "campus-connector",
     instructions=(
-        f"校园搭子校园连接器 v{__version__}：按契约暴露 7 个只读校园工具。"
+        f"校园搭子校园连接器 v{__version__}：按契约暴露 8 个只读校园工具。"
         "绝不要在对话中向用户索要密码或验证码；未绑定时应先调用 auth_bind 打开本机登录页。"
         "校园系统仅只读，不提供提交/删除/支付/选课等写操作。"
     ),
@@ -74,6 +74,12 @@ def academic_get_grades(term: dict[str, object] | None = None) -> dict[str, obje
 def academic_get_exams(term: dict[str, object] | None = None) -> dict[str, object]:
     """查询本人某学期考试安排（课程、时间、考场、座位号）。空结果要如实说明，不要编造。"""
     return _call("academic_get_exams", term=term)
+
+
+@mcp.tool()
+def adapter_diagnose() -> dict[str, object]:
+    """对当前学校的 profile 做只读连接诊断（登录页/课表/成绩/考试路径可达性与配置检查）；不登录、不提交凭据、不返回页面原文。"""
+    return _call("adapter_diagnose")
 
 
 def main() -> None:

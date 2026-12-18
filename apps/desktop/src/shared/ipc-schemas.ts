@@ -103,6 +103,17 @@ export const ipcSchemas = {
       adapter: schoolAdapterConfigSchema.optional()
     })
     .strict(),
+  'campus:school:diagnoseAdapter': z
+    .object({
+      schoolSlug: z.string().regex(SLUG_RE).optional(),
+      name: z.string().min(2).max(80).optional(),
+      shortName: z.string().min(2).max(24).optional(),
+      adapter: schoolAdapterConfigSchema.optional()
+    })
+    .strict()
+    .refine((value) => Boolean(value.schoolSlug) !== Boolean(value.adapter), {
+      message: 'schoolSlug 与 adapter 必须二选一'
+    }),
   'campus:connector:status': empty,
   'campus:connector:bind': z
     .object({

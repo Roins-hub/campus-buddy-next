@@ -2,6 +2,8 @@
 
 import type {
   AcademicResponse,
+  AdapterDiagnosisInput,
+  AdapterDiagnosisResult,
   AppealResult,
   ApplicationListResult,
   ApplicationResult,
@@ -81,6 +83,7 @@ export interface CampusBuddyBridge {
     list: (payload?: { query?: string }) => Promise<SchoolListResult>
     select: (payload: { schoolSlug: string }) => Promise<SchoolSelectResult>
     create: (payload: SchoolCreateInput) => Promise<SchoolCreateResult>
+    diagnoseAdapter: (payload: AdapterDiagnosisInput) => Promise<AdapterDiagnosisResult>
   }
   connector: {
     status: () => Promise<ConnectorStatus>

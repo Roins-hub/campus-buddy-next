@@ -211,6 +211,61 @@ channels:
             message: { type: string }
             retryable: { type: boolean }
 
+  - name: campus:school:diagnoseAdapter
+    direction: renderer-to-main
+    kind: invoke
+    description: |
+      自助适配器连接自测/诊断（本地连接器发起只读页面探测，不上云、不记录凭据/HTML）。
+      schoolSlug 与 adapter 二选一：adapter 用于添加学校表单内的草稿配置（先经控制面预览 profile），
+      schoolSlug 用于已保存学校；结果以 checks 列表给出 pass/warn/fail 与可读原因。
+    request:
+      type: object
+      additionalProperties: false
+      properties:
+        schoolSlug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        shortName: { type: string, minLength: 2, maxLength: 24 }
+        adapter:
+          type: object
+          additionalProperties: false
+          required: [authMode, authEntryUrl, academicBaseUrl]
+          properties:
+            authMode: { enum: [cas, jw_password] }
+            authEntryUrl: { type: string, maxLength: 300 }
+            academicBaseUrl: { type: string, maxLength: 300 }
+            captchaType: { enum: [none, image, slider, sms] }
+            schedulePath: { type: string, maxLength: 200 }
+            gradesPath: { type: string, maxLength: 200 }
+            examsPath: { type: string, maxLength: 200 }
+    response:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        report:
+          type: object
+          properties:
+            overall: { enum: [pass, warn, fail] }
+            profileVersion: { type: string }
+            capabilities: { type: array, items: { type: string } }
+            hosts: { type: array, items: { type: string } }
+            checks:
+              type: array
+              items:
+                type: object
+                required: [id, label, status, message]
+                properties:
+                  id: { type: string }
+                  label: { type: string }
+                  status: { enum: [pass, warn, fail] }
+                  message: { type: string }
+        error:
+          type: object
+          properties:
+            kind: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+
   - name: campus:connector:status
     direction: renderer-to-main
     kind: invoke

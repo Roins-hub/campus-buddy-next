@@ -54,8 +54,14 @@ capabilities:
         - GET /v1/schools/{slug}/connectors
         - GET /v1/schools/{slug}/adapter
         - PUT /v1/schools/{slug}/adapter
-      ipc: [campus:school:list, campus:school:select, campus:school:create]
-      events: [school.profile.updated, school.calendar.updated, school.self_created, school.adapter.updated]
+        - POST /v1/schools/adapter/preview
+      tools: [adapter_diagnose]
+      ipc:
+        - campus:school:list
+        - campus:school:select
+        - campus:school:create
+        - campus:school:diagnoseAdapter
+      events: [school.profile.updated, school.calendar.updated, school.self_created, school.adapter.updated, school.adapter.diagnosed]
     acceptance:
       - 客户端可按名称、简称、城市、域名搜索并选择学校。
       - 学校停用后客户端进入只读/提示状态。
@@ -64,6 +70,7 @@ capabilities:
       - 用户可自由添加自己的学校（不依赖平台预置）：提交即生效进入公共目录（source=user）、创建者自动成为维护者并自动获得绑定本校的 school_admin 控制台账号（初始密码仅返回一次）；学校 slug/名称/域名查重、每用户维护数量上限与封禁账号拒绝提交。
       - 创建或维护学校时可自助填写简化适配器配置（cas/jw_password + 认证入口与教务根地址，必须 https 公网域名）；服务端自动派生 egressAllowlist 并生成只读连接器 profile（YYYY.MM.N 版本递增）与能力列表；未配置适配器时回退 ICS/CSV 手工导入、知识库与助手。
       - 仅学校维护者可更新适配器配置（其他用户 403）；所有创建与适配器更新写审计（school.self_create / school.adapter.update），审计不含控制台初始密码。
+      - 自助适配器可先经 `POST /schools/adapter/preview` 生成不落库的预览 profile，再由桌面端本机连接器执行只读连接诊断（`adapter_diagnose`，`campus:school:diagnoseAdapter`）：检查 profile 字段完整性、登录页是否检测到登录表单及验证码/二次验证提示、课表/成绩/考试路径可达性、校历是否已配置与只读安全设置；诊断在本机发起并从入口/路径的 egress 白名单出站，不上云、不登录、不提交凭据、不返回页面原文；失败时给出可读原因（如 404 提示检查路径、域名不可解析提示检查地址），并支持对已保存的自建学校再次诊断。
 
   - id: CAP-CAMPUS-AUTH
     name: 校园统一认证与绑定

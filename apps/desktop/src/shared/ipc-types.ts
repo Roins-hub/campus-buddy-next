@@ -124,6 +124,37 @@ export interface SchoolCreateResult {
   error?: WireError
 }
 
+export type AdapterDiagnosisStatus = 'pass' | 'warn' | 'fail'
+
+export interface AdapterDiagnosisCheck {
+  id: string
+  label: string
+  status: AdapterDiagnosisStatus
+  message: string
+}
+
+/** 自助适配器只读诊断报告（P1-H）：overall 任一项 fail 则 fail，否则任一项 warn 则 warn。 */
+export interface AdapterDiagnosisReport {
+  overall: AdapterDiagnosisStatus
+  checks: AdapterDiagnosisCheck[]
+  capabilities?: string[]
+  hosts?: string[]
+  profileVersion?: string
+}
+
+export interface AdapterDiagnosisResult {
+  ok: boolean
+  report?: AdapterDiagnosisReport
+  error?: WireError
+}
+
+export interface AdapterDiagnosisInput {
+  schoolSlug?: string
+  name?: string
+  shortName?: string
+  adapter?: SchoolSelfAdapterConfig
+}
+
 /** 学校校历配置（P1-E1，10-A2：管理台维护，控制面公共接口读取）。 */
 export interface SchoolTerm {
   name: string

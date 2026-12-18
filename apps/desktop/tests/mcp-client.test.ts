@@ -28,7 +28,8 @@ describe('MCP stdio 客户端', () => {
     expect(tools.map((tool) => tool.name)).toEqual([
       'auth_get_status',
       'auth_bind',
-      'academic_get_calendar'
+      'academic_get_calendar',
+      'adapter_diagnose'
     ])
 
     const calendar = await client.callTool('academic_get_calendar', {})
@@ -115,5 +116,18 @@ describe('MCP stdio 客户端', () => {
     })
     expect(bindUrl).toContain('http://127.0.0.1:45678/bind')
     expect(closed).toBe(true)
+
+    // P1-H：adapter_diagnose 结果映射为 {ok, report}
+    const diagnosis = await adapter.diagnoseAdapter()
+    expect(diagnosis).toEqual({
+      ok: true,
+      report: {
+        overall: 'warn',
+        checks: [
+          { id: 'profile', label: 'profile 配置', status: 'pass', message: 'profile 已加载' },
+          { id: 'calendar', label: '学期校历', status: 'warn', message: '尚未配置学期校历' }
+        ]
+      }
+    })
   })
 })

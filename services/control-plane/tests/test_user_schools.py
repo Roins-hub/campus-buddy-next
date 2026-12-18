@@ -16,7 +16,7 @@ from app.core.db import engine
 from app.domains.admin.models import SchoolCalendar
 from app.domains.community.models import AuditLog
 from app.domains.identity.models import AppUser
-from app.domains.school.models import SchoolProfile
+from app.domains.school.models import School, SchoolProfile
 
 VERSION_RE = re.compile(r"^\d{4}\.\d{2}\.\d+$")
 VALID_ADAPTER = {
@@ -524,6 +524,90 @@ def test_duplicate_checks_quota_and_banned_user(
         session.commit()
     blocked = _create_school(banned, {"name": "封禁用户大学", "shortName": "封禁"})
     assert_problem(blocked, 403, "FORBIDDEN")
+
+
+def test_adapter_preview_generates_profile_without_persisting(
+    client: TestClient, device: DeviceClient
+) -> None:
+    with Session(engine) as session:
+        before_schools = len(session.exec(select(School)).all())
+        before_profiles = len(session.exec(select(SchoolProfile)).all())
+    payload = {
+        "name": "预览自建大学",
+        "shortName": "预览大",
+        "config": VALID_ADAPTER,
+    }
+    assert_problem(
+        client.post("/v1/schools/adapter/preview", json=payload),
+        401,
+        "UNAUTHORIZED",
+    )
+    response = client.post(
+        "/v1/schools/adapter/preview", json=payload, headers=device.headers
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["available"] is True
+    assert re.fullmatch(r"\d{4}\.\d{2}\.0", body["profileVersion"])
+    assert body["capabilities"] == ["auth.cas", *ACADEMIC_CAPS]
+    assert body["config"]["authMode"] == "cas"
+    assert body["config"]["schedulePath"] == VALID_ADAPTER["schedulePath"]
+    profile = body["profile"]
+    assert profile["profileVersion"] == body["profileVersion"]
+    assert profile["school"]["id"] == "preview-school"
+    assert profile["school"]["name"] == "预览自建大学"
+    assert profile["school"]["shortName"] == "预览大"
+    assert profile["adapter"]["kit"] == "jwglxt_v9"
+    assert set(profile["egressAllowlist"]) == {
+        "ids.self-univ.edu.cn",
+        "jw.self-univ.edu.cn",
+    }
+    assert profile["legal"]["readOnly"] is True
+    assert profile["calendar"]["terms"] == []
+    assert profile["calendar"]["teachingWeekAnchor"]["week"] == 1
+
+    # 预览不落库：公共目录、我的学校均无新增学校及 profile
+    listed = client.get(
+        "/v1/schools", headers=device.headers, params={"q": "预览自建大学"}
+    )
+    assert listed.json()["items"] == []
+    assert client.get("/v1/schools/mine", headers=device.headers).json()["items"] == []
+    with Session(engine) as session:
+        assert len(session.exec(select(School)).all()) == before_schools
+        assert len(session.exec(select(SchoolProfile)).all()) == before_profiles
+
+    # 缺省名称与简称使用占位值
+    minimal = client.post(
+        "/v1/schools/adapter/preview",
+        json={"config": {**VALID_ADAPTER, "authMode": "jw_password", "captchaType": "none"}},
+        headers=device.headers,
+    )
+    assert minimal.status_code == 200, minimal.text
+    minimal_body = minimal.json()
+    assert minimal_body["capabilities"] == ["auth.jw_password", *ACADEMIC_CAPS]
+    assert minimal_body["profile"]["school"]["name"] == "配置预览学校"
+    assert minimal_body["profile"]["school"]["shortName"] == "配置预览"
+    assert minimal_body["profile"]["auth"]["primary"] == "jw_password"
+
+    # 校验规则与创建/更新一致
+    for bad in (
+        {**VALID_ADAPTER, "authEntryUrl": "http://ids.self-univ.edu.cn/auth"},
+        {**VALID_ADAPTER, "academicBaseUrl": "https://127.0.0.1"},
+        {**VALID_ADAPTER, "schedulePath": "/a/../b"},
+        {"authMode": "cas"},
+    ):
+        failed = client.post(
+            "/v1/schools/adapter/preview",
+            json={"config": bad},
+            headers=device.headers,
+        )
+        assert_problem(failed, 422, "VALIDATION_FAILED")
+    short_name = client.post(
+        "/v1/schools/adapter/preview",
+        json={"name": " 甲 ", "config": VALID_ADAPTER},
+        headers=device.headers,
+    )
+    assert_problem(short_name, 422, "VALIDATION_FAILED")
 
 
 def test_self_school_profile_endpoint_and_schools_mine_pagination_consistency(

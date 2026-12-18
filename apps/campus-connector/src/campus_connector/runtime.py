@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from .audit import AuditLog
 from .binding import BindingSession
 from .cas import CasClient
+from .diagnostics import run_adapter_diagnostics
 from .errors import ConnectorError, error_envelope
 from .http_client import (
     FixtureTransport,
@@ -186,6 +187,17 @@ class ConnectorRuntime:
         self._require_profile()
         if not self.bound or len(self.cookie_jar) == 0:
             raise ConnectorError("AUTH_REQUIRED", "尚未绑定校园账号或会话已过期，请先调用 auth_bind")
+
+    # ---- 自助适配器只读诊断（P1-H，见 ADR-0015） ----
+
+    def adapter_diagnose(self) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            profile = self._require_profile()
+            if self._http is None:
+                raise ConnectorError("NOT_CONFIGURED", "尚未配置学校 profile")
+            return run_adapter_diagnostics(profile, self._http, self._calendar_data(self._today()))
+
+        return self._run("adapter.diagnose", "adapter.diagnose", run)
 
     # ---- 日历/课表计算 ----
 

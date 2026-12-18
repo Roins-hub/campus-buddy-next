@@ -184,6 +184,35 @@ describeIntegration('真实端到端集成：用户自建学校与自助适配�
       resolveRepoRoot(resolve(__dirname, '..', '..', '..', 'apps', 'desktop'))
     ).toBe(resolve(__dirname, '..', '..', '..'))
 
+    // 3.1 P1-H：预览接口按草稿配置生成 profile 且不落库
+    const previewName = `预览${suffix.slice(-6)}`
+    const preview = await jsonRequest('POST', '/schools/adapter/preview', {
+      token: ownerToken,
+      body: {
+        name: previewName,
+        shortName: '预览校',
+        config: {
+          authMode: 'jw_password',
+          authEntryUrl: `https://cas.preview-${suffix}.edu.cn/login`,
+          academicBaseUrl: `https://jw.preview-${suffix}.edu.cn`
+        }
+      }
+    })
+    expect(preview.status, preview.text).toBe(200)
+    expect(preview.body.available).toBe(true)
+    expect(preview.body.profileVersion).toMatch(/^\d{4}\.\d{2}\.0$/)
+    expect(preview.body.capabilities).toContain('auth.jw_password')
+    expect(preview.body.profile).toMatchObject({
+      schemaVersion: 1,
+      school: { id: 'preview-school', name: previewName, shortName: '预览校' },
+      auth: { primary: 'jw_password' },
+      legal: { readOnly: true }
+    })
+    expect(new Set(preview.body.profile.egressAllowlist)).toEqual(
+      new Set([`cas.preview-${suffix}.edu.cn`, `jw.preview-${suffix}.edu.cn`])
+    )
+    expect(await other.listSchools(previewName)).toEqual([])
+
     // 4. 自动创建的 school_admin 控制台账号可登录并维护本校校历/知识库/审核策略
     const login = await jsonRequest('POST', '/admin/auth/login', {
       token: null,
