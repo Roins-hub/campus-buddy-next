@@ -1,16 +1,20 @@
-import type { JSX, ReactNode } from 'react'
+import type { HTMLAttributes, JSX, ReactNode } from 'react'
 
 import { describeError } from '../../shared/errors'
 import type { WireError } from '../../shared/ipc-types'
 
+/* 设计系统基础样式（对齐原项目暖中性风格：胶囊按钮 / 12px 控件圆角 / 16px 卡片圆角 / 柔和投影）。 */
 export const btnPrimary =
-  'inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-medium text-accent-ink shadow-ds-control transition-colors outline-none hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-hairline-strong disabled:cursor-not-allowed disabled:opacity-45'
 export const btnSecondary =
-  'inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-hairline bg-surface px-4 text-[13px] font-medium text-ink transition-colors outline-none hover:border-hairline-strong hover:bg-hover focus-visible:ring-2 focus-visible:ring-hairline-strong disabled:cursor-not-allowed disabled:opacity-45'
+export const btnGhost =
+  'inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-muted transition-colors outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-hairline-strong disabled:cursor-not-allowed disabled:opacity-45'
 export const btnDanger =
-  'inline-flex items-center justify-center rounded-lg border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-danger-border bg-danger-bg px-4 text-[13px] font-medium text-danger transition-colors outline-none hover:bg-danger-bg focus-visible:ring-2 focus-visible:ring-danger-border disabled:cursor-not-allowed disabled:opacity-45'
 export const inputCls =
-  'w-full rounded-lg border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-400/60'
+  'w-full rounded-[12px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink shadow-xs transition-[border-color,box-shadow,background-color] outline-none placeholder:text-subtle-ink hover:border-hairline-strong focus:border-hairline-strong focus:ring-2 focus:ring-hairline disabled:cursor-not-allowed disabled:opacity-45'
+export const fieldLabel = 'flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2'
 
 export const CAPABILITY_LABELS: Record<string, string> = {
   'auth.cas': '统一认证',
@@ -27,35 +31,42 @@ export function capabilityLabels(capabilities: string[]): string[] {
 
 export function Card({
   children,
-  className = ''
+  className = '',
+  ...rest
 }: {
   children: ReactNode
   className?: string
-}): JSX.Element {
+} & Omit<HTMLAttributes<HTMLElement>, 'children'>): JSX.Element {
   return (
-    <section className={`rounded-2xl border border-white/10 bg-white/[0.04] p-5 ${className}`}>
+    <section
+      {...rest}
+      className={`rounded-2xl border border-hairline bg-surface p-5 shadow-ds-elevated ${className}`}
+    >
       {children}
     </section>
   )
 }
+
+type BadgeTone = 'slate' | 'emerald' | 'amber' | 'rose' | 'sky' | 'accent'
 
 export function Badge({
   children,
   tone = 'slate'
 }: {
   children: ReactNode
-  tone?: 'slate' | 'emerald' | 'amber' | 'rose' | 'sky'
+  tone?: BadgeTone
 }): JSX.Element {
-  const tones: Record<string, string> = {
-    slate: 'bg-slate-500/15 text-slate-300 border-slate-400/20',
-    emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
-    amber: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
-    rose: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
-    sky: 'bg-sky-500/15 text-sky-200 border-sky-400/30'
+  const tones: Record<BadgeTone, string> = {
+    slate: 'border-hairline bg-panel text-ink-2',
+    emerald: 'border-success-border bg-success-bg text-success',
+    amber: 'border-warning-border bg-warning-bg text-warning',
+    rose: 'border-danger-border bg-danger-bg text-danger',
+    sky: 'border-info-border bg-info-bg text-info',
+    accent: 'border-transparent bg-accent text-accent-ink'
   }
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${tones[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${tones[tone]}`}
     >
       {children}
     </span>
@@ -67,9 +78,20 @@ export function ErrorNotice({ error }: { error?: WireError | null }): JSX.Elemen
   return (
     <div
       role="alert"
-      className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+      className="rounded-[12px] border border-danger-border bg-danger-bg px-3.5 py-2.5 text-[13px] text-danger"
     >
       {describeError(error)}
+    </div>
+  )
+}
+
+export function SuccessNotice({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <div
+      role="status"
+      className="rounded-[12px] border border-success-border bg-success-bg px-3.5 py-2.5 text-[13px] text-success"
+    >
+      {children}
     </div>
   )
 }
@@ -83,15 +105,15 @@ export function PageHeading({
 }): JSX.Element {
   return (
     <header className="mb-5">
-      <h2 className="text-xl font-semibold text-slate-50">{title}</h2>
-      {description ? <p className="mt-1 text-sm text-slate-400">{description}</p> : null}
+      <h2 className="text-[22px] leading-8 font-semibold tracking-tight text-ink">{title}</h2>
+      {description ? <p className="mt-1 text-[13px] text-muted">{description}</p> : null}
     </header>
   )
 }
 
 export function EmptyState({ text }: { text: string }): JSX.Element {
   return (
-    <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-slate-400">
+    <div className="rounded-2xl border border-dashed border-hairline-strong bg-transparent px-5 py-10 text-center text-[13px] text-muted">
       {text}
     </div>
   )

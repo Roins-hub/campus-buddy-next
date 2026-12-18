@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type JSX } from 'react'
 
 import type { SchoolItem, WireError } from '../../../shared/ipc-types'
+import { Select } from '../components/Select'
 import { Badge, btnDanger, btnPrimary, btnSecondary, Card, ErrorNotice, inputCls, PageHeading } from '../ui'
 
 interface ImportPageProps {
@@ -108,17 +109,19 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
 
       <Card className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm text-slate-300">
-            格式
-            <select
-              className={`${inputCls} ml-2 w-28`}
+          <div className="flex items-center gap-2 text-sm text-slate-300">
+            <span className="text-[12px] font-semibold text-ink-2">格式</span>
+            <Select
+              ariaLabel="导入格式"
+              triggerClassName="w-28"
               value={format}
-              onChange={(event) => setFormat(event.target.value as 'ics' | 'csv')}
-            >
-              <option value="csv">CSV</option>
-              <option value="ics">ICS</option>
-            </select>
-          </label>
+              options={[
+                { value: 'csv', label: 'CSV' },
+                { value: 'ics', label: 'ICS' }
+              ]}
+              onChange={(value) => setFormat(value as 'ics' | 'csv')}
+            />
+          </div>
           <label className="text-sm text-slate-300">
             开学日期（可选，用于计算教学周）
             <input

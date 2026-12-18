@@ -74,7 +74,7 @@
 | [产品范围文档](docs/product/campus-buddy-product-scope-v1.md) | 11 个页面、10 项功能、60+ 条验收条件（v1.0 基线） |
 | [MVP 能力映射与开工清单](docs/product/mvp-capability-map.md) | 29 个 `F-*` → `CAP-*`，P1-A–P1-E，三角色任务与 DoD |
 | [总体架构](docs/architecture/ARCHITECTURE.md) | 技术选型、多校园、隐私边界、模块边界、契约、里程碑、许可 |
-| [ADR 索引](docs/adr/README.md) | 17 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核、ADR-0014 用户自建学校与自助适配器配置、ADR-0015 自助适配器诊断、ADR-0016 适配器可配置协议族与在线编辑、ADR-0017 桌面端体验与更新安装） |
+| [ADR 索引](docs/adr/README.md) | 18 份架构决策记录（含 ADR-0008 P1-B 模型网关与知识库检索、ADR-0009 P1-C 搭子与审核、ADR-0010 P1-D 隐私中心与管理台、ADR-0011 P1-E1 管理台内容配置、ADR-0012 P1-E 发布硬化、ADR-0013 管理端角色与双人复核、ADR-0014 用户自建学校与自助适配器配置、ADR-0015 自助适配器诊断、ADR-0016 适配器可配置协议族与在线编辑、ADR-0017 桌面端体验与更新安装、ADR-0018 界面对齐原项目设计系统与动效） |
 | [契约包说明](packages/contracts/README.md) | 契约来源、变更规则与校验命令 |
 | [交接文档](docs/handover/HANDOVER.md) | 背景、现状、风险、下一步 |
 | [试点准备](docs/pilot/README.md) | 试点启动清单、学校接入 runbook、匿名化 fixture 指南、profile 模板与校验脚本、桌面打包与签名配置 |

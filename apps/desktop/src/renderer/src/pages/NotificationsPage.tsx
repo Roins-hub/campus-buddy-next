@@ -136,7 +136,7 @@ export function NotificationsPage({
       ) : items.length === 0 ? (
         <EmptyState text="暂时没有通知。申请报名或等待审核结果后，这里会收到提醒。" />
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="ds-stagger flex flex-col gap-2">
           {items.map((item) => {
             const postId = parseNotificationPostId(item.link)
             return (

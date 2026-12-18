@@ -13,6 +13,7 @@ import type {
   SchoolItem,
   WireError
 } from '../../../shared/ipc-types'
+import { Select } from '../components/Select'
 import { Badge, btnSecondary, Card, EmptyState, ErrorNotice, PageHeading } from '../ui'
 import { BindingCard } from './BindingCard'
 
@@ -85,7 +86,7 @@ export function GradesPage({
 
       {!loading && data ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="ds-stagger grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Card className="py-3">
               <p className="text-xs text-slate-400">课程数</p>
               <p className="mt-1 text-xl font-semibold text-slate-50">{data.items.length}</p>
@@ -118,19 +119,21 @@ export function GradesPage({
               <span className="text-xs text-slate-500">仅供参考，以教务处为准</span>
             </div>
             {data.items.length > 0 ? (
-              <label className="flex items-center gap-2 text-xs text-slate-400">
-                排序
-                <select
-                  aria-label="成绩排序"
-                  className="rounded-lg border border-white/10 bg-slate-900/70 px-2 py-1 text-xs text-slate-200"
+              <div className="flex items-center gap-2 text-xs text-slate-400">
+                <span className="text-[12px] font-semibold text-ink-2">排序</span>
+                <Select
+                  ariaLabel="成绩排序"
+                  size="sm"
+                  triggerClassName="w-40"
                   value={sortMode}
-                  onChange={(event) => setSortMode(event.target.value as GradeSortMode)}
-                >
-                  <option value="default">默认顺序</option>
-                  <option value="gradePoint">按绩点从高到低</option>
-                  <option value="credit">按学分从高到低</option>
-                </select>
-              </label>
+                  options={[
+                    { value: 'default', label: '默认顺序' },
+                    { value: 'gradePoint', label: '按绩点从高到低' },
+                    { value: 'credit', label: '按学分从高到低' }
+                  ]}
+                  onChange={(value) => setSortMode(value as GradeSortMode)}
+                />
+              </div>
             ) : null}
           </div>
 
@@ -148,7 +151,7 @@ export function GradesPage({
                     <th className="px-4 py-3 font-medium">性质</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="ds-stagger">
                   {sortedItems.map((item, index) => (
                     <tr
                       key={`${item.name}-${index}`}
@@ -261,7 +264,7 @@ export function ExamsPage({
                 </span>
               ) : null}
             </div>
-            <div className="flex flex-col gap-3">
+            <div className="ds-stagger flex flex-col gap-3">
               {sortedItems.map((item, index) => (
                 <Card key={`${item.course}-${index}`} className="py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">

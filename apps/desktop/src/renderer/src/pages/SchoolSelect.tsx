@@ -72,7 +72,7 @@ function DiagnosisPanel({
     report.overall === 'pass' ? '诊断通过' : report.overall === 'warn' ? '有提醒' : '未通过'
   return (
     <Card
-      className={`flex flex-col gap-3 ${
+      className={`ds-reveal flex flex-col gap-3 ${
         report.overall === 'pass'
           ? 'border-emerald-400/30 bg-emerald-500/[0.05]'
           : report.overall === 'warn'
@@ -108,7 +108,7 @@ function DiagnosisPanel({
       {report.profileVersion ? (
         <p className="text-xs text-slate-500">profile 版本：{report.profileVersion}</p>
       ) : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="ds-stagger flex flex-col gap-2">
         {report.checks.map((check) => (
           <li
             key={check.id}
@@ -518,7 +518,7 @@ export function SchoolSelect({
       </header>
 
       {created && createdSchool && createdMaintainer ? (
-        <Card className="flex flex-col gap-3 border-emerald-400/30 bg-emerald-500/[0.06]">
+        <Card className="ds-reveal flex flex-col gap-3 border-success-border bg-success-bg">
           <div>
             <h2 className="text-base font-semibold text-emerald-200">
               已添加学校：{createdSchool.name}（{createdSchool.slug}）
@@ -558,7 +558,7 @@ export function SchoolSelect({
       ) : null}
 
       {editSlug && editSchool ? (
-        <Card className="flex flex-col gap-4 border-sky-400/30 bg-sky-500/[0.04]">
+        <Card className="ds-reveal flex flex-col gap-4 border-info-border bg-info-bg">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-50">
@@ -637,7 +637,7 @@ export function SchoolSelect({
       ) : null}
 
       {showForm ? (
-        <Card className="flex flex-col gap-4">
+        <Card className="ds-reveal flex flex-col gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-50">添加我的学校</h2>
             <p className="mt-0.5 text-xs text-slate-400">
@@ -812,12 +812,15 @@ export function SchoolSelect({
         </Card>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="ds-stagger grid gap-4 md:grid-cols-2">
         {schools.map((school) => {
           const isCurrent = school.slug === currentSlug
           const maintained = maintainedSlugs.has(school.slug)
           return (
-            <Card key={school.slug} className="flex flex-col gap-3">
+            <Card
+              key={school.slug}
+              className="flex flex-col gap-3 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-ds-pop"
+            >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-slate-50">{school.name}</h2>

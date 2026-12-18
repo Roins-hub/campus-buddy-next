@@ -31,6 +31,7 @@ import {
   inputCls,
   PageHeading
 } from '../ui'
+import { Select } from '../components/Select'
 import { PostDetail } from './community/PostDetail'
 import { PostForm } from './community/PostForm'
 
@@ -321,10 +322,10 @@ export function CommunityPage({
           <button
             key={item.id}
             type="button"
-            className={`rounded-lg px-3 py-1.5 text-xs transition ${
+            className={`rounded-full px-3 py-1.5 text-[12px] transition-colors ${
               subTab === item.id
-                ? 'bg-emerald-500/15 font-medium text-emerald-200'
-                : 'border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
+                ? 'bg-accent font-medium text-accent-ink shadow-ds-control'
+                : 'border border-hairline bg-surface text-muted hover:bg-hover hover:text-ink'
             }`}
             onClick={() => selectSubTab(item.id)}
           >
@@ -338,46 +339,47 @@ export function CommunityPage({
         <>
           <Card className="mb-4">
             <div className="grid gap-3 md:grid-cols-5">
-              <select
-                aria-label="按类型筛选"
-                className={inputCls}
+              <Select
+                ariaLabel="按类型筛选"
+                block
                 value={filters.type}
-                onChange={(event) =>
-                  setFilters({ ...filters, type: event.target.value as CommunityPostType | '' })
+                options={[
+                  { value: '', label: '全部类型' },
+                  ...COMMUNITY_TYPES.map((type) => ({
+                    value: type,
+                    label: COMMUNITY_TYPE_LABELS[type]
+                  }))
+                ]}
+                onChange={(value) =>
+                  setFilters({ ...filters, type: value as CommunityPostType | '' })
                 }
-              >
-                <option value="">全部类型</option>
-                {COMMUNITY_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {COMMUNITY_TYPE_LABELS[type]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="按时间筛选"
-                className={inputCls}
+              />
+              <Select
+                ariaLabel="按时间筛选"
+                block
                 value={filters.time}
-                onChange={(event) =>
-                  setFilters({ ...filters, time: event.target.value as CommunityTimeFilter })
+                options={[
+                  { value: 'all', label: '全部时间' },
+                  { value: 'today', label: '今天' },
+                  { value: 'this_week', label: '本周' }
+                ]}
+                onChange={(value) =>
+                  setFilters({ ...filters, time: value as CommunityTimeFilter })
                 }
-              >
-                <option value="all">全部时间</option>
-                <option value="today">今天</option>
-                <option value="this_week">本周</option>
-              </select>
-              <select
-                aria-label="按校区筛选"
-                className={inputCls}
+              />
+              <Select
+                ariaLabel="按校区筛选"
+                block
                 value={filters.campusId}
-                onChange={(event) => setFilters({ ...filters, campusId: event.target.value })}
-              >
-                <option value="">全部校区</option>
-                {school.campuses.map((campus) => (
-                  <option key={campus.id} value={campus.id}>
-                    {campus.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: '全部校区' },
+                  ...school.campuses.map((campus) => ({
+                    value: campus.id,
+                    label: campus.name
+                  }))
+                ]}
+                onChange={(value) => setFilters({ ...filters, campusId: value })}
+              />
               <input
                 aria-label="关键词搜索"
                 className={inputCls}
@@ -411,7 +413,7 @@ export function CommunityPage({
           ) : plazaPosts.length === 0 ? (
             <EmptyState text="当前筛选条件下还没有已发布的搭子帖，点击「发布搭子」发起第一条吧" />
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="ds-stagger flex flex-col gap-3">
               {plazaPosts.map((post) => (
                 <button
                   key={post.id}

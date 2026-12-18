@@ -153,6 +153,16 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 - **更新下载与安装**：`campus:update:download` 仅接受 https 地址、64 位 sha256 与 semver 版本，流式写入 `userData/updates` 临时文件并复核 sha256（不匹配/超限/HTTP 错误立即删除并返回 `CHECKSUM_MISMATCH`/`PAYLOAD_TOO_LARGE`/`UPSTREAM_DOWN`），成功后重命名为 `campus-buddy-<version>-<清洗文件名>`；`campus:update:install` 仅允许启动 `userData/updates` 目录内、存在且非空、扩展名符合当前平台（Windows `.exe/.msi`、macOS `.dmg/.pkg/.zip`、Linux `.AppImage/.deb/.rpm/.tar.gz`）的安装包；账户页在发现更新后展示“下载更新包”→“启动安装程序”与可读错误。
 - **打包产物**：`npm run package:win` 已在本机生成 `release/campus-buddy-0.1.0-x64-setup.exe`（约 117 MB）与 `release/campus-buddy-0.1.0-x64-portable.exe`（约 106 MB）及 `release/win-unpacked/`（未签名预览包，启动冒烟通过；正式发布需外部证书并走 `package:win:release` 预检）。
 
+## 界面风格与动效（对齐原项目设计系统）
+
+参考原项目 [Roins-hub/campus-buddy](https://github.com/Roins-hub/campus-buddy)（Eigent 派生设计系统）重建桌面端视觉与动效，不新增第三方依赖（见 [ADR-0018](../../docs/adr/0018-desktop-original-design-system-and-motion.md)）：
+
+- **设计令牌与主题**：`src/renderer/src/assets/main.css` 定义暖中性单色令牌——浅色 `#ffffff / #1f201d`、深色 `#141413 / #f2f2f0`、accent 为墨色/暖白；支持「跟随系统 / 浅色 / 深色」，侧边栏底部一键切换并持久化到设置项 `theme`；语义色（成功/警告/危险/信息）与原项目固定锚点一致。
+- **几何与排版**：胶囊按钮（`rounded-full`）、控件圆角 12px、卡片与弹层圆角 16px、hairline 边框与柔和层级投影、紧凑 13px 正文与 11px 元信息；使用原项目 `campus_icon.svg` 作为品牌图标；旧页面残留的 slate/white/emerald 工具类由兼容映射层统一映射到令牌。
+- **侧边栏与壳层**：圆角面板侧边栏、分组导航（校园/账户）、32px 导航行 + 线性图标悬停缩放、选中填充块在条目间以 travel 缓动滑动；页面切换进入动效；登录/首次选校/切换学校弹窗均为暖中性表面与弹性缩放进入。
+- **自定义下拉框**：`components/Select.tsx` 使用 Portal 弹层（圆角 16px、hairline、浮层投影、选中对勾、悬停高亮、顶部/底部空间自适应与滚动重定位、完整键盘导航）替换全部原生 `<select>`（适配器配置、社区筛选/发帖/详情、成绩排序、导入格式、更新渠道），浅色/深色主题均一致。
+- **动效体系**：按原项目 motion 令牌（control 200ms / enter 280ms / exit 180ms / page 420ms / press 120ms / slide 360ms / stagger 45ms；ease-out 与 travel 缓动）实现页面进入、列表错峰、消息进入、弹层/遮罩、提示条、下拉与对勾、骨架微光、按钮按压回弹、卡片悬停上浮、导航图标缩放与主题切换 View Transitions 过渡；尊重 `prefers-reduced-motion: reduce`。
+
 ## 安全基线
 
 - 主窗口：`contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`、`webSecurity: true`；preload 只暴露具名 `window.campusBuddy` 方法，不暴露 `ipcRenderer`。

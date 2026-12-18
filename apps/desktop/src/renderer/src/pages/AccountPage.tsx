@@ -19,6 +19,7 @@ import {
   inputCls,
   PageHeading
 } from '../ui'
+import { Select } from '../components/Select'
 import { BindingCard } from './BindingCard'
 
 interface AccountPageProps {
@@ -221,7 +222,7 @@ export function AccountPage({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="ds-stagger flex flex-col gap-5">
       <PageHeading title="我的" description="账号、邮箱绑定、校园绑定状态与隐私说明。" />
 
       <Card className="flex flex-col gap-4">
@@ -364,15 +365,16 @@ export function AccountPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-slate-100">检查更新</h3>
           <div className="flex items-center gap-2">
-            <select
-              aria-label="更新渠道"
-              className={`${inputCls} w-28`}
+            <Select
+              ariaLabel="更新渠道"
+              triggerClassName="w-28"
               value={updateChannel}
-              onChange={(event) => setUpdateChannel(event.target.value as 'stable' | 'beta')}
-            >
-              <option value="stable">stable</option>
-              <option value="beta">beta</option>
-            </select>
+              options={[
+                { value: 'stable', label: 'stable' },
+                { value: 'beta', label: 'beta' }
+              ]}
+              onChange={(value) => setUpdateChannel(value as 'stable' | 'beta')}
+            />
             <button
               type="button"
               className={btnSecondary}

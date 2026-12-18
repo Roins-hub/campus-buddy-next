@@ -140,7 +140,7 @@ export function TodayPage({
           schedule.courses.length === 0 ? (
             <EmptyState text="今天没有课" />
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="ds-stagger flex flex-col gap-3">
               {schedule.courses.map((course, index) => (
                 <Card key={`${course.name}-${course.periods}-${index}`} className="py-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
