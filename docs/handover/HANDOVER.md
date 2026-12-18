@@ -785,3 +785,31 @@ python scripts\validate_contracts.py
   全量校验通过后分支 `feat/p1-i-desktop-adapter-edit` → PR → CI 9/9 全绿 → merge main。
 - **下一步**：真实学校授权样例下实测 HTML/JSON 两种协议族并补充真实 fixture；取得样例后按 ADR-0004 扩展第三厂商 kit；
   代码签名证书与正式签名发布、Python 连接器侧车打包分发、静默自动更新与真实模型接入。
+
+## 21. 桌面端界面对齐原项目设计系统并补齐动效（2026-12-18 更新）
+
+- **范围与拍板**：用户反馈界面简陋、下拉框未适配（原生 `<select>` 在深色/浅色主题下弹出系统白底菜单）且缺少原项目丰富的动效过渡；
+  拍板参考原项目 `https://github.com/Roins-hub/campus-buddy`（Eigent 派生设计系统）重建桌面端视觉与动效，零新增第三方依赖。
+  架构决策见 `docs/adr/0018-desktop-original-design-system-and-motion.md`。
+- **设计令牌（暖中性单色）**：`src/renderer/src/assets/main.css` 建立浅色（白底 `#ffffff` + 墨色 `#1f201d`）与深色
+  （暖黑 `#141413` + 暖白 `#f2f2f0`）令牌及「跟随系统」媒体查询；accent 为单色墨/暖白（对齐原项目 `eigent` seed），
+  语义成功/警告/危险/信息使用原项目固定锚点；控件圆角 12px、卡片/弹层 16px、胶囊按钮、hairline 边框与柔和投影；
+  旧页面残留 slate/white/emerald 工具类通过非分层兼容映射层统一到令牌。
+- **自定义下拉框**：新增 `components/Select.tsx`（Portal 弹层、圆角 16px、hairline、浮层投影、选中对勾、
+  键盘 ↑/↓/Home/End/Enter/Space/Escape/Tab、点击外部关闭、滚动/缩放重定位、上下空间自适应），替换全部 14 处原生
+  `<select>`（AdapterConfigFields 认证方式/验证码/kit、CommunityPage 三筛选、PostForm 类型/校区/可见性、PostDetail 可见性与举报原因、
+  GradesExamsPage 排序、ImportPage 格式、AccountPage 更新渠道）；浅色/深色主题截图核对通过。
+- **壳层与页面**：`App.tsx` 重构为圆角面板侧边栏（分组「校园/账户」、32px 导航行、线性图标悬停缩放、选中填充块滑动切换、
+  外观切换按钮「跟随系统/浅色/深色」+ View Transitions 主题过渡）、页面切换进入动效、弹窗遮罩/面板进入动效；
+  使用原项目 `campus_icon.svg` 品牌图标；`ui.tsx` 重写按钮/卡片/徽章/输入/提示/空态基础样式；
+  `LoginPage`、`ChatPage`（消息气泡与输入卡片）、`CommunityPage`（圆润子页签）、`SchoolSelect`/`AdapterConfigFields`
+  （诊断面板、编辑/添加卡片、学校卡片悬停上浮）等页面细节对齐。
+- **动效体系**：按原项目 motion 令牌（control 200ms / enter 280ms / exit 180ms / page 420ms / press 120ms / slide 360ms /
+  stagger 45ms；ease-out `cubic-bezier(.25,.8,.25,1)` 与 travel `cubic-bezier(.32,.72,0,1)`）实现：页面进入、列表错峰
+  （`ds-stagger`：学校卡片/诊断项/课表/成绩/考试/广场/通知/账户卡片）、消息进入、弹层与遮罩、提示条、下拉与对勾、
+  骨架微光、按钮按压缩放与卡片悬停上浮、导航图标缩放、主题 View Transitions 过渡；`prefers-reduced-motion` 自动降级。
+- **验证**：`npm run typecheck`、`npm test`（**98 vitest 通过**）、`npm run build` 通过；通过 Electron + CDP 实际截图核对
+  浅色/深色主题（助手、广场、成绩、账户、切换学校弹窗）与自定义下拉展开/选中态；`npm run package:win` 重新打包成功：
+  `release/campus-buddy-0.1.0-x64-setup.exe`（123,097,539 bytes，sha256 `BC6DD40F6E649C1A5246DBA6A511DBC4993E92E16BC5CB8A3D6BCD9A766F6B47`）与
+  `release/campus-buddy-0.1.0-x64-portable.exe`（111,611,482 bytes，sha256 `00748FEC96748B6EBF8F54D30AAF6DD218F2683DB156430E9CF12949DA4942E0`）。
+- **收尾**：新增 ADR-0018、ADR 索引、桌面端 README 与根 README 更新；分支 `feat/p1-j-ui-original-style-motion` → PR → CI 9/9 → merge main。

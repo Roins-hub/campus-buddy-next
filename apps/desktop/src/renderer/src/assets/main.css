@@ -1,5 +1,170 @@
 @import 'tailwindcss';
 
+/*
+ * 设计令牌：对齐原项目（Roins-hub/campus-buddy）的暖中性单色设计系统（Eigent 风格）。
+ * 浅色采用白底 + 墨色主操作；深色采用暖黑 #141413 底 + 暖白 #f2f2f0 主操作；
+ * 主按钮为胶囊形（pill），控件圆角 12px、卡片圆角 16px、弹层圆角 16px 并带柔和投影。
+ */
+:root {
+  color-scheme: light;
+  --app-bg: #f6f6f4;
+  --sidebar-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-subtle: #f7f7f5;
+  --surface-muted: #efefec;
+  --surface-strong: #e5e5e1;
+  --surface-hover: #ededeb;
+  --surface-active: #e8e8e4;
+  --overlay: rgba(20, 20, 19, 0.32);
+  --ink: #1f201d;
+  --ink-2: #3d3e39;
+  --ink-muted: #6f706a;
+  --ink-subtle: #9b9c96;
+  --hairline: rgba(31, 32, 29, 0.1);
+  --hairline-strong: rgba(31, 32, 29, 0.18);
+  --ring: rgba(31, 32, 29, 0.22);
+  --accent: #1f201d;
+  --accent-hover: #34352f;
+  --accent-ink: #ffffff;
+  --accent-subtle: rgba(31, 32, 29, 0.06);
+  --success: #15803d;
+  --success-bg: rgba(22, 163, 74, 0.1);
+  --success-border: rgba(22, 163, 74, 0.28);
+  --warning: #b45309;
+  --warning-bg: rgba(217, 119, 6, 0.1);
+  --warning-border: rgba(217, 119, 6, 0.3);
+  --danger: #b91c1c;
+  --danger-bg: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.26);
+  --info: #1d4ed8;
+  --info-bg: rgba(37, 99, 235, 0.08);
+  --info-border: rgba(37, 99, 235, 0.26);
+  --shadow-card: 0 1px 2px rgb(29 33 41 / 0.05), 0 8px 16px -10px rgb(29 33 41 / 0.12);
+  --shadow-popover: 0 8px 20px -2px rgb(29 33 41 / 0.1), 0 24px 48px -12px rgb(29 33 41 / 0.16);
+  --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.28), 0 2px 3px -1px rgb(0 0 0 / 0.16);
+  --font-app:
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --app-bg: #141413;
+    --sidebar-bg: #1a1a18;
+    --surface: #1d1d1b;
+    --surface-subtle: #232321;
+    --surface-muted: #292926;
+    --surface-strong: #34342f;
+    --surface-hover: #2c2c29;
+    --surface-active: #31312d;
+    --overlay: rgba(0, 0, 0, 0.55);
+    --ink: #f2f2f0;
+    --ink-2: #d6d6d1;
+    --ink-muted: #a3a39d;
+    --ink-subtle: #787872;
+    --hairline: rgba(242, 242, 240, 0.1);
+    --hairline-strong: rgba(242, 242, 240, 0.18);
+    --ring: rgba(242, 242, 240, 0.3);
+    --accent: #f2f2f0;
+    --accent-hover: #ffffff;
+    --accent-ink: #141413;
+    --accent-subtle: rgba(242, 242, 240, 0.07);
+    --success: #4ade80;
+    --success-bg: rgba(22, 163, 74, 0.16);
+    --success-border: rgba(74, 222, 128, 0.28);
+    --warning: #fbbf24;
+    --warning-bg: rgba(217, 119, 6, 0.16);
+    --warning-border: rgba(251, 191, 36, 0.28);
+    --danger: #f87171;
+    --danger-bg: rgba(220, 38, 38, 0.16);
+    --danger-border: rgba(248, 113, 113, 0.3);
+    --info: #60a5fa;
+    --info-bg: rgba(37, 99, 235, 0.16);
+    --info-border: rgba(96, 165, 250, 0.3);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.6);
+    --shadow-popover: 0 12px 32px -4px rgb(0 0 0 / 0.5), 0 32px 64px -20px rgb(0 0 0 / 0.6);
+    --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 2px 3px -1px rgb(0 0 0 / 0.4);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --app-bg: #141413;
+  --sidebar-bg: #1a1a18;
+  --surface: #1d1d1b;
+  --surface-subtle: #232321;
+  --surface-muted: #292926;
+  --surface-strong: #34342f;
+  --surface-hover: #2c2c29;
+  --surface-active: #31312d;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --ink: #f2f2f0;
+  --ink-2: #d6d6d1;
+  --ink-muted: #a3a39d;
+  --ink-subtle: #787872;
+  --hairline: rgba(242, 242, 240, 0.1);
+  --hairline-strong: rgba(242, 242, 240, 0.18);
+  --ring: rgba(242, 242, 240, 0.3);
+  --accent: #f2f2f0;
+  --accent-hover: #ffffff;
+  --accent-ink: #141413;
+  --accent-subtle: rgba(242, 242, 240, 0.07);
+  --success: #4ade80;
+  --success-bg: rgba(22, 163, 74, 0.16);
+  --success-border: rgba(74, 222, 128, 0.28);
+  --warning: #fbbf24;
+  --warning-bg: rgba(217, 119, 6, 0.16);
+  --warning-border: rgba(251, 191, 36, 0.28);
+  --danger: #f87171;
+  --danger-bg: rgba(220, 38, 38, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.3);
+  --info: #60a5fa;
+  --info-bg: rgba(37, 99, 235, 0.16);
+  --info-border: rgba(96, 165, 250, 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.6);
+  --shadow-popover: 0 12px 32px -4px rgb(0 0 0 / 0.5), 0 32px 64px -20px rgb(0 0 0 / 0.6);
+  --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 2px 3px -1px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --font-sans: var(--font-app);
+  --color-app: var(--app-bg);
+  --color-sidebar: var(--sidebar-bg);
+  --color-surface: var(--surface);
+  --color-panel: var(--surface-subtle);
+  --color-muted-surface: var(--surface-muted);
+  --color-hover: var(--surface-hover);
+  --color-active: var(--surface-active);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--ink-muted);
+  --color-subtle-ink: var(--ink-subtle);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --radius-card: 1rem;
+  --radius-field: 0.75rem;
+  --shadow-ds-elevated: var(--shadow-card);
+  --shadow-ds-pop: var(--shadow-popover);
+  --shadow-ds-control: var(--shadow-control);
+}
+
 @layer base {
   html,
   body,
@@ -7,10 +172,484 @@
     height: 100%;
   }
 
+  html {
+    font-family: var(--font-app);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     margin: 0;
-    font-family:
-      'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    background-color: var(--app-bg);
+    color: var(--ink);
+    font-family: var(--font-app);
+    font-size: 13px;
+    line-height: 1.5;
   }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  input[type='checkbox'] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hairline-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--hairline-strong);
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-subtle);
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@keyframes ds-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ds-pop-in {
+  animation: ds-pop-in 160ms cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* ---------------------------------------------------------------------------
+ * 动效系统：对齐原项目 Design Tokens 的 motion 令牌（control/enter/exit/page/press/slide/stagger）
+ * 与缓动曲线，提供页面切换、弹层、列表错峰、消息进入、主题过渡与按压反馈。
+ * ------------------------------------------------------------------------- */
+:root {
+  --ds-motion-control: 200ms;
+  --ds-motion-enter: 280ms;
+  --ds-motion-exit: 180ms;
+  --ds-motion-page: 420ms;
+  --ds-motion-press: 120ms;
+  --ds-motion-slide: 360ms;
+  --ds-motion-stagger: 45ms;
+  --ds-ease-out: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ds-ease-travel: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes ds-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ds-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ds-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes ds-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.ds-page-enter {
+  animation: ds-page-enter var(--ds-motion-page) var(--ds-ease-out) both;
+}
+
+.ds-reveal {
+  animation: ds-fade-up var(--ds-motion-enter) var(--ds-ease-out) both;
+}
+
+.ds-message-in {
+  animation: ds-message-in 260ms var(--ds-ease-out) both;
+}
+
+.ds-dialog-in {
+  animation: ds-dialog-in var(--ds-motion-enter) var(--ds-ease-out) both;
+}
+
+.ds-backdrop-in {
+  animation: ds-fade-in var(--ds-motion-exit) ease-out both;
+}
+
+.ds-toast-in {
+  animation: ds-toast-in 220ms var(--ds-ease-out) both;
+}
+
+.ds-check-in {
+  display: inline-flex;
+  animation: ds-check-in 220ms var(--ds-ease-out) both;
+}
+
+.ds-stagger > * {
+  animation: ds-fade-up 320ms var(--ds-ease-out) both;
+}
+.ds-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.ds-stagger > *:nth-child(2) {
+  animation-delay: calc(var(--ds-motion-stagger) * 1);
+}
+.ds-stagger > *:nth-child(3) {
+  animation-delay: calc(var(--ds-motion-stagger) * 2);
+}
+.ds-stagger > *:nth-child(4) {
+  animation-delay: calc(var(--ds-motion-stagger) * 3);
+}
+.ds-stagger > *:nth-child(5) {
+  animation-delay: calc(var(--ds-motion-stagger) * 4);
+}
+.ds-stagger > *:nth-child(6) {
+  animation-delay: calc(var(--ds-motion-stagger) * 5);
+}
+.ds-stagger > *:nth-child(7) {
+  animation-delay: calc(var(--ds-motion-stagger) * 6);
+}
+.ds-stagger > *:nth-child(8) {
+  animation-delay: calc(var(--ds-motion-stagger) * 7);
+}
+.ds-stagger > *:nth-child(n + 9) {
+  animation-delay: calc(var(--ds-motion-stagger) * 8);
+}
+
+.ds-skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 25%,
+    var(--surface-hover) 37%,
+    var(--surface-muted) 63%
+  );
+  background-size: 200% 100%;
+  animation: ds-shimmer 1.4s linear infinite;
+}
+
+/* 按压反馈：按钮与可点击卡片轻微缩放；卡片悬停轻微上浮（原项目 press/drag 反馈的克制动效） */
+button:not(:disabled) {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ds-ease-out);
+}
+button:not(:disabled):active {
+  transform: scale(0.975);
+  transition-duration: var(--ds-motion-press);
+}
+button.rounded-2xl:not(:disabled) {
+  transition-duration: var(--ds-motion-control);
+}
+button.rounded-2xl:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
+}
+button.rounded-2xl:not(:disabled):active {
+  transform: translateY(0) scale(0.995);
+}
+nav button svg {
+  transition: transform 240ms var(--ds-ease-out), color 180ms var(--ds-ease-out);
+}
+nav button:not(:disabled):hover > svg {
+  transform: scale(1.12);
+}
+nav button:not(:disabled):active > svg {
+  transform: scale(0.92);
+}
+
+/* 主题切换过渡：View Transitions API 与降级过渡类 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ds-ease-out);
+}
+.ds-theme-transition,
+.ds-theme-transition *,
+.ds-theme-transition *::before,
+.ds-theme-transition *::after {
+  transition:
+    background-color 280ms var(--ds-ease-out),
+    border-color 280ms var(--ds-ease-out),
+    color 280ms var(--ds-ease-out),
+    fill 280ms var(--ds-ease-out) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 兼容映射层：把旧页面里残留的 slate/white/emerald 等工具类统一映射到设计令牌，
+ * 保证未逐页重写的复杂页面（社区、隐私、通知等）也呈现原项目的暖中性风格。
+ * 说明：以下规则位于 @layer 之外，优先级高于 Tailwind 分层工具类。
+ * ------------------------------------------------------------------------- */
+.bg-slate-950 {
+  background-color: var(--app-bg);
+}
+.bg-slate-950\/80 {
+  background-color: var(--overlay);
+}
+.bg-slate-950\/60,
+.bg-slate-950\/50,
+.bg-slate-950\/40 {
+  background-color: var(--surface-subtle);
+}
+.bg-slate-900 {
+  background-color: var(--surface);
+}
+.bg-slate-900\/70,
+.bg-slate-900\/60,
+.bg-slate-900\/50,
+.bg-slate-900\/40 {
+  background-color: var(--surface-subtle);
+}
+.bg-white\/\[0\.04\] {
+  background-color: var(--surface);
+}
+.bg-white\/5,
+.bg-white\/\[0\.03\],
+.bg-white\/\[0\.02\] {
+  background-color: var(--surface-subtle);
+}
+.bg-white\/10,
+.hover\:bg-white\/10:hover,
+.hover\:bg-white\/\[0\.06\]:hover,
+.hover\:bg-white\/\[0\.07\]:hover,
+.hover\:bg-white\/\[0\.05\]:hover,
+.hover\:bg-white\/5:hover,
+.hover\:bg-white\/\[0\.03\]:hover {
+  background-color: var(--surface-hover);
+}
+.bg-slate-500\/15 {
+  background-color: var(--surface-muted);
+}
+.bg-gradient-to-br {
+  background-image: linear-gradient(135deg, var(--accent-subtle), transparent 62%);
+}
+
+.text-slate-50,
+.text-slate-100 {
+  color: var(--ink);
+}
+.text-slate-200,
+.text-slate-300 {
+  color: var(--ink-2);
+}
+.text-slate-400 {
+  color: var(--ink-muted);
+}
+.text-slate-500 {
+  color: var(--ink-subtle);
+}
+.text-slate-950 {
+  color: var(--accent-ink);
+}
+.hover\:text-white:hover {
+  color: var(--ink);
+}
+.placeholder\:text-slate-500::placeholder {
+  color: var(--ink-subtle);
+}
+
+.border-white\/10,
+.border-white\/5,
+.border-slate-400\/20 {
+  border-color: var(--hairline);
+}
+.border-white\/15 {
+  border-color: var(--hairline-strong);
+}
+.border-rose-400\/20 {
+  border-color: var(--danger-border);
+}
+.border-emerald-400\/30,
+.border-emerald-400\/20 {
+  border-color: var(--success-border);
+}
+.border-amber-400\/30 {
+  border-color: var(--warning-border);
+}
+.border-sky-400\/30 {
+  border-color: var(--info-border);
+}
+.hover\:border-emerald-400\/40:hover,
+.hover\:border-emerald-400\/30:hover {
+  border-color: var(--hairline-strong);
+}
+
+.bg-emerald-500,
+.bg-emerald-400 {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+.hover\:bg-emerald-400:hover {
+  background-color: var(--accent-hover);
+}
+.bg-emerald-500\/15,
+.bg-emerald-500\/10,
+.bg-emerald-500\/\[0\.06\],
+.bg-emerald-500\/\[0\.05\] {
+  background-color: var(--success-bg);
+}
+.bg-emerald-500\/5 {
+  background-color: var(--surface-subtle);
+}
+.hover\:bg-emerald-500\/5:hover,
+.hover\:bg-emerald-500\/\[0\.1\]:hover {
+  background-color: var(--surface-hover);
+}
+.text-emerald-50 {
+  color: var(--ink);
+}
+.text-emerald-200,
+.text-emerald-300,
+.text-emerald-400,
+.text-emerald-300\/80 {
+  color: var(--success);
+}
+.hover\:text-emerald-200:hover {
+  color: var(--success);
+}
+
+.bg-amber-500\/10,
+.bg-amber-500\/15,
+.bg-amber-500\/\[0\.05\] {
+  background-color: var(--warning-bg);
+}
+.text-amber-100,
+.text-amber-200 {
+  color: var(--warning);
+}
+
+.bg-rose-500\/10,
+.bg-rose-500\/15,
+.bg-rose-500\/5,
+.bg-rose-500\/\[0\.05\] {
+  background-color: var(--danger-bg);
+}
+.hover\:bg-rose-500\/20:hover {
+  background-color: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+.text-rose-200,
+.text-rose-300,
+.text-rose-300\/80 {
+  color: var(--danger);
+}
+
+.bg-sky-500\/15,
+.bg-sky-500\/\[0\.04\] {
+  background-color: var(--info-bg);
+}
+.text-sky-200 {
+  color: var(--info);
+}
+
+.focus\:border-emerald-400\/60:focus {
+  border-color: var(--ring);
+}
+.shadow-2xl,
+.shadow-xl {
+  box-shadow: var(--shadow-popover);
 }

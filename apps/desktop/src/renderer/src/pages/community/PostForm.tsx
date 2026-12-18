@@ -19,6 +19,7 @@ import {
   type CommunityPostFormValues
 } from '../../community-model'
 import { btnPrimary, btnSecondary, Card, ErrorNotice, inputCls } from '../../ui'
+import { Select } from '../../components/Select'
 
 interface PostFormProps {
   school: SchoolItem
@@ -161,18 +162,16 @@ export function PostForm({ school, editing, onCancel, onSaved }: PostFormProps):
           <label className={labelCls} htmlFor="post-type">
             类型 *
           </label>
-          <select
-            id="post-type"
-            className={inputCls}
+          <Select
+            ariaLabel="帖子类型"
+            block
             value={values.type}
-            onChange={(event) => update('type', event.target.value as CommunityPostType)}
-          >
-            {COMMUNITY_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {COMMUNITY_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
+            options={COMMUNITY_TYPES.map((type) => ({
+              value: type,
+              label: COMMUNITY_TYPE_LABELS[type]
+            }))}
+            onChange={(value) => update('type', value as CommunityPostType)}
+          />
         </div>
         <div>
           <label className={labelCls} htmlFor="post-starts">
@@ -233,19 +232,17 @@ export function PostForm({ school, editing, onCancel, onSaved }: PostFormProps):
           <label className={labelCls} htmlFor="post-campus">
             校区（可选，用于筛选）
           </label>
-          <select
-            id="post-campus"
-            className={inputCls}
+          <Select
+            ariaLabel="校区"
+            block
             value={values.campusId}
-            onChange={(event) => update('campusId', event.target.value)}
-          >
-            <option value="">不指定校区</option>
-            {school.campuses.map((campus) => (
-              <option key={campus.id} value={campus.id}>
-                {campus.name}
-              </option>
-            ))}
-          </select>
+            placeholder="不指定校区"
+            options={[
+              { value: '', label: '不指定校区' },
+              ...school.campuses.map((campus) => ({ value: campus.id, label: campus.name }))
+            ]}
+            onChange={(value) => update('campusId', value)}
+          />
         </div>
         <div>
           <label className={labelCls} htmlFor="post-capacity">
@@ -293,15 +290,16 @@ export function PostForm({ school, editing, onCancel, onSaved }: PostFormProps):
           <label className={labelCls} htmlFor="post-policy">
             联系方式可见性 *
           </label>
-          <select
-            id="post-policy"
-            className={inputCls}
+          <Select
+            ariaLabel="联系方式可见性"
+            block
             value={values.contactPolicy}
-            onChange={(event) => update('contactPolicy', event.target.value as ContactPolicy)}
-          >
-            <option value="on_accept">{CONTACT_POLICY_LABELS.on_accept}</option>
-            <option value="public">{CONTACT_POLICY_LABELS.public}</option>
-          </select>
+            options={[
+              { value: 'on_accept', label: CONTACT_POLICY_LABELS.on_accept },
+              { value: 'public', label: CONTACT_POLICY_LABELS.public }
+            ]}
+            onChange={(value) => update('contactPolicy', value as ContactPolicy)}
+          />
           <p className="mt-1 text-xs text-slate-500">
             发布后仍可随时在帖子详情改回「仅报名通过后可见」。
           </p>

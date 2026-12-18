@@ -26,9 +26,9 @@ function newConversationId(): string {
 
 function ToolCardView({ tool }: { tool: ToolCardState }): JSX.Element {
   return (
-    <div className="rounded-lg border border-white/10 bg-slate-900/50 px-3 py-2 text-xs">
+    <div className="rounded-[12px] border border-hairline bg-panel px-3 py-2 text-[12px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-slate-200">{tool.title}</span>
+        <span className="font-medium text-ink-2">{tool.title}</span>
         {tool.status === 'running' ? (
           <Badge tone="amber">查询中…</Badge>
         ) : tool.ok ? (
@@ -66,10 +66,10 @@ function CitationsView({ citations }: { citations: ChatCitation[] }): JSX.Elemen
         <button
           key={`${item.docId}-${item.page ?? 0}-${index}`}
           type="button"
-          className="rounded-lg border border-white/10 bg-slate-900/40 px-3 py-2 text-left transition hover:border-emerald-400/30 hover:bg-emerald-500/5"
+          className="rounded-[12px] border border-hairline bg-surface px-3 py-2 text-left transition-colors hover:border-hairline-strong hover:bg-hover"
           onClick={() => openSource(item.sourceUrl)}
         >
-          <span className="text-xs font-medium text-emerald-200">
+          <span className="text-[12px] font-medium text-ink">
             《{item.docTitle}》{item.page ? `第 ${item.page} 页` : ''}
           </span>
           {item.snippet ? (
@@ -261,7 +261,7 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
         />
         <button
           type="button"
-          className={`${btnSecondary} shrink-0 px-3 py-1.5 text-xs`}
+          className={`${btnSecondary} h-8 shrink-0 px-3 text-[12px]`}
           onClick={() => void clearConversation()}
         >
           清空会话
@@ -269,9 +269,9 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
       </div>
 
       {noticeAcknowledged === false ? (
-        <Card className="border-amber-400/30 bg-amber-500/10">
+        <Card className="border-warning-border bg-warning-bg">
           <div className="flex flex-col gap-3">
-            <div className="text-sm leading-relaxed text-amber-100">
+            <div className="text-[13px] leading-relaxed text-warning">
               <p className="font-medium">提问前请了解</p>
               <p className="mt-1">
                 你的问题文本、当前学校与脱敏后的必要字段（如校历上下文、工具查询结果摘要）会发送给模型服务用于生成回答；
@@ -291,7 +291,7 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
       ) : null}
 
       {!connector?.bound ? (
-        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-400">
+        <p className="rounded-[12px] border border-hairline bg-panel px-4 py-2.5 text-[12px] text-muted">
           尚未绑定校园账号：可以咨询校内制度与办事指南；课表、成绩、考试等个人查询会提示你先绑定，不会展示示例数据。
         </p>
       ) : null}
@@ -299,14 +299,14 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
       <div className="flex flex-col gap-3">
         {messages.map((message) =>
           message.role === 'user' ? (
-            <div key={message.id} className="flex justify-end">
-              <div className="max-w-[80%] rounded-2xl rounded-br-sm border border-emerald-400/20 bg-emerald-500/15 px-4 py-2.5 text-sm whitespace-pre-wrap text-emerald-50">
+            <div key={message.id} className="ds-message-in flex justify-end">
+              <div className="max-w-[80%] rounded-2xl rounded-br-md border border-hairline-strong bg-active px-4 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-ink">
                 {message.content}
               </div>
             </div>
           ) : (
-            <div key={message.id} className="flex justify-start">
-              <div className="w-full max-w-[92%] rounded-2xl rounded-bl-sm border border-white/10 bg-white/[0.04] px-4 py-3">
+            <div key={message.id} className="ds-message-in flex justify-start">
+              <div className="w-full max-w-[92%] rounded-2xl rounded-bl-md border border-hairline bg-panel px-4 py-3">
                 {message.tools.length > 0 ? (
                   <div className="mb-2 flex flex-col gap-2">
                     {message.tools.map((tool) => (
@@ -318,7 +318,7 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
                   <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-100">
                     {message.content}
                     {message.status === 'streaming' ? (
-                      <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-300 align-middle" />
+                      <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-full bg-ink align-middle" />
                     ) : null}
                   </p>
                 ) : message.status === 'streaming' ? (
@@ -357,24 +357,29 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
         )}
 
         {thinking ? (
-          <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-sm border border-white/10 bg-white/[0.04] px-4 py-3">
-              <p className="animate-pulse text-sm text-slate-400">正在思考…</p>
+          <div className="ds-message-in flex justify-start">
+            <div className="rounded-2xl rounded-bl-md border border-hairline bg-panel px-4 py-3">
+              <p className="animate-pulse text-[13px] text-muted">正在思考…</p>
             </div>
           </div>
         ) : null}
 
         {messages.length === 0 && !thinking ? (
-          <Card className="flex flex-col gap-3">
-            <p className="text-sm text-slate-300">
-              我是校园助手，可以帮你查校历、课表、成绩、考试安排，也能检索校内制度与办事指南并给出出处。
-            </p>
-            <div className="flex flex-wrap gap-2">
+          <Card className="flex flex-col gap-4 border-dashed bg-transparent shadow-none">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-semibold text-accent-ink">
+                AI
+              </span>
+              <p className="text-[13px] leading-relaxed text-ink-2">
+                我是校园助手，可以帮你查校历、课表、成绩、考试安排，也能检索校内制度与办事指南并给出出处。
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 pl-10">
               {SUGGESTIONS.map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
-                  className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200 transition hover:bg-white/10 disabled:opacity-50"
+                  className="rounded-full border border-hairline bg-surface px-3 py-1.5 text-[12px] text-ink-2 transition-colors hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-45"
                   disabled={!acknowledged || busy}
                   onClick={() => setInput(suggestion)}
                 >
@@ -388,14 +393,14 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
       </div>
 
       {sendError ? (
-        <p role="alert" className="text-sm text-rose-300">
+        <p role="alert" className="text-[13px] text-danger">
           {sendError}
         </p>
       ) : null}
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+      <div className="rounded-2xl border border-hairline bg-surface p-3 shadow-ds-elevated">
         <textarea
-          className="min-h-[72px] w-full resize-none rounded-lg border border-white/10 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-400/60 disabled:opacity-60"
+          className="min-h-[76px] w-full resize-none rounded-[12px] border border-hairline bg-panel px-3 py-2.5 text-[13px] leading-relaxed text-ink outline-none transition-[border-color,box-shadow] placeholder:text-subtle-ink focus:border-hairline-strong focus:ring-2 focus:ring-hairline disabled:opacity-45"
           value={input}
           maxLength={4000}
           placeholder={acknowledged ? '输入你的问题，例如：明天有什么课？' : '请先阅读并确认上方说明'}
@@ -404,7 +409,9 @@ export function ChatPage({ school, connector, resetToken }: ChatPageProps): JSX.
           onKeyDown={onKeyDown}
         />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-slate-500">Enter 发送 · Shift+Enter 换行 · 内容会发送给模型服务</span>
+          <span className="text-[11px] text-subtle-ink">
+            Enter 发送 · Shift+Enter 换行 · 内容会发送给模型服务
+          </span>
           <div className="flex gap-2">
             {busy ? (
               <button type="button" className={btnSecondary} onClick={() => void stopAnswer()}>

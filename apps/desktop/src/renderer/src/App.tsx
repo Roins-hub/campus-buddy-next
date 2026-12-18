@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type JSX } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
+import { flushSync } from 'react-dom'
 
 import { describeError } from '../../shared/errors'
 import type {
@@ -8,6 +9,8 @@ import type {
   PrivacyDeleteResult,
   SchoolItem
 } from '../../shared/ipc-types'
+import campusIcon from './assets/campus-icon.svg'
+import { NavIcon } from './components/Icons'
 import { AccountPage } from './pages/AccountPage'
 import { ChatPage } from './pages/ChatPage'
 import { CommunityPage } from './pages/CommunityPage'
@@ -26,7 +29,7 @@ import {
   PRIVACY_SUMMARY_SECTIONS,
   PRIVACY_SUMMARY_VERSION
 } from './privacy-model'
-import { btnPrimary } from './ui'
+import { btnGhost, btnPrimary } from './ui'
 
 type Tab =
   | 'assistant'
@@ -40,22 +43,120 @@ type Tab =
   | 'me'
   | 'privacy'
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: 'assistant', label: '助手' },
-  { id: 'community', label: '广场' },
-  { id: 'notify', label: '通知' },
-  { id: 'today', label: '今天' },
-  { id: 'schedule', label: '课表' },
-  { id: 'grades', label: '成绩' },
-  { id: 'exams', label: '考试' },
-  { id: 'import', label: '导入' },
-  { id: 'me', label: '我的' },
-  { id: 'privacy', label: '隐私' }
+const TABS: Array<{ id: Tab; label: string; group: 'campus' | 'account' }> = [
+  { id: 'assistant', label: '助手', group: 'campus' },
+  { id: 'community', label: '广场', group: 'campus' },
+  { id: 'notify', label: '通知', group: 'campus' },
+  { id: 'today', label: '今天', group: 'campus' },
+  { id: 'schedule', label: '课表', group: 'campus' },
+  { id: 'grades', label: '成绩', group: 'campus' },
+  { id: 'exams', label: '考试', group: 'campus' },
+  { id: 'import', label: '导入', group: 'campus' },
+  { id: 'me', label: '我的', group: 'account' },
+  { id: 'privacy', label: '隐私', group: 'account' }
 ]
+
+type ThemeMode = 'system' | 'light' | 'dark'
+const THEME_ORDER: ThemeMode[] = ['system', 'light', 'dark']
+const THEME_LABELS: Record<ThemeMode, string> = {
+  system: '跟随系统',
+  light: '浅色',
+  dark: '深色'
+}
+
+function applyTheme(mode: ThemeMode): void {
+  const root = document.documentElement
+  root.dataset.theme = mode
+  root.style.colorScheme = mode === 'system' ? '' : mode
+}
 
 interface Notice {
   tone: 'ok' | 'error'
   text: string
+}
+
+interface SidebarNavGroupProps {
+  label: string
+  items: Array<{ id: Tab; label: string }>
+  activeTab: Tab
+  unreadCount: number
+  onSelect: (tab: Tab) => void
+}
+
+/** 侧边栏导航分组：选中填充块在条目间平滑滑动（对齐原项目 ActiveFill 的 travel 缓动）。 */
+function SidebarNavGroup({
+  label,
+  items,
+  activeTab,
+  unreadCount,
+  onSelect
+}: SidebarNavGroupProps): JSX.Element {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [fill, setFill] = useState<{ top: number; height: number } | null>(null)
+  const active = items.find((item) => item.id === activeTab)
+
+  useLayoutEffect(() => {
+    const update = (): void => {
+      if (!active) {
+        setFill(null)
+        return
+      }
+      const button = buttonRefs.current[active.id]
+      const container = containerRef.current
+      if (!button || !container) return
+      const buttonRect = button.getBoundingClientRect()
+      const containerRect = container.getBoundingClientRect()
+      setFill({ top: buttonRect.top - containerRect.top, height: buttonRect.height })
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [active?.id, items.length])
+
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="px-3 pb-1 text-[10px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
+        {label}
+      </p>
+      <div ref={containerRef} className="relative flex flex-col gap-0.5">
+        {fill && active ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-0 left-0 rounded-xl bg-active transition-[transform,height] duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{ transform: `translateY(${fill.top}px)`, height: fill.height }}
+          />
+        ) : null}
+        {items.map((item) => {
+          const isActive = item.id === activeTab
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                buttonRefs.current[item.id] = node
+              }}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              className={`relative z-10 flex h-8 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-hairline-strong ${
+                isActive
+                  ? 'font-medium text-ink'
+                  : 'text-muted hover:bg-hover hover:text-ink'
+              }`}
+              onClick={() => onSelect(item.id)}
+            >
+              <NavIcon name={item.id} className={isActive ? 'text-ink' : 'text-subtle-ink'} />
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.id === 'notify' && unreadCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10px] font-semibold text-accent-ink">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              ) : null}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 function App(): JSX.Element {
@@ -77,6 +178,54 @@ function App(): JSX.Element {
   const [consentPrompt, setConsentPrompt] = useState<{ switchAccount: boolean } | null>(null)
   const [consentBusy, setConsentBusy] = useState(false)
   const [deletedReceipt, setDeletedReceipt] = useState<PrivacyDeleteResult | null>(null)
+  const [themeMode, setThemeMode] = useState<ThemeMode>('system')
+
+  useEffect(() => {
+    let active = true
+    void window.campusBuddy.settings
+      .get({ key: 'theme' })
+      .then((result) => {
+        if (!active) return
+        const value = result.value
+        const mode: ThemeMode =
+          value === 'light' || value === 'dark' || value === 'system' ? value : 'system'
+        setThemeMode(mode)
+        applyTheme(mode)
+      })
+      .catch(() => applyTheme('system'))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    applyTheme(themeMode)
+  }, [themeMode])
+
+  const cycleTheme = async (): Promise<void> => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(themeMode) + 1) % THEME_ORDER.length]
+    const commit = (): void => {
+      setThemeMode(next)
+      applyTheme(next)
+    }
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => void }
+    if (typeof doc.startViewTransition === 'function') {
+      // 主题切换使用 View Transitions 平滑过渡整页配色（原项目 withThemeTransition 的同款体验）
+      doc.startViewTransition(() => {
+        flushSync(commit)
+      })
+    } else {
+      const root = document.documentElement
+      root.classList.add('ds-theme-transition')
+      commit()
+      window.setTimeout(() => root.classList.remove('ds-theme-transition'), 420)
+    }
+    try {
+      await window.campusBuddy.settings.set({ key: 'theme', value: next })
+    } catch {
+      // 仅本次会话生效
+    }
+  }
 
   const refreshUnread = useCallback(async (): Promise<void> => {
     try {
@@ -286,7 +435,8 @@ function App(): JSX.Element {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">
+      <main className="flex min-h-screen items-center justify-center gap-3 bg-app text-[13px] text-muted">
+        <img src={campusIcon} alt="" className="h-9 w-9 rounded-[12px]" />
         正在启动校园搭子…
       </main>
     )
@@ -294,8 +444,8 @@ function App(): JSX.Element {
 
   if (fatal) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 text-slate-200">
-        <p>{fatal}</p>
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-app text-ink-2">
+        <p className="text-[14px]">{fatal}</p>
         <button
           type="button"
           className={btnPrimary}
@@ -315,30 +465,31 @@ function App(): JSX.Element {
 
   if (deletedReceipt) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 py-10 text-slate-100">
-        <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl">
-          <p className="text-xs font-medium tracking-[0.3em] text-emerald-400 uppercase">
-            Campus Buddy
+      <main className="flex min-h-screen items-center justify-center bg-app px-6 py-10 text-ink">
+        <div className="w-full max-w-lg rounded-3xl border border-hairline bg-surface p-8 shadow-ds-pop">
+          <img src={campusIcon} alt="" className="h-10 w-10 rounded-[12px]" />
+          <p className="mt-4 text-[11px] font-semibold tracking-[0.22em] text-muted uppercase">
+            CAMPUS BUDDY
           </p>
-          <h1 className="mt-2 text-2xl font-semibold">账号已删除</h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <h1 className="mt-1 text-[24px] font-semibold tracking-tight">账号已删除</h1>
+          <p className="mt-3 text-[13px] leading-relaxed text-ink-2">
             你的账号已不可登录；本机凭据、课表缓存、聊天记录与设置已立即清除，云端会话与设备已撤销，
             云端内容已按隐私摘要匿名化。
           </p>
-          <div className="mt-4 flex flex-col gap-1 rounded-xl border border-white/10 bg-slate-900/60 p-4 text-sm text-slate-300">
+          <div className="mt-4 flex flex-col gap-1.5 rounded-2xl border border-hairline bg-panel p-4 text-[13px] text-ink-2">
             <p>
               删除工单：
-              <span className="font-mono text-xs text-slate-200">
+              <span className="font-mono text-[12px] text-ink">
                 {deletedReceipt.requestId ?? '—'}
               </span>
             </p>
             <p>
               计划硬删时间：
-              <span className="font-medium text-slate-100">
+              <span className="font-medium text-ink">
                 {formatDateTime(deletedReceipt.scheduledAt)}
               </span>
             </p>
-            <p className="text-xs leading-relaxed text-slate-500">
+            <p className="text-[12px] leading-relaxed text-muted">
               云端将在申请后 {PRIVACY_DELETE_GRACE_DAYS} 天（上述时间点）由清理任务硬删残留数据；
               原账号不可恢复，原绑定邮箱可用于注册新账号。
             </p>
@@ -370,16 +521,16 @@ function App(): JSX.Element {
   const noticeBar = notice ? (
     <div
       role="status"
-      className={`mb-5 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+      className={`ds-toast-in mb-5 flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3 text-[13px] ${
         notice.tone === 'ok'
-          ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
-          : 'border-rose-400/30 bg-rose-500/10 text-rose-200'
+          ? 'border-success-border bg-success-bg text-success'
+          : 'border-danger-border bg-danger-bg text-danger'
       }`}
     >
       <span>{notice.text}</span>
       <button
         type="button"
-        className="text-xs text-slate-300 hover:text-white"
+        className="text-[12px] text-muted transition-colors hover:text-ink"
         onClick={() => setNotice(null)}
       >
         关闭
@@ -389,16 +540,23 @@ function App(): JSX.Element {
 
   if (!selectedSchool) {
     return (
-      <main className="min-h-screen bg-slate-950 px-8 py-10 text-slate-100">
-        <div className="mx-auto max-w-4xl">
+      <main className="min-h-screen bg-app px-8 py-10 text-ink">
+        <div className="mx-auto max-w-5xl">
           <header className="mb-8 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium tracking-[0.3em] text-emerald-400 uppercase">
-                Campus Buddy
-              </p>
-              <h1 className="mt-1 text-2xl font-semibold">校园搭子</h1>
+            <div className="flex items-center gap-3">
+              <img src={campusIcon} alt="" className="h-10 w-10 rounded-[12px]" />
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.22em] text-muted uppercase">
+                  CAMPUS BUDDY
+                </p>
+                <h1 className="mt-0.5 text-[22px] leading-7 font-semibold tracking-tight">
+                  校园搭子
+                </h1>
+              </div>
             </div>
-            <span className="text-xs text-slate-500">首次使用 · 选择学校</span>
+            <span className="rounded-full border border-hairline bg-surface px-3 py-1 text-[12px] text-muted">
+              首次使用 · 选择学校
+            </span>
           </header>
           {noticeBar}
           <SchoolSelect
@@ -419,59 +577,68 @@ function App(): JSX.Element {
     connector ?? { bound: false, capabilities: selectedSchool.capabilities }
 
   return (
-    <div className="flex h-screen bg-slate-950 text-slate-100">
-      <aside className="flex w-64 shrink-0 flex-col gap-6 border-r border-white/10 bg-slate-950/80 p-5">
-        <div>
-          <p className="text-xs font-medium tracking-[0.3em] text-emerald-400 uppercase">
-            Campus Buddy
-          </p>
-          <h1 className="mt-1 text-lg font-semibold">校园搭子</h1>
+    <div className="flex h-screen bg-app text-ink">
+      <aside className="m-2 mr-0 flex w-[236px] shrink-0 flex-col gap-5 rounded-2xl border border-hairline bg-sidebar p-3 shadow-ds-elevated">
+        <div className="flex items-center gap-2.5 px-1 pt-1">
+          <img src={campusIcon} alt="" className="h-8 w-8 rounded-[10px]" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-[0.18em] text-subtle-ink uppercase">
+              CAMPUS BUDDY
+            </p>
+            <h1 className="text-[15px] leading-5 font-semibold tracking-tight">校园搭子</h1>
+          </div>
         </div>
 
-        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-          <p className="text-sm font-medium text-slate-100">{selectedSchool.name}</p>
-          <p className="mt-0.5 text-xs text-slate-500">
+        <div className="rounded-xl border border-hairline bg-panel p-3">
+          <p className="truncate text-[13px] font-semibold text-ink">{selectedSchool.name}</p>
+          <p className="mt-0.5 truncate text-[11px] text-muted">
             {selectedSchool.campuses.map((campus) => campus.name).join(' / ') || '主校区'}
           </p>
           <button
             type="button"
-            className="mt-2 text-xs text-emerald-300 hover:text-emerald-200"
+            className="mt-2 text-[12px] font-medium text-ink-2 underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-ink"
             onClick={() => setShowSwitch(true)}
           >
             切换学校
           </button>
         </div>
 
-        <nav className="flex flex-col gap-1">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`rounded-lg px-3 py-2 text-left text-sm transition ${
-                tab === item.id
-                  ? 'bg-emerald-500/15 font-medium text-emerald-200'
-                  : 'text-slate-300 hover:bg-white/5'
-              }`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-              {item.id === 'notify' && unreadCount > 0 ? (
-                <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              ) : null}
-            </button>
-          ))}
+        <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-0.5">
+          <SidebarNavGroup
+            label="校园"
+            items={TABS.filter((item) => item.group === 'campus')}
+            activeTab={tab}
+            unreadCount={unreadCount}
+            onSelect={setTab}
+          />
+          <SidebarNavGroup
+            label="账户"
+            items={TABS.filter((item) => item.group === 'account')}
+            activeTab={tab}
+            unreadCount={unreadCount}
+            onSelect={setTab}
+          />
         </nav>
 
-        <div className="mt-auto flex flex-col gap-1 text-xs text-slate-500">
-          <span>{auth.emailMasked ?? '设备账号'}</span>
-          <span>{info ? `v${info.version} · ${info.platform}/${info.arch}` : ''}</span>
+        <div className="flex flex-col gap-1.5 border-t border-hairline px-1 pt-3 text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate">{auth.emailMasked ?? '设备账号'}</span>
+            <button
+              type="button"
+              title="切换外观主题"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 text-[11px] font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink"
+              onClick={() => void cycleTheme()}
+            >
+              <NavIcon name="theme" className="h-3.5 w-3.5" />
+              {THEME_LABELS[themeMode]}
+            </button>
+          </div>
+          <span className="truncate">{info ? `v${info.version} · ${info.platform}/${info.arch}` : ''}</span>
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto px-8 py-8">
-        <div className="mx-auto max-w-4xl">
+      <main className="flex-1 overflow-y-auto px-10 py-8">
+        <div className="mx-auto max-w-4xl pb-10">
           {noticeBar}
           {/* 助手页常驻挂载（仅切换可见性）：切换标签不丢消息与流式状态，换校/换号由 resetToken 清空 */}
           <div className={tab === 'assistant' ? '' : 'hidden'}>
@@ -481,98 +648,100 @@ function App(): JSX.Element {
               resetToken={chatResetToken}
             />
           </div>
-          {tab === 'community' ? (
-            <CommunityPage
-              key={`community-${selectedSchool.slug}`}
-              school={selectedSchool}
-              viewerId={auth.userId}
-              openPostId={communityPostId}
-              onOpenPostConsumed={clearCommunityPost}
-              onUnreadChange={refreshUnread}
-            />
-          ) : null}
-          {tab === 'notify' ? (
-            <NotificationsPage
-              key={`notify-${selectedSchool.slug}`}
-              onOpenPost={openCommunityPost}
-              onUnreadChange={refreshUnread}
-            />
-          ) : null}
-          {tab === 'today' ? (
-            <TodayPage
-              school={selectedSchool}
-              connector={effectiveConnector}
-              bindBusy={bindBusy}
-              reloadToken={reloadToken}
-              onBind={(switchAccount) => void handleBind(switchAccount)}
-              onLogoutBind={() => void handleLogoutBind()}
-            />
-          ) : null}
-          {tab === 'schedule' ? (
-            <SchedulePage
-              school={selectedSchool}
-              connector={effectiveConnector}
-              bindBusy={bindBusy}
-              reloadToken={reloadToken}
-              onBind={(switchAccount) => void handleBind(switchAccount)}
-              onLogoutBind={() => void handleLogoutBind()}
-            />
-          ) : null}
-          {tab === 'grades' ? (
-            <GradesPage
-              school={selectedSchool}
-              connector={effectiveConnector}
-              bindBusy={bindBusy}
-              reloadToken={reloadToken}
-              onBind={(switchAccount) => void handleBind(switchAccount)}
-              onLogoutBind={() => void handleLogoutBind()}
-            />
-          ) : null}
-          {tab === 'exams' ? (
-            <ExamsPage
-              school={selectedSchool}
-              connector={effectiveConnector}
-              bindBusy={bindBusy}
-              reloadToken={reloadToken}
-              onBind={(switchAccount) => void handleBind(switchAccount)}
-              onLogoutBind={() => void handleLogoutBind()}
-            />
-          ) : null}
-          {tab === 'import' ? <ImportPage school={selectedSchool} onImported={reload} /> : null}
-          {tab === 'me' ? (
-            <AccountPage
-              school={selectedSchool}
-              auth={auth}
-              connector={effectiveConnector}
-              info={info}
-              bindBusy={bindBusy}
-              onBind={(switchAccount) => void handleBind(switchAccount)}
-              onLogoutBind={() => void handleLogoutBind()}
-              onAuthChanged={refreshAuth}
-              onLogoutAccount={handleLogoutAccount}
-              onOpenSchoolSwitch={() => setShowSwitch(true)}
-              onOpenPrivacy={() => setTab('privacy')}
-            />
-          ) : null}
-          {tab === 'privacy' ? <PrivacyPage onAccountDeleted={handleAccountDeleted} /> : null}
+          <div key={tab} className={tab === 'assistant' ? 'hidden' : 'ds-page-enter'}>
+            {tab === 'community' ? (
+              <CommunityPage
+                key={`community-${selectedSchool.slug}`}
+                school={selectedSchool}
+                viewerId={auth.userId}
+                openPostId={communityPostId}
+                onOpenPostConsumed={clearCommunityPost}
+                onUnreadChange={refreshUnread}
+              />
+            ) : null}
+            {tab === 'notify' ? (
+              <NotificationsPage
+                key={`notify-${selectedSchool.slug}`}
+                onOpenPost={openCommunityPost}
+                onUnreadChange={refreshUnread}
+              />
+            ) : null}
+            {tab === 'today' ? (
+              <TodayPage
+                school={selectedSchool}
+                connector={effectiveConnector}
+                bindBusy={bindBusy}
+                reloadToken={reloadToken}
+                onBind={(switchAccount) => void handleBind(switchAccount)}
+                onLogoutBind={() => void handleLogoutBind()}
+              />
+            ) : null}
+            {tab === 'schedule' ? (
+              <SchedulePage
+                school={selectedSchool}
+                connector={effectiveConnector}
+                bindBusy={bindBusy}
+                reloadToken={reloadToken}
+                onBind={(switchAccount) => void handleBind(switchAccount)}
+                onLogoutBind={() => void handleLogoutBind()}
+              />
+            ) : null}
+            {tab === 'grades' ? (
+              <GradesPage
+                school={selectedSchool}
+                connector={effectiveConnector}
+                bindBusy={bindBusy}
+                reloadToken={reloadToken}
+                onBind={(switchAccount) => void handleBind(switchAccount)}
+                onLogoutBind={() => void handleLogoutBind()}
+              />
+            ) : null}
+            {tab === 'exams' ? (
+              <ExamsPage
+                school={selectedSchool}
+                connector={effectiveConnector}
+                bindBusy={bindBusy}
+                reloadToken={reloadToken}
+                onBind={(switchAccount) => void handleBind(switchAccount)}
+                onLogoutBind={() => void handleLogoutBind()}
+              />
+            ) : null}
+            {tab === 'import' ? <ImportPage school={selectedSchool} onImported={reload} /> : null}
+            {tab === 'me' ? (
+              <AccountPage
+                school={selectedSchool}
+                auth={auth}
+                connector={effectiveConnector}
+                info={info}
+                bindBusy={bindBusy}
+                onBind={(switchAccount) => void handleBind(switchAccount)}
+                onLogoutBind={() => void handleLogoutBind()}
+                onAuthChanged={refreshAuth}
+                onLogoutAccount={handleLogoutAccount}
+                onOpenSchoolSwitch={() => setShowSwitch(true)}
+                onOpenPrivacy={() => setTab('privacy')}
+              />
+            ) : null}
+            {tab === 'privacy' ? <PrivacyPage onAccountDeleted={handleAccountDeleted} /> : null}
+          </div>
         </div>
       </main>
 
       {consentPrompt ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-6">
-          <div className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold text-slate-100">绑定前请阅读隐私摘要</h2>
-            <p className="mt-1 text-sm text-slate-400">
+        <div className="ds-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-sm">
+          <div className="ds-dialog-in max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-hairline bg-surface p-6 shadow-ds-pop">
+            <h2 className="text-[18px] font-semibold tracking-tight text-ink">绑定前请阅读隐私摘要</h2>
+            <p className="mt-1 text-[13px] text-muted">
               绑定学校账号前需要主动同意当前版本（{PRIVACY_SUMMARY_VERSION}）的隐私摘要；同意后会自动继续绑定。
             </p>
             <div className="mt-4 flex flex-col gap-3">
               {PRIVACY_SUMMARY_SECTIONS.map((section) => (
                 <div
                   key={section.title}
-                  className="rounded-xl border border-white/10 bg-white/[0.03] p-3"
+                  className="rounded-2xl border border-hairline bg-panel p-3.5"
                 >
-                  <p className="text-sm font-medium text-slate-200">{section.title}</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-400">
+                  <p className="text-[13px] font-semibold text-ink">{section.title}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-[12px] leading-relaxed text-muted">
                     {section.points.map((point) => (
                       <li key={point}>{point}</li>
                     ))}
@@ -580,7 +749,7 @@ function App(): JSX.Element {
                 </div>
               ))}
             </div>
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div className="mt-5 flex flex-wrap gap-2">
               <button
                 type="button"
                 className={btnPrimary}
@@ -591,7 +760,7 @@ function App(): JSX.Element {
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                className={btnGhost}
                 disabled={consentBusy}
                 onClick={() => setConsentPrompt(null)}
               >
@@ -603,9 +772,9 @@ function App(): JSX.Element {
       ) : null}
 
       {showSwitch ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-6">
-          <div className="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl">
-            <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+        <div className="ds-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-6 backdrop-blur-sm">
+          <div className="ds-dialog-in max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-hairline bg-surface p-6 shadow-ds-pop">
+            <div className="mb-4 rounded-[12px] border border-warning-border bg-warning-bg px-4 py-3 text-[13px] text-warning">
               切换学校会清空当前学校的绑定状态、课表与身份缓存，并回到未绑定状态。
               手工导入的课表按学校分开保存，不会串到新学校。
             </div>

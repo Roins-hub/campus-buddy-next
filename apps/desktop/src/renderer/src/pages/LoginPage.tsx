@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 
 import { describeError } from '../../../shared/errors'
 import type { AuthStatus, WireError } from '../../../shared/ipc-types'
+import campusIcon from '../assets/campus-icon.svg'
 import { btnPrimary, btnSecondary, inputCls } from '../ui'
 
 interface LoginPageProps {
@@ -66,66 +67,78 @@ export function LoginPage({ onLoggedIn }: LoginPageProps): JSX.Element {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-slate-100">
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl">
-        <p className="text-xs font-medium tracking-[0.3em] text-emerald-400 uppercase">
-          Campus Buddy
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold">登录校园搭子</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          默认使用本机设备账号（无需邮箱）。退出登录后可用邮箱验证码重新登录；当前为演示环境，验证码固定为
-          123456。
-        </p>
+    <main className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+          <img src={campusIcon} alt="" className="h-14 w-14 rounded-2xl shadow-ds-elevated" />
+          <div>
+            <p className="text-[10px] font-semibold tracking-[0.24em] text-muted uppercase">
+              CAMPUS BUDDY
+            </p>
+            <h1 className="mt-1 text-[22px] leading-8 font-semibold tracking-tight">
+              登录校园搭子
+            </h1>
+          </div>
+        </div>
+        <div className="ds-dialog-in rounded-3xl border border-hairline bg-surface p-7 shadow-ds-pop">
+          <p className="text-[13px] leading-relaxed text-muted">
+            默认使用本机设备账号（无需邮箱）。退出登录后可用邮箱验证码重新登录；当前为演示环境，验证码固定为
+            123456。
+          </p>
 
-        <div className="mt-6 flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm text-slate-300">
-            邮箱
-            <input
-              className={inputCls}
-              type="email"
-              value={email}
-              placeholder="you@example.com"
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm text-slate-300">
-            验证码
-            <div className="flex gap-2">
+          <div className="mt-6 flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
+              邮箱
               <input
                 className={inputCls}
-                inputMode="numeric"
-                maxLength={8}
-                value={code}
-                placeholder="6 位数字"
-                onChange={(event) => setCode(event.target.value)}
+                type="email"
+                value={email}
+                placeholder="you@example.com"
+                onChange={(event) => setEmail(event.target.value)}
               />
-              <button
-                type="button"
-                className={`${btnSecondary} shrink-0`}
-                disabled={sending}
-                onClick={() => void sendCode()}
-              >
-                {sending ? '发送中…' : '获取验证码'}
-              </button>
-            </div>
-          </label>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
+              验证码
+              <div className="flex gap-2">
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  maxLength={8}
+                  value={code}
+                  placeholder="6 位数字"
+                  onChange={(event) => setCode(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className={`${btnSecondary} shrink-0`}
+                  disabled={sending}
+                  onClick={() => void sendCode()}
+                >
+                  {sending ? '发送中…' : '获取验证码'}
+                </button>
+              </div>
+            </label>
 
-          {hint ? <p className="text-xs text-slate-400">{hint}</p> : null}
-          {error ? (
-            <p role="alert" className="text-sm text-rose-300">
-              {describeError(error)}
-            </p>
-          ) : null}
+            {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
+            {error ? (
+              <p role="alert" className="text-[13px] text-danger">
+                {describeError(error)}
+              </p>
+            ) : null}
 
-          <button
-            type="button"
-            className={btnPrimary}
-            disabled={submitting}
-            onClick={() => void submit()}
-          >
-            {submitting ? '登录中…' : '登录'}
-          </button>
+            <button
+              type="button"
+              className={`${btnPrimary} mt-1 w-full`}
+              disabled={submitting}
+              onClick={() => void submit()}
+            >
+              {submitting ? '登录中…' : '登录'}
+            </button>
+          </div>
         </div>
+        <p className="mt-4 text-center text-[11px] text-subtle-ink">
+          校园账号密码只在本机绑定页输入，不会上传云端
+        </p>
       </div>
     </main>
   )

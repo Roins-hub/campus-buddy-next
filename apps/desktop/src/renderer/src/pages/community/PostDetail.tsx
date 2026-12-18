@@ -31,6 +31,7 @@ import {
   ErrorNotice,
   inputCls
 } from '../../ui'
+import { Select } from '../../components/Select'
 
 interface PostDetailProps {
   postId: string
@@ -457,15 +458,17 @@ export function PostDetail({
               ) : null}
               {post.status !== 'removed' ? (
                 <div className="flex items-center gap-2">
-                  <select
-                    aria-label="联系方式可见性"
-                    className="rounded-lg border border-white/10 bg-slate-900/70 px-2 py-2 text-xs text-slate-100"
+                  <Select
+                    ariaLabel="联系方式可见性"
+                    size="sm"
+                    triggerClassName="w-44"
                     value={policyDraft}
-                    onChange={(event) => setPolicyDraft(event.target.value as ContactPolicy)}
-                  >
-                    <option value="on_accept">{CONTACT_POLICY_LABELS.on_accept}</option>
-                    <option value="public">{CONTACT_POLICY_LABELS.public}</option>
-                  </select>
+                    options={[
+                      { value: 'on_accept', label: CONTACT_POLICY_LABELS.on_accept },
+                      { value: 'public', label: CONTACT_POLICY_LABELS.public }
+                    ]}
+                    onChange={(value) => setPolicyDraft(value as ContactPolicy)}
+                  />
                   <button
                     type="button"
                     className={btnSecondary}
@@ -580,18 +583,15 @@ export function PostDetail({
                 <label className={labelCls} htmlFor="report-reason">
                   举报原因 *
                 </label>
-                <select
-                  id="report-reason"
-                  className={inputCls}
+                <Select
+                  ariaLabel="举报原因"
+                  block
                   value={reportReason}
-                  onChange={(event) => setReportReason(event.target.value as ReportReason)}
-                >
-                  {(Object.keys(REPORT_REASON_LABELS) as ReportReason[]).map((reason) => (
-                    <option key={reason} value={reason}>
-                      {REPORT_REASON_LABELS[reason]}
-                    </option>
-                  ))}
-                </select>
+                  options={(Object.keys(REPORT_REASON_LABELS) as ReportReason[]).map(
+                    (reason) => ({ value: reason, label: REPORT_REASON_LABELS[reason] })
+                  )}
+                  onChange={(value) => setReportReason(value as ReportReason)}
+                />
               </div>
               <div>
                 <label className={labelCls} htmlFor="report-detail">

@@ -141,7 +141,7 @@ export function SchedulePage({
         data.courses.length === 0 ? (
           <EmptyState text={isWeekView ? '该周没有课程' : '该时间段没有课程'} />
         ) : isWeekView ? (
-          <div className="flex flex-col gap-4">
+          <div className="ds-stagger flex flex-col gap-4">
             {groups.map((group) => (
               <div key={group.weekday} className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
@@ -150,7 +150,7 @@ export function SchedulePage({
                   </h3>
                   <span className="text-xs text-slate-500">{group.courses.length} 门</span>
                 </div>
-                <div className="flex flex-col gap-3">
+                <div className="ds-stagger flex flex-col gap-3">
                   {group.courses.map((course, index) => (
                     <CourseCard
                       key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
@@ -162,7 +162,7 @@ export function SchedulePage({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="ds-stagger flex flex-col gap-3">
             {sortedCourses.map((course, index) => (
               <CourseCard
                 key={`${course.name}-${course.weekday}-${course.periods}-${index}`}
