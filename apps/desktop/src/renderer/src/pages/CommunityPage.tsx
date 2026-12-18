@@ -60,7 +60,7 @@ const SUB_TABS: Array<{ id: SubTab; label: string }> = [
 
 const labelCls = 'mb-1.5 block text-[12px] font-semibold text-ink-2'
 const feedCardCls =
-  'ds-lift group flex h-full w-full flex-col rounded-[18px] border border-hairline bg-surface p-4 text-left shadow-ds-elevated'
+  'ds-lift group flex h-full w-full flex-col rounded-[22px] bg-surface p-6 text-left shadow-ds-elevated'
 
 function postStatusTone(status: CommunityPost['status']): 'slate' | 'emerald' | 'amber' | 'rose' {
   if (status === 'published') return 'emerald'
@@ -80,10 +80,7 @@ function FeedSkeleton(): JSX.Element {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {[0, 1, 2, 3].map((item) => (
-        <div
-          key={item}
-          className="flex flex-col rounded-[18px] border border-hairline bg-surface p-4"
-        >
+        <div key={item} className="flex flex-col rounded-[22px] bg-surface p-5 shadow-ds-elevated">
           <div className="ds-skeleton h-5 w-16 rounded-full" />
           <div className="ds-skeleton mt-3 h-5 w-3/4" />
           <div className="ds-skeleton mt-2.5 h-3 w-full" />
@@ -268,7 +265,6 @@ export function CommunityPage({
   const heading = (
     <PageHeading
       title="搭子广场"
-      eyebrow="CAMPUS COMMUNITY"
       description={`当前学校：${school.name}。同校发布，默认先审后发（开启先发后审时经机审打码后立即发布并进入人工复核）；不展示学号，联系方式默认仅报名通过后可见。`}
       actions={
         view.kind === 'list' ? (
@@ -349,20 +345,20 @@ export function CommunityPage({
   )
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       {heading}
 
-      <div className="flex flex-col gap-4 min-[1180px]:grid min-[1180px]:grid-cols-[212px_minmax(0,1fr)] min-[1180px]:items-start min-[1180px]:gap-5">
-        <aside className="flex min-w-0 flex-col gap-3 min-[1180px]:sticky min-[1180px]:top-0">
+      <div className="flex flex-col gap-6 min-[1180px]:grid min-[1180px]:grid-cols-[200px_minmax(0,1fr)] min-[1180px]:items-start min-[1180px]:gap-10">
+        <aside className="flex min-w-0 flex-col gap-5 min-[1180px]:sticky min-[1180px]:top-0">
           <Card padding="sm" className="flex flex-row gap-1 overflow-x-auto min-[1180px]:flex-col">
-            <p className="hidden px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase min-[1180px]:block">
+            <p className="hidden px-3.5 pt-2 pb-1.5 text-[12px] text-muted min-[1180px]:block">
               搭子频道
             </p>
             {SUB_TABS.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`flex h-9 shrink-0 items-center justify-center gap-2 rounded-[12px] px-3 text-[13px] font-medium transition-colors min-[1180px]:w-full min-[1180px]:justify-between ${
+                className={`flex h-10 shrink-0 items-center justify-center gap-2 rounded-[14px] px-3.5 text-[13.5px] font-medium transition-colors min-[1180px]:w-full min-[1180px]:justify-between ${
                   subTab === item.id
                     ? 'bg-accent text-accent-ink shadow-ds-control'
                     : 'text-muted hover:bg-hover hover:text-ink'
@@ -371,30 +367,28 @@ export function CommunityPage({
               >
                 <span>{item.label}</span>
                 {subTab === item.id ? (
-                  <span aria-hidden className="hidden text-[11px] opacity-70 min-[1180px]:inline">
+                  <span aria-hidden className="hidden text-[12px] opacity-70 min-[1180px]:inline">
                     →
                   </span>
                 ) : null}
               </button>
             ))}
           </Card>
-          <div className="hidden rounded-[18px] border border-hairline bg-panel p-4 min-[1180px]:block">
-            <p className="text-[10px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-              发布须知
-            </p>
-            <p className="mt-2 text-[12px] leading-relaxed text-muted">
+          <div className="hidden px-2 min-[1180px]:block">
+            <p className="text-[13px] font-medium text-ink-2">发布须知</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted">
               同校发布，默认先审后发；不展示学号，联系方式默认仅报名通过后可见。
             </p>
           </div>
         </aside>
 
-        <section className="flex min-w-0 flex-col gap-4">
+        <section className="flex min-w-0 flex-col gap-6">
           {statusBanner}
 
           {subTab === 'plaza' ? (
             <>
               <Card padding="sm">
-                <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
                   <Select
                     ariaLabel="按类型筛选"
                     block
@@ -448,13 +442,13 @@ export function CommunityPage({
               </Card>
 
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[16px] font-semibold tracking-tight text-ink">广场搭子</h3>
-                  <Badge>{plazaPosts.length} 条</Badge>
+                <div className="flex items-baseline gap-3">
+                  <h3 className="text-[20px] font-semibold tracking-tight text-ink">广场搭子</h3>
+                  <span className="text-[13px] text-muted">{plazaPosts.length} 条</span>
                 </div>
                 <button
                   type="button"
-                  className={`${btnSecondary} h-8 px-3 text-[12px]`}
+                  className={`${btnSecondary} h-9 px-4 text-[13px]`}
                   disabled={plazaLoading}
                   onClick={() => void loadPlaza()}
                 >
@@ -482,7 +476,7 @@ export function CommunityPage({
                 />
               ) : (
                 <>
-                  <div className="ds-stagger grid gap-3 md:grid-cols-2">
+                  <div className="ds-stagger grid gap-4 md:grid-cols-2">
                     {plazaPosts.map((post) => {
                       const capacity = Math.max(1, post.capacity)
                       const percent = Math.min(
@@ -525,7 +519,7 @@ export function CommunityPage({
                               {post.tags.map((tag) => (
                                 <span
                                   key={tag}
-                                  className="rounded-full border border-hairline bg-panel px-2 py-0.5 text-[10.5px] text-muted"
+                                  className="rounded-full bg-panel px-2.5 py-1 text-[11px] text-muted"
                                 >
                                   #{tag}
                                 </span>
@@ -590,7 +584,7 @@ export function CommunityPage({
                 }
               />
             ) : (
-              <div className="ds-stagger grid gap-3 md:grid-cols-2">
+              <div className="ds-stagger grid gap-4 md:grid-cols-2">
                 {minePosts.map((post) => (
                   <button
                     key={post.id}
@@ -668,7 +662,7 @@ export function CommunityPage({
                 }
               />
             ) : (
-              <div className="ds-stagger grid gap-3 md:grid-cols-2">
+              <div className="ds-stagger grid gap-4 md:grid-cols-2">
                 {myApplications.map((item) => (
                   <button
                     key={item.id}
@@ -696,7 +690,7 @@ export function CommunityPage({
                     <h4 className="mt-3 text-[15px] leading-6 font-semibold tracking-tight text-ink">
                       {item.post.title}
                     </h4>
-                    <div className="mt-2.5 flex flex-col gap-1.5 rounded-[14px] border border-hairline bg-panel px-3 py-2.5">
+                    <div className="mt-3 flex flex-col gap-2 rounded-[16px] bg-panel px-4 py-3">
                       <p className="text-[12px] leading-relaxed text-muted">
                         我的留言：{item.message ?? '-'}
                       </p>
@@ -721,10 +715,7 @@ export function CommunityPage({
             reportsLoading && myReports.length === 0 ? (
               <div className="flex flex-col gap-3">
                 {[0, 1].map((item) => (
-                  <div
-                    key={item}
-                    className="rounded-[18px] border border-hairline bg-surface p-4"
-                  >
+                  <div key={item} className="rounded-[22px] bg-surface p-5 shadow-ds-elevated">
                     <div className="ds-skeleton h-5 w-40 rounded-full" />
                     <div className="ds-skeleton mt-3 h-3.5 w-2/3" />
                   </div>
@@ -761,7 +752,7 @@ export function CommunityPage({
                       </span>
                     </div>
                     {report.resolution ? (
-                      <p className="mt-2.5 rounded-[12px] border border-hairline bg-panel px-3 py-2 text-[12.5px] leading-relaxed text-ink-2">
+                      <p className="mt-3 rounded-[16px] bg-panel px-4 py-3 text-[13px] leading-relaxed text-ink-2">
                         处理结果：{report.resolution}
                       </p>
                     ) : (
@@ -776,7 +767,7 @@ export function CommunityPage({
           {subTab === 'profile' ? (
             <Card padding="lg" className="mx-auto w-full max-w-[720px]">
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] border border-hairline bg-panel text-ink-2">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-panel text-ink-2">
                   <NavIcon name="me" className="h-4 w-4" />
                 </span>
                 <div>

@@ -37,26 +37,24 @@ function UnboundPreview({
   points: Array<{ title: string; detail: string }>
 }): JSX.Element {
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-6">
       <div>
-        <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-          绑定后可见
-        </p>
-        <h3 className="mt-1 text-[17px] font-semibold tracking-tight text-ink">{title}</h3>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{description}</p>
+        <p className="text-[13px] text-muted">绑定后可见</p>
+        <h3 className="mt-1.5 text-[20px] font-semibold tracking-tight text-ink">{title}</h3>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted">{description}</p>
       </div>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-3">
         {points.map((point, index) => (
           <li
             key={point.title}
-            className="flex items-start gap-3 rounded-[14px] border border-hairline bg-panel px-3.5 py-3"
+            className="flex items-start gap-4 rounded-[18px] bg-panel px-4 py-4"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[10.5px] font-semibold text-accent-ink">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11.5px] font-semibold text-accent-ink">
               {index + 1}
             </span>
             <div className="min-w-0">
-              <p className="text-[13px] font-medium text-ink">{point.title}</p>
-              <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{point.detail}</p>
+              <p className="text-[14px] font-medium text-ink">{point.title}</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{point.detail}</p>
             </div>
           </li>
         ))}
@@ -110,15 +108,14 @@ export function GradesPage({
   const showUnboundBento = unboundIdle && needBinding
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="成绩"
-        eyebrow="ACADEMIC RECORD"
         description="按学期查询成绩与学分加权绩点，结果以教务处为准。"
       />
 
       {showUnboundBento ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
           <BindingCard
             school={school}
             status={connector}
@@ -149,7 +146,7 @@ export function GradesPage({
       ) : null}
 
       {loading ? (
-        <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div className="flex flex-col gap-4">
             <div className="ds-skeleton h-[186px] rounded-[24px]" />
             <div className="ds-skeleton h-[154px] rounded-[20px]" />
@@ -159,14 +156,12 @@ export function GradesPage({
       ) : null}
 
       {!loading && data ? (
-        <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
-          <aside className="flex min-w-0 flex-col gap-4">
-            <section className="ds-hero rounded-[24px] p-5">
+        <div className="grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
+          <aside className="flex min-w-0 flex-col gap-6">
+            <section className="ds-hero rounded-[28px] p-7">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold tracking-[0.16em] text-accent-ink/60 uppercase">
-                  学分加权绩点
-                </p>
-                <span className="rounded-full border border-accent-ink/15 bg-accent-ink/10 px-2.5 py-0.5 text-[10px] font-semibold text-accent-ink/80">
+                <p className="text-[13px] font-medium text-accent-ink/60">学分加权绩点</p>
+                <span className="rounded-full bg-accent-ink/10 px-2.5 py-1 text-[11px] font-medium text-accent-ink/80">
                   GPA
                 </span>
               </div>
@@ -184,29 +179,25 @@ export function GradesPage({
               </p>
             </section>
 
-            <Card padding="none" className="overflow-hidden">
-              <div className="border-b border-hairline px-4 py-3">
-                <p className="text-[10.5px] font-semibold tracking-[0.14em] text-subtle-ink uppercase">
-                  本学期概览
-                </p>
-              </div>
-              <div className="grid grid-cols-2 divide-x divide-hairline">
-                <div className="px-4 py-3.5">
-                  <p className="text-[11px] text-muted">课程数</p>
-                  <p className="mt-1 text-[22px] leading-7 font-semibold tabular-nums text-ink">
+            <Card padding="sm" className="flex flex-col gap-5">
+              <p className="text-[13px] text-muted">本学期概览</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[12px] text-muted">课程数</p>
+                  <p className="mt-1 text-[26px] leading-8 font-semibold tabular-nums text-ink">
                     {data.items.length}
                   </p>
                 </div>
-                <div className="px-4 py-3.5">
-                  <p className="text-[11px] text-muted">总学分</p>
-                  <p className="mt-1 text-[22px] leading-7 font-semibold tabular-nums text-ink">
+                <div>
+                  <p className="text-[12px] text-muted">总学分</p>
+                  <p className="mt-1 text-[26px] leading-8 font-semibold tabular-nums text-ink">
                     {Math.round(totalCredit * 10) / 10}
                   </p>
                 </div>
               </div>
-              <div className="border-t border-hairline px-4 py-3.5">
-                <p className="text-[11px] text-muted">当前学期</p>
-                <p className="mt-1 truncate text-[13.5px] font-semibold text-ink" title={data.term ?? ''}>
+              <div>
+                <p className="text-[12px] text-muted">当前学期</p>
+                <p className="mt-1 truncate text-[14px] font-semibold text-ink" title={data.term ?? ''}>
                   {data.term || '—'}
                 </p>
               </div>
@@ -251,7 +242,7 @@ export function GradesPage({
               <div className="overflow-x-auto border-t border-hairline">
                 <table className="w-full min-w-[520px] text-left">
                   <thead>
-                    <tr className="border-b border-hairline bg-panel text-[10.5px] tracking-[0.12em] text-muted uppercase">
+                    <tr className="border-b border-hairline text-[12px] text-muted">
                       <th className="px-5 py-3 font-semibold">课程</th>
                       <th className="px-4 py-3 font-semibold">学分</th>
                       <th className="px-4 py-3 font-semibold">成绩</th>
@@ -295,7 +286,7 @@ export function GradesPage({
       ) : null}
 
       {!loading && needBinding && !showUnboundBento ? (
-        <p className="rounded-[14px] border border-dashed border-hairline-strong bg-panel/60 px-4 py-3 text-[12.5px] leading-relaxed text-muted">
+        <p className="px-1 text-[13px] leading-relaxed text-muted">
           绑定校园账号后即可查询成绩（手工导入仅覆盖课表）。
         </p>
       ) : null}
@@ -414,15 +405,14 @@ export function ExamsPage({
   const showUnboundBento = unboundIdle && needBinding
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="考试"
-        eyebrow="EXAM SCHEDULE"
         description="考试课程、时间、考场与座位号；无记录时明确显示空态。"
       />
 
       {showUnboundBento ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
           <BindingCard
             school={school}
             status={connector}
@@ -472,11 +462,11 @@ export function ExamsPage({
         ) : (
           <>
             {nextExam && nextParts ? (
-              <section className="ds-hero flex flex-col gap-6 rounded-[24px] p-6 sm:flex-row sm:items-end sm:justify-between">
+              <section className="ds-hero flex flex-col gap-6 rounded-[28px] p-8 sm:flex-row sm:items-end sm:justify-between">
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-accent-ink/15 bg-accent-ink/10 px-3 py-1 text-[11px] font-medium text-accent-ink/85">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-accent-ink/10 px-3 py-1.5 text-[12px] font-medium text-accent-ink/85">
                     <span className="h-1.5 w-1.5 rounded-full bg-accent-ink/70" />
-                    最近一场 · 下一场考试
+                    最近一场考试
                   </span>
                   <h3 className="mt-4 text-[24px] leading-8 font-semibold tracking-[-0.03em] sm:text-[28px]">
                     {nextExam.course}
@@ -503,34 +493,26 @@ export function ExamsPage({
               </section>
             ) : null}
 
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-                  ALL EXAMS
-                </p>
-                <h3 className="mt-1 text-[18px] leading-6 font-semibold tracking-tight text-ink">
-                  全部考试安排
-                </h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="sky">共 {data.items.length} 场考试</Badge>
-                {data.term ? <Badge>{data.term}</Badge> : null}
-              </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h3 className="text-[20px] leading-7 font-semibold tracking-tight text-ink">
+                全部考试安排
+              </h3>
+              <span className="text-[13px] text-muted">
+                共 {data.items.length} 场{data.term ? ` · ${data.term}` : ''}
+              </span>
             </div>
 
-            <div className="ds-stagger grid gap-3 lg:grid-cols-2">
+            <div className="ds-stagger grid gap-4 lg:grid-cols-2">
               {sortedItems.map((item, index) => {
                 const parts = examDateParts(item.time)
                 return (
                   <article
                     key={`${item.course}-${index}`}
-                    className="ds-lift flex items-start gap-4 rounded-[20px] border border-hairline bg-surface p-4 shadow-ds-elevated"
+                    className="ds-lift flex items-start gap-5 rounded-[22px] bg-surface p-5 shadow-ds-elevated"
                   >
-                    <div className="flex h-[62px] w-[62px] shrink-0 flex-col items-center justify-center rounded-[14px] border border-hairline bg-panel">
-                      <span className="text-[9.5px] font-semibold text-subtle-ink">
-                        {parts.month}
-                      </span>
-                      <span className="text-[20px] leading-6 font-semibold tabular-nums text-ink">
+                    <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-[16px] bg-panel">
+                      <span className="text-[11px] text-muted">{parts.month}</span>
+                      <span className="mt-0.5 text-[21px] leading-6 font-semibold tabular-nums text-ink">
                         {parts.day}
                       </span>
                     </div>
@@ -558,7 +540,7 @@ export function ExamsPage({
       ) : null}
 
       {!loading && needBinding && !showUnboundBento ? (
-        <p className="rounded-[14px] border border-dashed border-hairline-strong bg-panel/60 px-4 py-3 text-[12.5px] leading-relaxed text-muted">
+        <p className="px-1 text-[13px] leading-relaxed text-muted">
           绑定校园账号后即可查询考试安排。
         </p>
       ) : null}

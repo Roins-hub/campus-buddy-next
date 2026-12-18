@@ -29,13 +29,13 @@ export function BindingCard({
 }: BindingCardProps): JSX.Element {
   const bound = status?.bound === true
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-hairline bg-panel text-ink-2">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[13px] bg-panel text-ink-2">
             <NavIcon name="privacy" className="h-4 w-4" />
           </span>
-          <h3 className="text-[15px] font-semibold tracking-tight text-ink">校园账号绑定</h3>
+          <h3 className="text-[18px] font-semibold tracking-tight text-ink">校园账号绑定</h3>
         </div>
         {bound ? (
           <Badge tone="emerald">已绑定</Badge>
@@ -46,43 +46,39 @@ export function BindingCard({
 
       {bound ? (
         <>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="rounded-[14px] border border-hairline bg-panel p-3">
-              <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
-                绑定账号
-              </p>
-              <p className="mt-1 text-[14px] font-semibold text-ink">{status?.maskedAccount}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-[18px] bg-panel p-4">
+              <p className="text-[12px] text-muted">绑定账号</p>
+              <p className="mt-1.5 text-[16px] font-semibold text-ink">{status?.maskedAccount}</p>
             </div>
-            <div className="rounded-[14px] border border-hairline bg-panel p-3">
-              <p className="text-[10.5px] font-semibold tracking-[0.12em] text-subtle-ink uppercase">
-                最近校验
-              </p>
-              <p className="mt-1 truncate text-[12.5px] font-medium text-ink-2">
+            <div className="rounded-[18px] bg-panel p-4">
+              <p className="text-[12px] text-muted">最近校验</p>
+              <p className="mt-1.5 truncate text-[13px] font-medium text-ink-2">
                 {status?.lastCheckedAt ? formatTime(status.lastCheckedAt) : '刚刚'}
               </p>
             </div>
           </div>
           <div>
-            <p className="text-[11px] font-medium text-muted">可用能力</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <p className="text-[12.5px] text-muted">可用能力</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
               {capabilityLabels(status?.capabilities ?? []).length > 0 ? (
                 capabilityLabels(status?.capabilities ?? []).map((label) => (
                   <span
                     key={label}
-                    className="rounded-full border border-hairline bg-panel px-2.5 py-0.5 text-[11px] font-medium text-ink-2"
+                    className="rounded-full bg-panel px-3 py-1 text-[12px] font-medium text-ink-2"
                   >
                     {label}
                   </span>
                 ))
               ) : (
-                <span className="text-[12px] text-muted">无</span>
+                <span className="text-[13px] text-muted">无</span>
               )}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2 border-t border-hairline pt-3">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
-              className={`${btnSecondary} h-8 px-3 text-[12px]`}
+              className={`${btnSecondary} h-9 px-4 text-[13px]`}
               disabled={busy}
               onClick={() => onBind(true)}
             >
@@ -90,7 +86,7 @@ export function BindingCard({
             </button>
             <button
               type="button"
-              className={`${btnDanger} h-8 px-3 text-[12px]`}
+              className={`${btnDanger} h-9 px-4 text-[13px]`}
               disabled={busy}
               onClick={onLogout}
             >
@@ -100,13 +96,13 @@ export function BindingCard({
         </>
       ) : (
         <>
-          <p className="text-[13px] leading-relaxed text-ink-2">
+          <p className="text-[13.5px] leading-relaxed text-ink-2">
             绑定 {school.name} 校园账号后，可查询校历、课表、成绩与考试安排。登录将在本机
             127.0.0.1 的一次性页面完成，密码不会出现在应用界面、日志或云端。
           </p>
-          <div className="rounded-[14px] border border-hairline bg-panel p-3.5">
-            <p className="text-[11.5px] font-semibold text-ink-2">绑定前隐私说明</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+          <div className="rounded-[18px] bg-panel p-4">
+            <p className="text-[13px] font-medium text-ink-2">绑定前隐私说明</p>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
               首次绑定前需先阅读并主动同意隐私摘要（采集什么、存在哪、给谁看、怎么删）；点击绑定后会先弹出隐私摘要确认，同意后自动继续绑定。
             </p>
           </div>

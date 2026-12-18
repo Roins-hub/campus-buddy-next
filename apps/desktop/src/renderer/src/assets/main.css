@@ -7,15 +7,15 @@
  */
 :root {
   color-scheme: light;
-  --app-bg: #f6f6f4;
-  --shell-bg: #e8e8e4;
-  --sidebar-bg: #ffffff;
+  --app-bg: #f7f6f4;
+  --shell-bg: #ecebe7;
+  --sidebar-bg: #f0efec;
   --surface: #ffffff;
-  --surface-subtle: #f7f7f5;
-  --surface-muted: #efefec;
-  --surface-strong: #e5e5e1;
-  --surface-hover: #ededeb;
-  --surface-active: #e8e8e4;
+  --surface-subtle: #f4f3f0;
+  --surface-muted: #ebeae6;
+  --surface-strong: #e2e0db;
+  --surface-hover: #eae9e5;
+  --surface-active: #e5e4e0;
   --overlay: rgba(20, 20, 19, 0.32);
   --ink: #1f201d;
   --ink-2: #3d3e39;
@@ -40,8 +40,8 @@
   --info: #1d4ed8;
   --info-bg: rgba(37, 99, 235, 0.08);
   --info-border: rgba(37, 99, 235, 0.26);
-  --shadow-card: 0 1px 2px rgb(29 33 41 / 0.05), 0 8px 16px -10px rgb(29 33 41 / 0.12);
-  --shadow-popover: 0 8px 20px -2px rgb(29 33 41 / 0.1), 0 24px 48px -12px rgb(29 33 41 / 0.16);
+  --shadow-card: 0 1px 2px rgb(29 28 24 / 0.03), 0 16px 40px -24px rgb(29 28 24 / 0.18);
+  --shadow-popover: 0 12px 32px -8px rgb(29 28 24 / 0.12), 0 40px 80px -24px rgb(29 28 24 / 0.22);
   --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.28), 0 2px 3px -1px rgb(0 0 0 / 0.16);
   --font-app:
     'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
@@ -51,15 +51,15 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --app-bg: #141413;
-    --shell-bg: #0d0d0c;
-    --sidebar-bg: #1a1a18;
-    --surface: #1d1d1b;
-    --surface-subtle: #232321;
-    --surface-muted: #292926;
-    --surface-strong: #34342f;
+    --app-bg: #1a1a18;
+    --shell-bg: #10100f;
+    --sidebar-bg: #121211;
+    --surface: #232321;
+    --surface-subtle: #292927;
+    --surface-muted: #30302d;
+    --surface-strong: #3b3b37;
     --surface-hover: #2c2c29;
-    --surface-active: #31312d;
+    --surface-active: #343430;
     --overlay: rgba(0, 0, 0, 0.55);
     --ink: #f2f2f0;
     --ink-2: #d6d6d1;
@@ -84,23 +84,23 @@
     --info: #60a5fa;
     --info-bg: rgba(37, 99, 235, 0.16);
     --info-border: rgba(96, 165, 250, 0.3);
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.6);
-    --shadow-popover: 0 12px 32px -4px rgb(0 0 0 / 0.5), 0 32px 64px -20px rgb(0 0 0 / 0.6);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 44px -26px rgb(0 0 0 / 0.65);
+    --shadow-popover: 0 16px 40px -8px rgb(0 0 0 / 0.55), 0 48px 96px -28px rgb(0 0 0 / 0.7);
     --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 2px 3px -1px rgb(0 0 0 / 0.4);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --app-bg: #141413;
-  --shell-bg: #0d0d0c;
-  --sidebar-bg: #1a1a18;
-  --surface: #1d1d1b;
-  --surface-subtle: #232321;
-  --surface-muted: #292926;
-  --surface-strong: #34342f;
+  --app-bg: #1a1a18;
+  --shell-bg: #10100f;
+  --sidebar-bg: #121211;
+  --surface: #232321;
+  --surface-subtle: #292927;
+  --surface-muted: #30302d;
+  --surface-strong: #3b3b37;
   --surface-hover: #2c2c29;
-  --surface-active: #31312d;
+  --surface-active: #343430;
   --overlay: rgba(0, 0, 0, 0.55);
   --ink: #f2f2f0;
   --ink-2: #d6d6d1;
@@ -125,8 +125,8 @@
   --info: #60a5fa;
   --info-bg: rgba(37, 99, 235, 0.16);
   --info-border: rgba(96, 165, 250, 0.3);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 24px -16px rgb(0 0 0 / 0.6);
-  --shadow-popover: 0 12px 32px -4px rgb(0 0 0 / 0.5), 0 32px 64px -20px rgb(0 0 0 / 0.6);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 44px -26px rgb(0 0 0 / 0.65);
+  --shadow-popover: 0 16px 40px -8px rgb(0 0 0 / 0.55), 0 48px 96px -28px rgb(0 0 0 / 0.7);
   --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 2px 3px -1px rgb(0 0 0 / 0.4);
 }
 
@@ -185,7 +185,7 @@
 
   body {
     margin: 0;
-    background-color: var(--shell-bg);
+    background-color: var(--app-bg);
     color: var(--ink);
     font-family: var(--font-app);
     font-size: 14px;
@@ -462,15 +462,15 @@
 }
 
 .ds-hero::after {
-  opacity: 0.7;
+  opacity: 0.45;
   background-image:
-    linear-gradient(color-mix(in srgb, var(--accent-ink) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--accent-ink) 8%, transparent) 1px, transparent 1px),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--accent-ink) 9%, transparent) 1px,
+      color-mix(in srgb, var(--accent-ink) 8%, transparent) 1px,
       transparent 1px
     );
-  background-size: 44px 44px;
+  background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(72% 92% at 96% 6%, #000 0%, transparent 72%);
   mask-image: radial-gradient(72% 92% at 96% 6%, #000 0%, transparent 72%);
 }

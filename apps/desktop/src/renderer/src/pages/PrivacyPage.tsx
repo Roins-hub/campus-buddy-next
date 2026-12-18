@@ -118,10 +118,9 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="隐私中心"
-        eyebrow="PRIVACY CENTER"
         description="查看隐私摘要、管理用途同意，导出或删除你的数据。"
       />
 
@@ -139,8 +138,8 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
         </div>
       ) : null}
 
-      <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_312px] min-[1100px]:items-start">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className="grid gap-8 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] min-[1100px]:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -153,10 +152,7 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
             </div>
             <div className="grid gap-2.5 md:grid-cols-2">
               {PRIVACY_SUMMARY_SECTIONS.map((section, index) => (
-                <div
-                  key={section.title}
-                  className="rounded-[16px] border border-hairline bg-panel p-4"
-                >
+                <div key={section.title} className="rounded-[20px] bg-panel p-5">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-accent text-[10.5px] font-semibold tabular-nums text-accent-ink">
                       {String(index + 1).padStart(2, '0')}
@@ -199,7 +195,7 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
                 return (
                   <div
                     key={`${definition.purpose}@${definition.policyVersion}`}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-[16px] border border-hairline bg-panel p-4"
+                    className="flex flex-wrap items-start justify-between gap-4 rounded-[20px] bg-panel p-5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -260,10 +256,10 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
           </Card>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4 min-[1100px]:sticky min-[1100px]:top-0">
-          <Card className="flex flex-col gap-3">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] border border-hairline bg-panel font-mono text-[11px] font-semibold text-ink-2">
+        <aside className="flex min-w-0 flex-col gap-6 min-[1100px]:sticky min-[1100px]:top-0">
+          <Card className="flex flex-col gap-4">
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] bg-panel font-mono text-[12px] font-semibold text-ink-2">
                 {'{ }'}
               </span>
               <div>
@@ -284,7 +280,7 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
               {exportBusy ? '正在生成导出文件…' : '导出我的数据（JSON）'}
             </button>
             {exportResult ? (
-              <div className="rounded-[14px] border border-success-border bg-success-bg p-3 text-[12px] leading-relaxed text-success">
+              <div className="rounded-[16px] bg-success-bg p-4 text-[12.5px] leading-relaxed text-success">
                 <p className="break-all">已保存到：{exportResult.filePath ?? '—'}</p>
                 <p className="mt-1 break-all text-success/80">
                   工单号：{exportResult.requestId ?? '—'} · 生成时间：
@@ -294,7 +290,7 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
             ) : null}
           </Card>
 
-          <section className="flex flex-col gap-3 rounded-[20px] border border-danger-border bg-surface p-5 shadow-ds-elevated">
+          <section className="flex flex-col gap-4 rounded-[24px] bg-surface p-6 shadow-ds-elevated">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-[16px] font-semibold tracking-tight text-danger">删除账号与数据</h3>
               {deleteStage === 'idle' ? (
@@ -322,7 +318,7 @@ export function PrivacyPage({ onAccountDeleted }: PrivacyPageProps): JSX.Element
               </li>
             </ul>
             {deleteStage !== 'idle' ? (
-              <div className="flex flex-col gap-3 rounded-[14px] border border-danger-border bg-danger-bg p-3.5">
+              <div className="flex flex-col gap-4 rounded-[18px] bg-danger-bg p-5">
                 <p className="text-[12.5px] leading-relaxed font-medium text-danger">
                   删除后不可恢复：确认立即删除当前账号与数据吗？
                 </p>

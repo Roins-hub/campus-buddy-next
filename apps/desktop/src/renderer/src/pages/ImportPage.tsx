@@ -112,16 +112,15 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       <PageHeading
         title="导入课表"
-        eyebrow="TIMETABLE IMPORT"
         description="无需对接学校系统：导入 ICS/CSV 课表后可在本机离线查看今日与周课表，并标注数据来源。"
       />
 
-      <div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:items-start">
+      <div className="grid gap-8 min-[1100px]:grid-cols-[minmax(0,1fr)_320px] min-[1100px]:items-start">
         <Card padding="none" className="min-w-0 overflow-hidden">
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-hairline px-5 py-4">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-4 px-7 py-6">
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-semibold text-ink-2">格式</span>
               <Select
@@ -158,19 +157,19 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
             </div>
           </div>
 
-          <div className="px-5 pt-4">
+          <div className="px-7">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="import-content"
-                className="text-[11px] font-semibold text-ink-2"
+                className="text-[12.5px] font-medium text-ink-2"
               >
                 课表内容
               </label>
-              <span className="text-[11px] text-subtle-ink">支持直接粘贴或从文件读取</span>
+              <span className="text-[12px] text-subtle-ink">支持直接粘贴或从文件读取</span>
             </div>
             <textarea
               id="import-content"
-              className={`${inputCls} mt-2 min-h-[300px] resize-y bg-panel font-mono text-[12.5px] leading-6`}
+              className={`${inputCls} mt-3 min-h-[320px] resize-y font-mono text-[13px] leading-7`}
               value={content}
               placeholder={format === 'ics' ? ICS_SAMPLE : CSV_SAMPLE}
               onChange={(event) => setContent(event.target.value)}
@@ -178,7 +177,7 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
           </div>
 
           {error || notice || result ? (
-            <div className="flex flex-col gap-2.5 px-5 pt-4">
+            <div className="flex flex-col gap-3 px-7 pt-5">
               {error ? <ErrorNotice error={error} /> : null}
               {notice ? (
                 <div className="rounded-[14px] border border-success-border bg-success-bg px-4 py-2.5 text-[13px] text-success">
@@ -186,7 +185,7 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
                 </div>
               ) : null}
               {result ? (
-                <div className="rounded-[14px] border border-hairline bg-panel px-4 py-3 text-[13px] text-ink-2">
+                <div className="rounded-[16px] bg-panel px-5 py-4 text-[13px] text-ink-2">
                   已导入 <span className="font-semibold text-success">{result.imported}</span> 条，跳过{' '}
                   {result.skipped} 条
                   {result.warnings.length > 0 ? (
@@ -201,7 +200,7 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
             </div>
           ) : null}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-panel/60 px-5 py-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 bg-panel/60 px-7 py-5">
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -225,21 +224,19 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
           </div>
         </Card>
 
-        <aside className="flex min-w-0 flex-col gap-3 min-[1100px]:sticky min-[1100px]:top-0">
-          <Card className="flex flex-col gap-3">
-            <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
-              格式说明
-            </p>
-            <p className="text-[12.5px] leading-relaxed text-muted">
+        <aside className="flex min-w-0 flex-col gap-5 min-[1100px]:sticky min-[1100px]:top-0">
+          <Card className="flex flex-col gap-4">
+            <p className="text-[15px] font-semibold tracking-tight text-ink">格式说明</p>
+            <p className="text-[13px] leading-relaxed text-muted">
               CSV 表头支持：课程/星期/节次/周次/地点/教师（星期支持 1-7 或 周一…周日；周次支持
               1-16、1-8,10-16、1-16单/双）。ICS 按日程开始日期换算教学周；未填写开学日期时沿用「
               {school.name}」校历锚点。导入内容仅保存在本机，并按学校隔离。
             </p>
-            <div className="flex flex-wrap gap-1.5 border-t border-hairline pt-3">
+            <div className="flex flex-wrap gap-2 pt-1">
               {CSV_FIELDS.map((field) => (
                 <span
                   key={field}
-                  className="rounded-full border border-hairline bg-panel px-2.5 py-0.5 text-[11px] font-medium text-ink-2"
+                  className="rounded-full bg-panel px-3 py-1 text-[12px] font-medium text-ink-2"
                 >
                   {field}
                 </span>
@@ -248,18 +245,18 @@ export function ImportPage({ school, onImported }: ImportPageProps): JSX.Element
           </Card>
 
           <Card padding="none" className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
-              <p className="text-[10.5px] font-semibold tracking-[0.16em] text-subtle-ink uppercase">
+            <div className="flex items-center justify-between px-6 pt-5 pb-1">
+              <p className="text-[13px] font-medium text-ink-2">
                 {format === 'ics' ? 'ICS 示例' : 'CSV 示例'}
               </p>
-              <span className="text-[10.5px] text-subtle-ink">可直接粘贴</span>
+              <span className="text-[12px] text-subtle-ink">可直接粘贴</span>
             </div>
-            <pre className="ds-hero m-3 overflow-x-auto rounded-[14px] p-3.5 font-mono text-[11px] leading-5 whitespace-pre-wrap">
+            <pre className="ds-hero m-4 overflow-x-auto rounded-[20px] p-5 font-mono text-[12px] leading-6 whitespace-pre-wrap">
               <code className="block whitespace-pre-wrap font-mono">
                 {format === 'ics' ? ICS_SAMPLE : CSV_SAMPLE}
               </code>
             </pre>
-            <p className="px-4 pb-4 text-[11.5px] leading-relaxed text-muted">
+            <p className="px-6 pb-6 text-[12.5px] leading-relaxed text-muted">
               导入仅影响当前学校的手工课表，不会修改校园系统或云端数据。
             </p>
           </Card>

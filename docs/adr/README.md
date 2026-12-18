@@ -21,7 +21,7 @@
 | [0017](0017-desktop-experience-and-update-install.md) | 桌面端体验完善：课表/成绩/考试排序分组与概览、主进程桌面通知轮询（基线防补弹+开关+点击跳转）、更新安装包流式下载 sha256 复核与限定目录启动安装、Windows 未签名预览打包 | 已接受 |
 | [0018](0018-desktop-original-design-system-and-motion.md) | 桌面端界面对齐原项目（`Roins-hub/campus-buddy`）暖中性设计系统：浅/深/跟随系统令牌、胶囊按钮与卡片、圆角侧边栏与滑动选中填充、自定义 Select 替换全部原生下拉、页面/列表/消息/弹层/主题过渡与原项目 motion 令牌动效 | 已接受 |
 | [0019](0019-real-login-byok-and-admin-adapter-editor.md) | 连接器真实登录补齐（按 `authMode` 分支、正方 v9 RSA 公钥识别加密、单次静默重登、真实表头/JSON POST 解析扩展）、桌面端 BYOK 自定义模型（本机加密存储 + agent-runtime 直连自定义 URL）、管理台自建学校适配器编辑与学生端/管理端契约放宽 | 已接受 |
-| [0020](0020-desktop-global-layout-redesign.md) | 桌面端全局布局重构：圆角工作台壳层（侧栏空间卡 + 顶栏上下文 + 无缝画布）、反色 hero 与非对称 Bento/双栏页面编排、去顶部/输入区/侧栏内部分界线、页面标题与空态体系升级 | 已接受 |
+| [0020](0020-desktop-global-layout-redesign.md) | 桌面端全局布局重构：圆角工作台壳层（侧栏空间卡 + 顶栏上下文 + 无缝画布）、反色 hero 与非对称 Bento/双栏页面编排、去顶部/输入区/侧栏内部分界线、页面标题与空态体系升级；二次调整：全幅无边框双栏壳层、移除主区顶部横栏与原生菜单栏、去虚线空态框/微标签/内嵌边框、大留白与 40px 控件 | 已接受 |
 
 ## 何时新增 ADR
 
