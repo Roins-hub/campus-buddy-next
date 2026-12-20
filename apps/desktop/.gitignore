@@ -8,6 +8,11 @@ dist-electron/
 release/
 *.tsbuildinfo
 
+# 侧车构建中间目录与产物（sidecar-dist 仅保留占位文件，由 npm run sidecar:build 生成）
+.sidecar-build/
+sidecar-dist/*
+!sidecar-dist/.gitkeep
+
 # 本地环境变量
 .env
 .env.local

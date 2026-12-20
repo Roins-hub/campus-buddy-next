@@ -2,7 +2,9 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+
+import { resolveSidecarRoot } from '../connector/launch'
 
 export interface AgentRuntimeLaunchConfig {
   command: string
@@ -49,6 +51,24 @@ export function resolveAgentRuntimeLaunch(
       command: configuredPython,
       args: ['-m', 'campus_buddy_agent_runtime'],
       cwd: runtimeDir,
+      env: childEnv,
+      url
+    }
+  }
+  // 安装包内置侧车（resources/sidecar/agent-runtime）：优先于源码 venv/uv；显式指定运行时目录时按源码运行
+  const sidecarRoot = resolveSidecarRoot(env)
+  const bundledExe = sidecarRoot
+    ? join(
+        sidecarRoot,
+        'agent-runtime',
+        platform === 'win32' ? 'campus-agent-runtime.exe' : 'campus-agent-runtime'
+      )
+    : undefined
+  if (bundledExe && existsSync(bundledExe) && !env.CAMPUS_DESKTOP_AGENT_RUNTIME_DIR) {
+    return {
+      command: bundledExe,
+      args: [],
+      cwd: dirname(bundledExe),
       env: childEnv,
       url
     }

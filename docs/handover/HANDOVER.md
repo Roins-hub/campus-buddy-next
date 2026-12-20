@@ -919,3 +919,19 @@ python scripts\validate_contracts.py
 - **管理员 TOTP 两步验证启用**：通过 `/v1/admin/auth/mfa/setup` 生成密钥并 `/v1/admin/auth/mfa/enable` 启用 `admin` 账号；验证无动态码登录返回 401 + `details.mfaRequired=true`，带动态码登录 200；管理台 BFF 无动态码 401、带动态码 200；密钥/otpauth 链接与 `--disable-mfa` 恢复方式保存在交付给用户的部署信息文件中（不入仓库）。
 - **验证**：管理台 `npm run typecheck`、`NEXT_PUBLIC_BASE_PATH=/campus-buddy-admin npm run build` 通过；公网管理台登录页、BFF 登录/me/queue/schools/logout 200；控制面 `/healthz`、`/readyz` 200；ufw 状态 active；备份文件 14610 bytes 且 gzip 校验通过；privacy_purge dry-run 输出 `due: 0`。
 - **仍未完成的外部依赖**：正式安装包代码签名证书与自动更新通道、Python 连接器/agent-runtime 侧车随包分发、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥、ICP/等保/算法备案与法务定稿。
+
+## 29. 安装包内置 Python 侧车（P1-P，ADR-0023）
+
+- **背景**：继续完成剩余任务；此前真实模式连接器与 agent-runtime 依赖本机 Python venv/`uv`，安装后的桌面应用在未装 Python 的机器上无法使用真实教务查询与助手。
+- **实现**：
+  - 新增 PyInstaller 入口 `apps/campus-connector/scripts/pyinstaller_entry.py` 与 `apps/agent-runtime/scripts/pyinstaller_entry.py`；两个应用 `.venv` 安装 `pyinstaller 6.22.3` 构建单文件可执行程序（连接器 20.2MB，收集 `mcp.server`/`keyring`/`anyio` 子模块，避免 `--collect-all mcp` 触发缺失可选 CLI 依赖的 `mcp.cli`；agent-runtime 31.2MB，收集 `uvicorn`/`fastapi`/`starlette`/`pydantic`/`pydantic_settings` 与本地包子模块）。
+  - 新增 `apps/desktop/scripts/build-sidecar.mjs`（`npm run sidecar:build`）构建并暂存到 `apps/desktop/sidecar-dist/`：`connector/campus-connector.exe`、`agent-runtime/campus-agent-runtime.exe`、`contracts/example-univ.profile.yaml`、`fixtures/example-univ/*`；`sidecar-dist/*`（除 `.gitkeep`）与 `.sidecar-build/` 加入 `.gitignore`。
+  - `electron-builder.yml` 增加 `extraResources: sidecar-dist → sidecar`；`package.json` 增加 `sidecar:build` 与 `package:win:with-sidecar`（CI 预览包仍可不带侧车快速构建）。
+  - `launch.ts` 新增 `resolveSidecarRoot`（`CAMPUS_DESKTOP_SIDECAR_DIR` > `process.resourcesPath/sidecar`）；连接器与 agent-runtime 启动优先级：显式 Python/目录环境变量 > 内置侧车 > 源码 venv > `uv`；内置侧车默认 profile/fixture 指向随包 `contracts/` 与 `fixtures/`，自建学校仍使用本机生成 profile 并禁用 fixture。
+  - 新增 `tests/sidecar-launch.test.ts` 4 项（内置侧车优先、自建学校 profile、显式覆盖、无侧车回退）。
+- **验证**：
+  - `npm run typecheck`、`npm test -- --run` **118 通过**（8 组真实集成默认跳过）。
+  - 侧车独立验证：`campus-connector.exe` fixture 模式 MCP 冒烟（8 个工具、`auth_get_status` bound=false、`academic_get_calendar` 2026-12-17 第 15 周/周四）；`campus-agent-runtime.exe` `/healthz` 返回 `{"status":"ok","service":"agent-runtime","version":"0.1.0"}`。
+  - 打包验证：`npm run package:win` 后 `release/win-unpacked/resources/sidecar/` 含两个 exe、profile 与 10 个 fixture 文件；启动打包后的应用（真实服务模式），进程路径确认 `campus-connector.exe` 来自 `resources/sidecar/connector/`；助手页提问「补考需要什么手续？」收到控制面知识库检索回答（《补考申请指南》第 1/2 页引用），控制台无错误。
+- **打包产物**（未签名预览包，内置侧车）：`release/campus-buddy-0.1.0-x64-setup.exe`（175,246,428 bytes，sha256 `072FD246D30A4A6E994516F554E60699988923614E184CB8DA9A569D0506B636`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（148,501,705 bytes，sha256 `D9C72A13B4AA02DA6D63C6E191392394658B2729DD7F22778253314D1D298802`）。
+- **仍未完成的外部依赖**：正式代码签名证书与自动更新发布通道、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥（或用户 BYOK）、ICP/等保/算法备案与隐私政策/用户协议法务定稿。
