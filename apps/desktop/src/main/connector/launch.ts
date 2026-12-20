@@ -25,14 +25,38 @@ export function resolveRepoRoot(appPath: string, env: NodeJS.ProcessEnv = proces
   return resolve(appPath, '..', '..')
 }
 
+/**
+ * 解析内置 Python 侧车目录（安装包 extraResources/sidecar）。
+ * 优先级：环境变量 CAMPUS_DESKTOP_SIDECAR_DIR > Electron process.resourcesPath/sidecar；
+ * 开发/测试环境两者都不存在时返回 undefined，走仓库内 venv / uv。
+ */
+export function resolveSidecarRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  resourcesPath?: string
+): string | undefined {
+  if (env.CAMPUS_DESKTOP_SIDECAR_DIR) return resolve(env.CAMPUS_DESKTOP_SIDECAR_DIR)
+  const fromProcess = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+  const base = resourcesPath ?? fromProcess
+  return base ? join(base, 'sidecar') : undefined
+}
+
 export function resolveConnectorLaunch(
   repoRoot: string,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   options: ConnectorLaunchOptions = {}
 ): ConnectorLaunchConfig {
+  const sidecarRoot = resolveSidecarRoot(env)
+  const bundledExeName = platform === 'win32' ? 'campus-connector.exe' : 'campus-connector'
+  const bundledDir = sidecarRoot ? join(sidecarRoot, 'connector') : undefined
+  const bundledExe = bundledDir ? join(bundledDir, bundledExeName) : undefined
+  // 显式指定连接器目录/解释器时优先按源码运行；否则安装包内置侧车优先于 venv/uv
+  const useBundled = Boolean(
+    bundledExe && existsSync(bundledExe) && !env.CAMPUS_DESKTOP_CONNECTOR_DIR
+  )
   const connectorDir =
-    env.CAMPUS_DESKTOP_CONNECTOR_DIR ?? join(repoRoot, 'apps', 'campus-connector')
+    env.CAMPUS_DESKTOP_CONNECTOR_DIR ??
+    (useBundled && bundledDir ? bundledDir : join(repoRoot, 'apps', 'campus-connector'))
   const childEnv: NodeJS.ProcessEnv = { ...env }
   const explicitProfile = Boolean(env.CAMPUS_CONNECTOR_PROFILE)
   const explicitFixture = Boolean(env.CAMPUS_CONNECTOR_FIXTURE_DIR)
@@ -42,14 +66,17 @@ export function resolveConnectorLaunch(
     if (options.profilePath) {
       childEnv.CAMPUS_CONNECTOR_PROFILE = options.profilePath
     } else if (useDefaultExample) {
-      childEnv.CAMPUS_CONNECTOR_PROFILE = join(
-        repoRoot,
-        'packages',
-        'contracts',
-        'school-profile',
-        'examples',
-        'example-univ.profile.yaml'
-      )
+      childEnv.CAMPUS_CONNECTOR_PROFILE =
+        useBundled && sidecarRoot
+          ? join(sidecarRoot, 'contracts', 'example-univ.profile.yaml')
+          : join(
+              repoRoot,
+              'packages',
+              'contracts',
+              'school-profile',
+              'examples',
+              'example-univ.profile.yaml'
+            )
     } else {
       delete childEnv.CAMPUS_CONNECTOR_PROFILE
     }
@@ -58,12 +85,10 @@ export function resolveConnectorLaunch(
     if (options.disableFixture) {
       delete childEnv.CAMPUS_CONNECTOR_FIXTURE_DIR
     } else if (useDefaultExample && !options.profilePath && !explicitProfile) {
-      childEnv.CAMPUS_CONNECTOR_FIXTURE_DIR = join(
-        connectorDir,
-        'tests',
-        'fixtures',
-        'example-univ'
-      )
+      childEnv.CAMPUS_CONNECTOR_FIXTURE_DIR =
+        useBundled && sidecarRoot
+          ? join(sidecarRoot, 'fixtures', 'example-univ')
+          : join(connectorDir, 'tests', 'fixtures', 'example-univ')
     } else {
       delete childEnv.CAMPUS_CONNECTOR_FIXTURE_DIR
     }
@@ -71,6 +96,9 @@ export function resolveConnectorLaunch(
   const configuredPython = env.CAMPUS_DESKTOP_CONNECTOR_PYTHON
   if (configuredPython) {
     return { command: configuredPython, args: ['-m', 'campus_connector'], cwd: connectorDir, env: childEnv }
+  }
+  if (useBundled && bundledExe) {
+    return { command: bundledExe, args: [], cwd: connectorDir, env: childEnv }
   }
   const venvPython =
     platform === 'win32'

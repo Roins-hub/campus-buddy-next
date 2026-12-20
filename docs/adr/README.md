@@ -24,6 +24,7 @@
 | [0020](0020-desktop-global-layout-redesign.md) | 桌面端全局布局重构：圆角工作台壳层（侧栏空间卡 + 顶栏上下文 + 无缝画布）、反色 hero 与非对称 Bento/双栏页面编排、去顶部/输入区/侧栏内部分界线、页面标题与空态体系升级；二次调整：全幅无边框双栏壳层、移除主区顶部横栏与原生菜单栏、去虚线空态框/微标签/内嵌边框、大留白与 40px 控件 | 已接受 |
 | [0021](0021-desktop-runtime-server-config.md) | 桌面端运行模式与服务器配置：`userData/runtime-config.json` + 环境变量优先、真实控制面 `/healthz` 连通性测试、`campus:runtime:*` IPC、我的页「服务与连接」、广场离线演示提示与配置入口、真实服务器不可达时的切回离线出口 | 已接受 |
 | [0022](0022-p1n-email-mfa-rate-limit.md) | 邮件通道与账号安全：SMTP 邮件发送（验证码/通知/密码重置）、绑定邮箱密文与通知邮件 outbox、管理员邮箱找回密码与 TOTP 两步验证、验证码/设备注册/管理员登录滑动窗口限流 | 已接受 |
+| [0023](0023-bundled-python-sidecar.md) | 桌面安装包内置 Python 侧车：PyInstaller 单文件打包连接器与 agent-runtime、`sidecar-dist` 暂存与 electron-builder `extraResources`、运行时侧车优先于源码 venv/uv（显式环境变量仍可覆盖） | 已接受 |
 
 ## 何时新增 ADR
 

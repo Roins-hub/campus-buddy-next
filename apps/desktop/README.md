@@ -296,9 +296,16 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - **运行时**：`electronDist: node_modules/electron/dist` 直接使用本地已安装的 Electron 运行时，打包阶段不再从网络下载 Electron。若本机 `node_modules/electron/dist` 不存在（部分 npm 版本默认不执行安装脚本），先执行 `node node_modules/electron/install.js`，或参考 `apps/desktop/README.md` 在 CI（`package-windows` job 使用 `npm ci`）中验证。
 - **代码签名**：证书不写入仓库，通过环境变量注入（Windows：`CSC_LINK` / `CSC_KEY_PASSWORD`，或 `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`；未配置时 electron-builder 会跳过签名，仅用于内部预览）。正式试点发布前需采购 OV/EV 代码签名证书（建议带时间戳），并在干净 Windows 机器上验证 SmartScreen 与杀毒软件告警。CI `package-windows` 产生的是**未签名预览包**，不得对外分发。
 - **应用图标**：当前未提供自定义图标（使用 Electron 默认图标，构建时有提示）；正式发布前将 `.ico` 放入 `build/` 并在 `electron-builder.yml` 配置 `win.icon`。
-- **连接器运行时**：安装包目前只包含桌面端（默认 mock 后端可离线演示）；真实模式需要本机 Python 连接器（`CAMPUS_DESKTOP_CONNECTOR_PYTHON` 指向 Python 或 `uv` 可用，并按 [docs/pilot/SCHOOL-ONBOARDING.md](../../docs/pilot/SCHOOL-ONBOARDING.md) 配置 profile）。把 Python 连接器打包为侧车（如 PyInstaller 可执行文件放入 `extraResources`）属于试点发布待办，见 [docs/pilot/PILOT-CHECKLIST.md](../../docs/pilot/PILOT-CHECKLIST.md)。
+- **连接器与助手运行时（内置 Python 侧车，ADR-0023）**：`npm run sidecar:build` 用 PyInstaller 构建连接器与 agent-runtime 单文件可执行程序到 `sidecar-dist/`，`electron-builder.yml` 通过 `extraResources` 复制为安装包 `resources/sidecar/`；`npm run package:win` 在 `sidecar-dist` 已构建时自动带入，`npm run package:win:with-sidecar` 串联构建与打包。未内置侧车（如 CI 预览包）时仍回退本机 Python venv / `uv` 与 `CAMPUS_DESKTOP_CONNECTOR_PYTHON` 等环境变量；侧车未签名，正式发布需代码签名证书。
 
-已在本机验证：`npm run package:dir` 与 `npm run package:win` 成功生成 `win-unpacked/`（`app.asar` 含 `out/main`、`out/preload`、`out/renderer`、`node_modules/zod` 与 `package.json`）、NSIS 安装包与便携版 exe（未签名）。
+已在本机验证：`npm run package:dir` 与 `npm run package:win` 成功生成 `win-unpacked/`（`app.asar` 含 `out/main`、`out/preload`、`out/renderer`、`node_modules/zod` 与 `package.json`；`resources/sidecar/` 含连接器与 agent-runtime 侧车、示例 profile 与 fixture）、NSIS 安装包与便携版 exe（未签名）。
+
+## 内置 Python 侧车（P1-P，ADR-0023）
+
+- **构建**：`npm run sidecar:build`（`scripts/build-sidecar.mjs`）使用 `apps/campus-connector/.venv` 与 `apps/agent-runtime/.venv` 中的 PyInstaller 构建单文件可执行程序，并暂存 `sidecar-dist/connector/campus-connector(.exe)`、`sidecar-dist/agent-runtime/campus-agent-runtime(.exe)`、`sidecar-dist/contracts/example-univ.profile.yaml` 与 `sidecar-dist/fixtures/example-univ/*`；中间目录 `.sidecar-build/` 与产物（除 `.gitkeep`）被 `.gitignore` 忽略。
+- **打包**：`electron-builder.yml` 的 `extraResources` 将 `sidecar-dist` 映射为 `resources/sidecar`；`npm run package:win` 在 `sidecar-dist` 已构建时自动带入安装包；`npm run package:win:with-sidecar` 一步完成构建与打包。
+- **启动优先级**：`resolveSidecarRoot` 依次读取 `CAMPUS_DESKTOP_SIDECAR_DIR`、Electron `process.resourcesPath/sidecar`；存在内置侧车时连接器/agent-runtime 优先使用内置可执行文件（连接器默认 profile/fixture 指向随包 `contracts/` 与 `fixtures/`），显式 `CAMPUS_DESKTOP_CONNECTOR_PYTHON` / `CAMPUS_DESKTOP_CONNECTOR_DIR` / `CAMPUS_DESKTOP_AGENT_RUNTIME_DIR` 仍可覆盖；开发与测试环境没有侧车时行为不变。
+- **验证**：`tests/sidecar-launch.test.ts` 覆盖侧车优先级与显式覆盖；`campus-connector.exe` 以 fixture 模式通过 MCP 冒烟（工具列表 8 个、`academic_get_calendar` 返回第 15 周/周四）；`campus-agent-runtime.exe` `/healthz` 返回 `service=agent-runtime`；打包后的应用在真实服务模式下进程路径确认来自 `resources/sidecar/`，助手页提问「补考需要什么手续？」返回控制面知识库检索回答且无控制台错误。
 
 ## BYOK 自定义模型（P1-J）
 
@@ -332,4 +339,4 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - 隐私 P1-D 边界：不做跨设备导出包推送与邮件发送、不做异步导出队列；用途同意按 `purpose + policyVersion` 记录（当前主要门禁 `privacy_summary@2026-12-17`）；删除账号后到期硬删由运维执行控制面 `python -m app.privacy_purge`。
 - 搭子 P1-C 边界：不做失物招领/二手/活动报名/实时 IM/图片上传/跨校社交/作者删除帖子/申请撤回/评论点赞；mock 模式以自动复核模拟管理台（真实模式的新帖先审后发，需由 `apps/console` 管理台处置）；帖子编辑仅支持待审/驳回状态，已发布帖子只能切换联系方式可见性、关闭或删除（不做）。
 - 助手 P1-B 边界：默认使用控制面 `mock` 模型回放（确定性规则），不代表真实模型效果；真实云端模型可由部署方在控制面配置 `CAMPUS_CP_AI_PROVIDER=openai_compatible` 与 `CAMPUS_CP_AI_*`，或由用户在桌面端“我的 → 助手模型（BYOK）”配置自己的 OpenAI 兼容模型（自定义 Base URL/模型/API Key，本机加密存储并直连，P1-J）。会话历史仅保存在本地 agent-runtime 内存，重启应用/运行进程即清空；暂不支持跨设备同步与多会话列表。
-- 打包产物当前只包含桌面端（mock 模式可离线演示；`real` 模式需要本机 Python 的 agent-runtime 与连接器，侧车打包属于试点发布待办）。
+- 打包产物默认包含桌面端（mock 模式可离线演示）；`sidecar-dist` 已构建时安装包内置连接器与 agent-runtime 侧车，真实模式无需本机安装 Python（未内置侧车时回退本机 Python/`uv`）；侧车为未签名可执行文件，正式发布需代码签名证书。

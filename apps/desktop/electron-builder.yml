@@ -1,6 +1,7 @@
-# 桌面端打包配置（M4 试点准备 + P1-E 发布硬化，见 ADR-0012）。
-# - 默认 mock 后端可离线运行；真实模式需要本机可用的 Python 连接器（CAMPUS_DESKTOP_CONNECTOR_PYTHON 或 uv），
-#   连接器运行时（Python 侧车）的打包随试点发布流程另行处理。
+# 桌面端打包配置（M4 试点准备 + P1-E 发布硬化 + P1-P 内置 Python 侧车，见 ADR-0012/0023）。
+# - 默认 mock 后端可离线运行；真实模式的连接器与 agent-runtime 可内置为 PyInstaller 侧车
+#   （`npm run sidecar:build` 生成到 sidecar-dist/，打包时复制到 resources/sidecar/）；
+#   未内置侧车时仍回退本机 venv/uv（开发与 CI 预览包）。
 # - 代码签名通过环境变量注入（不写入仓库）：Windows 使用 CSC_LINK / CSC_KEY_PASSWORD（或 WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD）。
 #   未提供证书时 electron-builder 会跳过签名，仅用于本地/CI 预览包；正式发布请使用 `npm run package:win:release`
 #   （先执行 release-preflight 校验签名环境变量与产物，阻止未签名包被当作正式发布包）。
@@ -19,6 +20,12 @@ files:
   - node_modules/zod/**/*
 asar: true
 npmRebuild: false
+# 内置 Python 侧车（连接器 / agent-runtime / 示例 profile 与 fixture）；目录为空时不影响预览包
+extraResources:
+  - from: sidecar-dist
+    to: sidecar
+    filter:
+      - "**/*"
 # 使用 node_modules 中已安装的 Electron 运行时，避免打包时再次从网络下载（CI 可移除或指向解压目录）
 electronDist: node_modules/electron/dist
 win:

@@ -18,6 +18,8 @@
     "test:integration": "vitest run tests/integration-real.test.ts tests/integration-chat.test.ts tests/integration-community.test.ts tests/integration-privacy.test.ts tests/integration-admin-config.test.ts tests/integration-user-school.test.ts tests/integration-release.test.ts tests/integration-admin-roles.test.ts",
     "package:dir": "npm run build && electron-builder --win --x64 --dir --publish never",
     "package:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
+    "sidecar:build": "node scripts/build-sidecar.mjs",
+    "package:win:with-sidecar": "npm run sidecar:build && npm run package:win",
     "package:win:release": "npm run package:win && node scripts/release-preflight.mjs --require-signing --require-artifacts",
     "release:preflight": "node scripts/release-preflight.mjs --require-signing",
     "release:manifest": "node scripts/release-manifest.mjs"
