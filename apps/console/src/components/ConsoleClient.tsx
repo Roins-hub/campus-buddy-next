@@ -1,5 +1,7 @@
 'use client'
 
+import { apiFetch, withBasePath } from '@/lib/client'
+
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 
 import type {
@@ -99,7 +101,7 @@ async function readProblem(response: Response): Promise<Problem> {
 
 function redirectIfUnauthorized(response: Response): boolean {
   if (response.status === 401) {
-    window.location.href = '/login'
+    window.location.href = withBasePath('/login')
     return true
   }
   return false
@@ -153,7 +155,7 @@ export function ConsoleClient(): JSX.Element {
         const to = toIso(queueFilters.to)
         if (to) params.set('to', to)
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(`/api/admin/moderation/queue?${params.toString()}`, {
+        const response = await apiFetch(`/api/admin/moderation/queue?${params.toString()}`, {
           cache: 'no-store'
         })
         if (redirectIfUnauthorized(response)) return
@@ -185,7 +187,7 @@ export function ConsoleClient(): JSX.Element {
         params.set('limit', '20')
         if (appealFilters.schoolId.trim()) params.set('schoolId', appealFilters.schoolId.trim())
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(`/api/admin/appeals?${params.toString()}`, {
+        const response = await apiFetch(`/api/admin/appeals?${params.toString()}`, {
           cache: 'no-store'
         })
         if (redirectIfUnauthorized(response)) return
@@ -220,7 +222,7 @@ export function ConsoleClient(): JSX.Element {
     let cancelled = false
     const loadPrincipal = async (): Promise<void> => {
       try {
-        const response = await fetch('/api/admin/auth/me', { cache: 'no-store' })
+        const response = await apiFetch('/api/admin/auth/me', { cache: 'no-store' })
         if (redirectIfUnauthorized(response)) return
         if (!response.ok) return
         const body = (await response.json()) as AdminPrincipal
@@ -259,7 +261,7 @@ export function ConsoleClient(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/moderation/${item.id}/decision`, {
+      const response = await apiFetch(`/api/admin/moderation/${item.id}/decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -297,7 +299,7 @@ export function ConsoleClient(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch('/api/admin/moderation/batch-decision', {
+      const response = await apiFetch('/api/admin/moderation/batch-decision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -335,7 +337,7 @@ export function ConsoleClient(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/appeals/${appeal.id}/decision`, {
+      const response = await apiFetch(`/api/admin/appeals/${appeal.id}/decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ decision, note: note.trim() || undefined })
@@ -361,9 +363,9 @@ export function ConsoleClient(): JSX.Element {
 
   const logout = async (): Promise<void> => {
     try {
-      await fetch('/api/session', { method: 'DELETE' })
+      await apiFetch('/api/session', { method: 'DELETE' })
     } finally {
-      window.location.href = '/login'
+      window.location.href = withBasePath('/login')
     }
   }
 

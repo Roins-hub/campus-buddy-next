@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type {
   AdapterAuthMode,
   AdapterCaptchaType,
@@ -378,7 +378,7 @@ export function SchoolsPanel({
         if (filters.city.trim()) params.set('city', filters.city.trim())
         if (filters.status) params.set('status', filters.status)
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(`/api/admin/schools?${params.toString()}`, {
+        const response = await apiFetch(`/api/admin/schools?${params.toString()}`, {
           cache: 'no-store'
         })
         if (redirectIfUnauthorized(response)) return
@@ -435,7 +435,7 @@ export function SchoolsPanel({
     setNotice(null)
     try {
       const creating = editorMode === 'create'
-      const response = await fetch(
+      const response = await apiFetch(
         creating ? '/api/admin/schools' : `/api/admin/schools/${editingId}`,
         {
           method: creating ? 'POST' : 'PATCH',
@@ -470,7 +470,7 @@ export function SchoolsPanel({
     setAdapterNotice(null)
     setAdapterLoading(true)
     try {
-      const response = await fetch(`/api/admin/schools/${school.id}/adapter`, {
+      const response = await apiFetch(`/api/admin/schools/${school.id}/adapter`, {
         cache: 'no-store'
       })
       if (redirectIfUnauthorized(response)) return
@@ -507,7 +507,7 @@ export function SchoolsPanel({
     setAdapterError(null)
     setAdapterNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${adapterSchool.id}/adapter`, {
+      const response = await apiFetch(`/api/admin/schools/${adapterSchool.id}/adapter`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildAdapterPayload(adapterForm))
@@ -546,7 +546,7 @@ export function SchoolsPanel({
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${school.id}`, {
+      const response = await apiFetch(`/api/admin/schools/${school.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus })

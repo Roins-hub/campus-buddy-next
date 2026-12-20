@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-import { readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type { AdminSchool, AdminSchoolListResponse } from '@/lib/types'
 
 /** 内容配置页签共用：加载学校列表（最多 100 所）供学校选择器使用。 */
@@ -19,7 +19,7 @@ export function useAdminSchools(): {
     let cancelled = false
     const load = async (): Promise<void> => {
       try {
-        const response = await fetch('/api/admin/schools?limit=100', { cache: 'no-store' })
+        const response = await apiFetch('/api/admin/schools?limit=100', { cache: 'no-store' })
         if (redirectIfUnauthorized(response)) return
         if (!response.ok) {
           const problem = await readProblem(response)

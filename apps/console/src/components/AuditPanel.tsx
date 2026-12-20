@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized, toIso } from '@/lib/client'
+import { formatTime, readProblem, redirectIfUnauthorized, toIso, apiFetch } from '@/lib/client'
 import type { AuditLog, AuditLogListResponse, PageMeta } from '@/lib/types'
 
 const ACTOR_TYPE_LABELS: Record<string, string> = {
@@ -93,7 +93,7 @@ export function AuditPanel(): JSX.Element {
       setError(null)
       try {
         const query = buildQuery(filters, cursor, '20')
-        const response = await fetch(`/api/admin/audit-logs?${query}`, { cache: 'no-store' })
+        const response = await apiFetch(`/api/admin/audit-logs?${query}`, { cache: 'no-store' })
         if (redirectIfUnauthorized(response)) return
         if (!response.ok) {
           const problem = await readProblem(response)
@@ -122,7 +122,7 @@ export function AuditPanel(): JSX.Element {
     setNotice(null)
     try {
       const query = buildQuery(filters, undefined, '1000')
-      const response = await fetch(`/api/admin/audit-logs/export?${query}`, {
+      const response = await apiFetch(`/api/admin/audit-logs/export?${query}`, {
         cache: 'no-store'
       })
       if (redirectIfUnauthorized(response)) return

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type { ReviewMode, SchoolModerationPolicy } from '@/lib/types'
 import { useAdminSchools } from '@/components/useAdminSchools'
 
@@ -53,7 +53,7 @@ export function PolicyPanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${id}/moderation-policy`, {
+      const response = await apiFetch(`/api/admin/schools/${id}/moderation-policy`, {
         cache: 'no-store'
       })
       if (redirectIfUnauthorized(response)) return
@@ -90,7 +90,7 @@ export function PolicyPanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${schoolId}/moderation-policy`, {
+      const response = await apiFetch(`/api/admin/schools/${schoolId}/moderation-policy`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

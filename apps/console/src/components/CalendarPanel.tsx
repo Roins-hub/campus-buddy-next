@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type { SchoolCalendar, SchoolTerm } from '@/lib/types'
 import { useAdminSchools } from '@/components/useAdminSchools'
 
@@ -42,7 +42,7 @@ export function CalendarPanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${id}/calendar`, { cache: 'no-store' })
+      const response = await apiFetch(`/api/admin/schools/${id}/calendar`, { cache: 'no-store' })
       if (redirectIfUnauthorized(response)) return
       if (!response.ok) {
         const problem = await readProblem(response)
@@ -84,7 +84,7 @@ export function CalendarPanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${schoolId}/calendar`, {
+      const response = await apiFetch(`/api/admin/schools/${schoolId}/calendar`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,5 +1,7 @@
 'use client'
 
+import { apiFetch, withBasePath } from '@/lib/client'
+
 import { useState, type FormEvent, type JSX } from 'react'
 
 type LoginMode = 'account' | 'token' | 'forgot'
@@ -39,7 +41,7 @@ export function LoginForm(): JSX.Element {
       }
       setBusy(true)
       try {
-        const response = await fetch('/api/session/password/reset', {
+        const response = await apiFetch('/api/session/password/reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: trimmedUsername, code: resetCode.trim(), newPassword })
@@ -87,7 +89,7 @@ export function LoginForm(): JSX.Element {
     }
     setBusy(true)
     try {
-      const response = await fetch('/api/session', {
+      const response = await apiFetch('/api/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -100,7 +102,7 @@ export function LoginForm(): JSX.Element {
         setError(result.message ?? '登录失败，请检查管理员账号或令牌与控制面配置')
         return
       }
-      window.location.href = '/queue'
+      window.location.href = withBasePath('/queue')
     } catch {
       setError('无法连接管理台服务，请稍后重试')
     } finally {
@@ -118,7 +120,7 @@ export function LoginForm(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch('/api/session/password/forgot', {
+      const response = await apiFetch('/api/session/password/forgot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: trimmedUsername })

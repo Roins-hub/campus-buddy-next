@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type {
   DesktopRelease,
   DesktopReleaseListResponse,
@@ -74,7 +74,7 @@ export function ReleasePanel(): JSX.Element {
         if (filters.channel) params.set('channel', filters.channel)
         if (filters.status) params.set('status', filters.status)
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(`/api/admin/desktop-releases?${params.toString()}`, {
+        const response = await apiFetch(`/api/admin/desktop-releases?${params.toString()}`, {
           cache: 'no-store'
         })
         if (redirectIfUnauthorized(response)) return
@@ -128,7 +128,7 @@ export function ReleasePanel(): JSX.Element {
     if (form.releaseNotes.trim()) payload.releaseNotes = form.releaseNotes.trim()
     setBusy(true)
     try {
-      const response = await fetch('/api/admin/desktop-releases', {
+      const response = await apiFetch('/api/admin/desktop-releases', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -156,7 +156,7 @@ export function ReleasePanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/desktop-releases/${release.id}`, {
+      const response = await apiFetch(`/api/admin/desktop-releases/${release.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -201,7 +201,7 @@ export function ReleasePanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/desktop-releases/${release.id}/rollback`, {
+      const response = await apiFetch(`/api/admin/desktop-releases/${release.id}/rollback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'

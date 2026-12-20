@@ -1,5 +1,13 @@
 /** 管理台前端通用小工具：错误信封读取、401 跳登录、时间格式化。 */
+import { withBasePath } from '@/lib/base-path'
 import type { Problem } from '@/lib/types'
+
+/** 客户端 API 请求：自动拼接部署路径前缀（basePath）。 */
+export function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  return fetch(withBasePath(input), init)
+}
+
+export { withBasePath }
 
 export function formatTime(value?: string): string {
   if (!value) return '-'
@@ -25,7 +33,7 @@ export async function readProblem(response: Response): Promise<Problem> {
 
 export function redirectIfUnauthorized(response: Response): boolean {
   if (response.status === 401) {
-    window.location.href = '/login'
+    window.location.href = withBasePath('/login')
     return true
   }
   return false

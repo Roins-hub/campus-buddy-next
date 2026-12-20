@@ -81,6 +81,13 @@ npm run dev   # http://127.0.0.1:3100
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `CAMPUS_CONSOLE_CONTROL_PLANE_URL` | `http://127.0.0.1:18000` | 控制面地址（仅服务端使用） |
+| `NEXT_PUBLIC_BASE_PATH` | 空 | 构建期路径前缀（如 `/campus-buddy-admin`）；设置后页面、资源、客户端 API 请求与跳转均带此前缀；本地开发留空 |
+
+## 生产部署（standalone + 反向代理路径前缀）
+
+- 构建：`$env:NEXT_PUBLIC_BASE_PATH="/campus-buddy-admin"; npm run build`，产物为 `.next/standalone`（Next.js standalone 最小运行时，含 `server.js` 与最小 `node_modules`）；将 `.next/static` 复制到 `.next/standalone/.next/static`。
+- 运行：`node server.js`，环境变量 `PORT=3100`、`HOSTNAME=127.0.0.1`、`NODE_ENV=production`、`CAMPUS_CONSOLE_CONTROL_PLANE_URL=https://<域名>/campus-buddy-api`；建议 systemd 专用用户运行并开启 `NoNewPrivileges/PrivateTmp/ProtectSystem=strict/ProtectHome`（`ReadWritePaths` 指向 `.next/cache`）。
+- nginx：`location ^~ /campus-buddy-admin/ { proxy_pass http://127.0.0.1:3100; ... }`（`proxy_pass` 不带末尾斜杠，保留 `/campus-buddy-admin` 前缀，与 Next `basePath` 一致）。当前线上地址：`https://open.hhlai.xyz/campus-buddy-admin/`。
 
 ## 安全边界
 
