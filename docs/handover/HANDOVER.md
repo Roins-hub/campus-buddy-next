@@ -935,3 +935,13 @@ python scripts\validate_contracts.py
   - 打包验证：`npm run package:win` 后 `release/win-unpacked/resources/sidecar/` 含两个 exe、profile 与 10 个 fixture 文件；启动打包后的应用（真实服务模式），进程路径确认 `campus-connector.exe` 来自 `resources/sidecar/connector/`；助手页提问「补考需要什么手续？」收到控制面知识库检索回答（《补考申请指南》第 1/2 页引用），控制台无错误。
 - **打包产物**（未签名预览包，内置侧车）：`release/campus-buddy-0.1.0-x64-setup.exe`（175,246,428 bytes，sha256 `072FD246D30A4A6E994516F554E60699988923614E184CB8DA9A569D0506B636`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（148,501,705 bytes，sha256 `D9C72A13B4AA02DA6D63C6E191392394658B2729DD7F22778253314D1D298802`）。
 - **仍未完成的外部依赖**：正式代码签名证书与自动更新发布通道、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥（或用户 BYOK）、ICP/等保/算法备案与隐私政策/用户协议法务定稿。
+
+## 30. 自动更新发布通道打通（0.2.0 发布，2026-12-20）
+
+- **验签公钥内置**：新增 `apps/desktop/src/main/update-public-key.ts`（`DEFAULT_UPDATE_PUBLIC_KEY`，Ed25519 32 字节原始公钥 base64，公开信息可入仓库）；`ipc.ts` 的 `campus:update:check` 优先读环境变量 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY`，未设置时回退内置公钥，安装后的应用无需额外配置即可校验更新清单签名。对应私钥种子（`CAMPUS_RELEASE_SIGNING_KEY`）只保存在交付给用户的部署信息文件中，不入仓库。
+- **版本与产物**：桌面端 `package.json` 升至 `0.2.0`（内置侧车 + 默认验签公钥）；`npm run package:win` 生成 `campus-buddy-0.2.0-x64-setup.exe`（175,246,458 bytes，sha256 `f557720fc495de1c5565a177a1a59e437db43e51ca0fb03d88b1ff8667a80caa`）与 `campus-buddy-0.2.0-x64-portable.exe`（148,503,946 bytes，sha256 `99e35cc2e7f4c006361060360048cb39350414d273c3de1b29e00be73d27ccee`）。
+- **托管与发布**：安装包上传到服务器 `/var/www/campus-updates/campus-buddy-0.2.0-x64-setup.exe`（现有 nginx `/updates/` 静态路由，HEAD 200 且 Content-Length 与产物一致）；用 `node scripts/release-manifest.mjs` 生成并签名清单（下载地址 `https://open.hhlai.xyz/updates/campus-buddy-0.2.0-x64-setup.exe`），通过管理员账号（含 TOTP 动态码）调用 `POST /v1/admin/desktop-releases` 发布 stable 100% 灰度记录（releaseId `11b360d4-5064-4c8b-b256-ab552272fe84`，status=active）。
+- **验证**：
+  - 以 0.1.0 设备身份调用 `GET /v1/releases/desktop?platform=win32&arch=x64&channel=stable&currentVersion=0.1.0` 返回 `available=true`、`release.version=0.2.0`、`direction=upgrade`，使用内置公钥本地验签通过。
+  - 启动旧 0.1.0 打包应用（设置 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY` 覆盖）进入「我的 → 检查更新」，界面显示「发现新版本 v0.2.0（stable，sha256 f557720fc495…）：内置连接器与 agent-runtime 侧车；管理台与账号安全增强」与「下载更新包」按钮，控制台无错误。
+- **说明**：自动更新链路（签名清单、灰度、下载复核、安装入口）已打通，但安装包仍为未签名预览包；正式对外发布仍需采购代码签名证书（OV/EV）并在 `npm run package:win:release` 中注入 `CSC_LINK`/`CSC_KEY_PASSWORD` 后重新发布版本。
