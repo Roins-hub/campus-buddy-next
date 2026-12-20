@@ -560,53 +560,51 @@ export function AccountPage({
               </div>
             </div>
             {!auth.emailMasked ? (
-              runtimeInfo?.mode === 'real' ? (
-                <div className="rounded-[20px] bg-panel p-5 text-[12.5px] leading-relaxed text-muted">
-                  当前连接的真实服务器暂未接入邮件通道，邮箱绑定暂不可用；本机设备账号可正常使用。
-                </div>
-              ) : (
-                <div className="flex flex-col gap-4 rounded-[20px] bg-panel p-5">
-                  <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
-                  <div className="grid gap-3 md:grid-cols-2">
+              <div className="flex flex-col gap-4 rounded-[20px] bg-panel p-5">
+                <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <input
+                    className={inputCls}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                  <div className="flex gap-2">
                     <input
                       className={inputCls}
-                      type="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
+                      inputMode="numeric"
+                      maxLength={8}
+                      placeholder="6 位验证码"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
                     />
-                    <div className="flex gap-2">
-                      <input
-                        className={inputCls}
-                        inputMode="numeric"
-                        maxLength={8}
-                        placeholder="6 位验证码"
-                        value={code}
-                        onChange={(event) => setCode(event.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className={`${btnSecondary} shrink-0`}
-                        disabled={sending}
-                        onClick={() => void sendCode()}
-                      >
-                        {sending ? '发送中…' : '获取验证码'}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      className={btnPrimary}
-                      disabled={verifying}
-                      onClick={() => void verify()}
+                      className={`${btnSecondary} shrink-0`}
+                      disabled={sending}
+                      onClick={() => void sendCode()}
                     >
-                      {verifying ? '绑定中…' : '绑定邮箱'}
+                      {sending ? '发送中…' : '获取验证码'}
                     </button>
-                    <span className="text-[12px] text-muted">演示环境验证码固定为 123456</span>
                   </div>
                 </div>
-              )
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    disabled={verifying}
+                    onClick={() => void verify()}
+                  >
+                    {verifying ? '绑定中…' : '绑定邮箱'}
+                  </button>
+                  <span className="text-[12px] text-muted">
+                    {runtimeInfo?.mode === 'real'
+                      ? '验证码将发送到该邮箱（需服务器已配置 SMTP 邮件通道），绑定后可接收邮件通知与跨设备登录'
+                      : '演示环境验证码固定为 123456'}
+                  </span>
+                </div>
+              </div>
             ) : null}
             {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
             {error ? (

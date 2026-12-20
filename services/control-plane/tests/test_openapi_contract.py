@@ -132,6 +132,12 @@ def test_m1_endpoint_set_matches_plan() -> None:
         ("POST", "/v1/admin/auth/login"),
         ("GET", "/v1/admin/auth/me"),
         ("POST", "/v1/admin/auth/logout"),
+        # P1-N 管理员密码找回与 TOTP 两步验证
+        ("POST", "/v1/admin/auth/password/forgot"),
+        ("POST", "/v1/admin/auth/password/reset"),
+        ("POST", "/v1/admin/auth/mfa/setup"),
+        ("POST", "/v1/admin/auth/mfa/enable"),
+        ("POST", "/v1/admin/auth/mfa/disable"),
         ("GET", "/v1/admin/admin-users"),
         ("POST", "/v1/admin/admin-users"),
         ("PATCH", "/v1/admin/admin-users/{}"),

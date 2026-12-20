@@ -39,7 +39,7 @@ function setSessionCookie(request: Request, response: NextResponse, token: strin
  * 校验通过后仅把令牌写入 httpOnly Cookie，不把令牌返回给页面 JS。
  */
 export async function POST(request: Request): Promise<NextResponse> {
-  let payload: { token?: unknown; username?: unknown; password?: unknown } = {}
+  let payload: { token?: unknown; username?: unknown; password?: unknown; totpCode?: unknown } = {}
   try {
     payload = (await request.json()) as typeof payload
   } catch {
@@ -48,6 +48,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const username = typeof payload.username === 'string' ? payload.username.trim() : ''
   const password = typeof payload.password === 'string' ? payload.password : ''
   const token = typeof payload.token === 'string' ? payload.token.trim() : ''
+  const totpCode = typeof payload.totpCode === 'string' ? payload.totpCode.trim() : ''
 
   if (username || password) {
     if (!username || !password) {
@@ -56,7 +57,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         { status: 400 }
       )
     }
-    const login = await loginAdmin(username, password)
+    const login = await loginAdmin(username, password, totpCode)
     const body =
       login.body && typeof login.body === 'object' ? (login.body as Record<string, unknown>) : {}
     if (login.status !== 200 || typeof body.token !== 'string' || !body.token) {

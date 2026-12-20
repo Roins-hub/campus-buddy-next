@@ -1312,6 +1312,9 @@ paths:
       description: |
         使用管理员账号（username/password）登录，签发 opaque 会话令牌（默认 12 小时有效，服务端仅存 sha256）。
         账号停用返回 403；用户名或密码错误统一返回 401（不区分账号是否存在）。写审计 admin.login。
+        已启用 TOTP 两步验证的账号需同时提供 totpCode；缺少动态码时返回 401 且 details.mfaRequired=true，
+        动态码错误计入失败次数。登录失败按用户名（默认 5 次/15 分钟）与 IP（默认 20 次/15 分钟）限流，
+        超限返回 429 RATE_LIMITED_API。
         控制面 CAMPUS_CP_ADMIN_TOKEN 破窗令牌不通过本接口登录，直接在 Authorization 头使用。
       security: []
       requestBody:
@@ -1328,6 +1331,138 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /admin/auth/password/forgot:
+    post:
+      tags: [Admin]
+      operationId: adminPasswordForgot
+      summary: 发送管理员密码重置验证码（发送到管理员绑定邮箱）
+      description: |
+        向管理员账号绑定的邮箱发送 6 位一次性验证码（默认 10 分钟有效）；无论账号是否存在或是否绑定邮箱，
+        均返回 202 同一提示（防枚举）。按 IP 与用户名小时级限流、同账号 60 秒冷却，超限返回 429。
+        需要控制面配置 SMTP（CAMPUS_CP_EMAIL_MODE=smtp）；写审计 admin.password.forgot（不记录验证码）。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminPasswordForgot" }
+      responses:
+        "202":
+          description: 已受理（统一提示，不泄露账号是否存在）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /admin/auth/password/reset:
+    post:
+      tags: [Admin]
+      operationId: adminPasswordReset
+      summary: 使用邮箱验证码重置管理员密码
+      description: |
+        校验用户名 + 邮箱验证码（一次性、默认最多 5 次尝试）后重置密码，并立即撤销该管理员全部会话；
+        写审计 admin.password.reset（不记录密码与验证码）。验证码错误按用户名限流，超限返回 429。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminPasswordReset" }
+      responses:
+        "200":
+          description: 密码已重置
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /admin/auth/mfa/setup:
+    post:
+      tags: [Admin]
+      operationId: adminMfaSetup
+      summary: 初始化管理员 TOTP 两步验证（生成密钥与 otpauth URI）
+      description: |
+        仅管理员账号会话（不支持破窗令牌）；需校验当前密码。生成 TOTP 密钥（AES-GCM 加密存储）并返回
+        secret 与 otpauthUri 供认证器扫码/手动添加；此时尚未启用，需调用 /admin/auth/mfa/enable 校验动态码。
+        已启用时返回 409；写审计 admin.mfa.setup（不记录密钥）。
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminMfaSetupIn" }
+      responses:
+        "200":
+          description: 已生成绑定密钥
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMfaSetupResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/auth/mfa/enable:
+    post:
+      tags: [Admin]
+      operationId: adminMfaEnable
+      summary: 校验动态码并启用管理员 TOTP 两步验证
+      description: |
+        仅管理员账号会话；提交认证器当前 6 位动态码（允许前后 30 秒窗口）。启用后登录必须同时提供 totpCode。
+        写审计 admin.mfa.enable。
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminMfaEnableIn" }
+      responses:
+        "200":
+          description: 已启用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMfaStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+
+  /admin/auth/mfa/disable:
+    post:
+      tags: [Admin]
+      operationId: adminMfaDisable
+      summary: 关闭管理员 TOTP 两步验证
+      description: |
+        仅管理员账号会话；需校验当前密码与动态码（已启用时）。写审计 admin.mfa.disable。
+        管理员丢失认证器时可由运维在服务器执行 python -m app.admin_bootstrap --username <账号> --disable-mfa。
+      security:
+        - adminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminMfaDisableIn" }
+      responses:
+        "200":
+          description: 已关闭
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminMfaStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
 
   /admin/auth/me:
@@ -2353,6 +2488,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    ServiceUnavailable:
+      description: 上游依赖不可用（如邮件发送失败）
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
 
   schemas:
     Problem:
@@ -2796,6 +2936,72 @@ components:
       properties:
         username: { type: string, minLength: 1, maxLength: 64 }
         password: { type: string, minLength: 1, maxLength: 128 }
+        totpCode:
+          type: string
+          maxLength: 16
+          description: 已启用 TOTP 两步验证的管理员登录时必填（6 位动态码）
+
+    AdminMessage:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message: { type: string }
+
+    AdminPasswordForgot:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+
+    AdminPasswordReset:
+      type: object
+      additionalProperties: false
+      required: [username, code, newPassword]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        code: { type: string, minLength: 4, maxLength: 12 }
+        newPassword: { type: string, minLength: 8, maxLength: 128 }
+
+    AdminMfaSetupIn:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string, minLength: 1, maxLength: 128 }
+
+    AdminMfaSetupResult:
+      type: object
+      additionalProperties: false
+      required: [secret, otpauthUri, issuer, accountName]
+      properties:
+        secret: { type: string, description: base32 TOTP 密钥（仅绑定响应返回一次） }
+        otpauthUri: { type: string, description: otpauth://totp/... 供认证器扫码或手动添加 }
+        issuer: { type: string }
+        accountName: { type: string }
+
+    AdminMfaEnableIn:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, minLength: 6, maxLength: 12 }
+
+    AdminMfaDisableIn:
+      type: object
+      additionalProperties: false
+      required: [password, code]
+      properties:
+        password: { type: string, minLength: 1, maxLength: 128 }
+        code: { type: string, minLength: 6, maxLength: 12 }
+
+    AdminMfaStatus:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
 
     AdminPrincipal:
       type: object
@@ -2811,6 +3017,7 @@ components:
         schoolId: { type: string, format: uuid, description: school_admin 绑定的学校 ID }
         displayName: { type: string, maxLength: 64 }
         username: { type: string, maxLength: 32 }
+        mfaEnabled: { type: boolean, description: 管理员账号是否已启用 TOTP 两步验证（破窗令牌不返回） }
 
     AdminUser:
       type: object
@@ -2822,6 +3029,8 @@ components:
         role: { enum: [platform_admin, school_admin] }
         schoolId: { type: string, format: uuid }
         displayName: { type: string, maxLength: 64 }
+        emailMasked: { type: string, description: 管理员绑定邮箱（掩码展示，不返回明文） }
+        mfaEnabled: { type: boolean, description: 是否已启用 TOTP 两步验证 }
         status: { enum: [active, disabled] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -2840,6 +3049,7 @@ components:
           format: uuid
           description: school_admin 必填；platform_admin 不可提供
         displayName: { type: string, maxLength: 64 }
+        email: { type: string, format: email, maxLength: 254, description: 管理员邮箱（用于找回密码，可空） }
 
     AdminUserUpdate:
       type: object
@@ -2849,6 +3059,7 @@ components:
         status: { enum: [active, disabled] }
         password: { type: string, minLength: 8, maxLength: 128 }
         displayName: { type: [string, "null"], maxLength: 64 }
+        email: { type: [string, "null"], maxLength: 254, description: 管理员邮箱（用于找回密码；传 null 或空串清除） }
 
     AdminUserList:
       type: object

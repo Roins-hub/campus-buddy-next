@@ -885,3 +885,22 @@ python scripts\validate_contracts.py
   - 桌面端：真实模式（`CAMPUS_DESKTOP_BACKEND=real` + `CAMPUS_DESKTOP_CONTROL_PLANE_URL=https://open.hhlai.xyz/campus-buddy-api`）删除本地会话后首启自动注册并直接进入工作台（不落登录页）；「广场」无离线演示提示并显示服务器帖子；「我的 → 服务与连接」显示真实地址；退出登录→真实模式登录页（无 123456）→「使用本机设备账号登录」成功恢复工作台；CDP 截图无控制台错误。
   - 本地质量门禁：桌面端 `typecheck`、`build`、`npm test -- --run` **114 通过**（8 组真实集成默认跳过）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项与文档链接检查通过。
 - **后续建议**：部署后修改服务器 root 密码；为 `campus_buddy_cp` 配置定期备份与 `python -m app.privacy_purge` 定时任务；如需邮箱验证码登录/找回，接入 SMTP 后再开放；如需可视化管理台，可部署 `apps/console` 并指向 `https://open.hhlai.xyz/campus-buddy-api`。
+
+## 27. 邮件通道、通知邮件推送、管理员密码找回/MFA 与登录限流（P1-N，ADR-0022）
+
+- **背景**：用户选中「邮件通道未接 SMTP / 没有密码找回、MFA、登录限流 / 通知没有邮件推送」并要求补齐。移动端推送不在范围（当前产品仅有桌面端，无移动端 App 与推送服务）。
+- **控制面**：
+  - 配置 `app/core/config.py` 新增 SMTP（`CAMPUS_CP_EMAIL_MODE=smtp` + `CAMPUS_CP_SMTP_HOST/PORT/SECURITY/USERNAME/PASSWORD/FROM/TIMEOUT_SECONDS`）、敏感字段加密密钥 `CAMPUS_CP_DATA_ENCRYPTION_KEY`、通知邮件（`EMAIL_NOTIFICATIONS_ENABLED` / `OUTBOX_POLL_SECONDS` / `OUTBOX_MAX_ATTEMPTS`）与限流阈值；`.env.example` 同步。
+  - `app/core/crypto.py`：AES-256-GCM 敏感字段加密（`v1:` 前缀，解密失败 fail closed）；`app/core/totp.py`：纯标准库 RFC 6238 TOTP（HMAC-SHA1/30s/6 位/±1 窗口）与 otpauth URI；`app/core/ratelimit.py`：数据库滑动窗口表 `rate_limit_event`，提供 `enforce_rate_limit` / `ensure_not_locked` / `record_event` / `clear_events`。
+  - `app/domains/identity/email.py`：`email_mode=console`（仅 local/dev/test，日志格式保持兼容）与 `smtp`（STARTTLS/SSL/明文，`smtplib` + `EmailMessage`，失败 503 `UPSTREAM_DOWN` 且验证码事务回滚）双通道；新增验证码模板与管理员密码重置验证码邮件。
+  - 邮箱密文与通知邮件：`app_user.email_encrypted` 在绑定/登录校验成功时写入（注销与硬删清空）；`notify()` 在 SMTP 已配置时与站内通知同事务写入 `email_outbox`；`app/domains/community/email_outbox.py` 的 `process_email_outbox_once` 解密收件人邮箱并发送，失败重试至上限置 `failed`、未绑定/已注销置 `canceled`；`app/main.py` lifespan 在 SMTP 配置后启动后台 asyncio 轮询任务；账号注销删除 outbox 行。
+  - 管理员安全：`AdminUser` 新增 `email`、`totp_secret_encrypted`、`totp_enabled`、`totp_confirmed_at`，新增 `AdminPasswordReset` 表；`admin/auth.py` 增加登录失败限流（用户名 5 次/15 分钟、IP 20 次/15 分钟，429 + `Retry-After`）、TOTP 登录校验（缺码 401 + `details.mfaRequired=true`）、`POST /admin/auth/password/forgot|reset`（202 统一提示防枚举、60 秒冷却、10 分钟/5 次尝试、重置撤销全部会话）、`POST /admin/auth/mfa/setup|enable|disable`（仅账号会话，破窗令牌 403）；`admin/users.py` 与 `admin_bootstrap` 支持邮箱（`--email`）与 `--disable-mfa`。
+  - 迁移 `0009_p1n_email_mfa_hardening`（`app_user.email_encrypted`、`admin_user.email/totp_*`、`admin_password_reset`、`email_outbox`、`rate_limit_event`）；`app/models.py` 汇总新模型。
+- **契约**：OpenAPI 新增 5 个管理端端点与 schema（`AdminLogin.totpCode`、`AdminUser.emailMasked/mfaEnabled`、`AdminUserCreate/Update.email`、`AdminMessage`、`AdminPasswordForgot/Reset`、`AdminMfaSetupIn/Result/EnableIn/DisableIn/Status`、`ServiceUnavailable` 响应）；`test_openapi_contract.py` 预期端点集同步。
+- **桌面端与管理台**：
+  - 桌面端真实模式登录页恢复邮箱验证码登录（与「使用本机设备账号登录」并列），「我的」页恢复邮箱绑定表单（真实模式提示需服务器配置 SMTP）；不再显示演示固定验证码 `123456`。
+  - 管理台登录页在登录响应 `details.mfaRequired` 时补填两步验证动态码；新增「忘记密码」模式（发送重置验证码 → 验证码 + 新密码），BFF 新增 `/api/session/password/forgot` 与 `/api/session/password/reset` 路由；`loginAdmin` 支持 `totpCode`。
+- **部署**：上传更新后的 `app/`、`alembic/`、`alembic.ini`（备份 `/root/campus-control-plane-code-bak-20261220-p1n.tar.gz`），`alembic upgrade head` 升至 `0009_p1n_email_mfa_hardening (head)`，向 `/etc/campus-control-plane.env` 追加随机 `CAMPUS_CP_DATA_ENCRYPTION_KEY`，重启 `campus-control-plane.service` 正常；公网验证 `/healthz`、`/readyz` 200，`POST /v1/admin/auth/password/forgot`（未知账号）返回 202 统一提示，`/v1/admin/auth/mfa/setup` 未认证返回 401，管理员登录与 `/admin/auth/me` 返回 `mfaEnabled=false`。
+- **待配置**：真实发信需用户提供 SMTP 服务器/端口/安全模式/账号/授权码/发件人地址与管理员邮箱；拿到后在 `/etc/campus-control-plane.env` 设置 `CAMPUS_CP_EMAIL_MODE=smtp` 与 `CAMPUS_CP_SMTP_*`、执行 `admin_bootstrap --username admin --email <邮箱>` 并重启服务，再验证真实验证码/找回邮件与通知邮件投递。
+- **验证**：控制面 `ruff check .` 通过、`pytest -q` **113 通过**（新增 `tests/test_email_mfa_hardening.py` 12 项）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项、文档链接 119 条通过；桌面端 `typecheck`、`build`、**114 vitest 通过**；管理台 `typecheck`、`next build` 通过。
+- **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,116,454 bytes，sha256 `574514BB3ECB165938F292A9A08AEFD6249CAB76176D41FBC2532A9EFE9683D0`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,636,021 bytes，sha256 `FB5EB9000B037C88359134522ABDC5CFC3A3E088E9D76C5DC3C1FCB666AC7CD3`）。

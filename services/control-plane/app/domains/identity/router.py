@@ -6,14 +6,22 @@ import hmac
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.v1.deps import AuthContext, get_auth_context
 from app.core.config import settings
+from app.core.crypto import encrypt_sensitive
 from app.core.db import get_session
 from app.core.errors import ProblemError
+from app.core.ratelimit import (
+    clear_events,
+    client_ip,
+    enforce_rate_limit,
+    ensure_not_locked,
+    record_event,
+)
 from app.core.security import (
     as_utc,
     code_hash,
@@ -23,6 +31,7 @@ from app.core.security import (
     mask_email,
     new_email_code,
     new_token,
+    normalize_email,
     sha256_hex,
     utcnow,
     verify_ed25519,
@@ -84,8 +93,16 @@ def _create_session_tokens(session: Session, user: AppUser, device: Device) -> t
 @router.post("/device/register", status_code=201, response_model=DeviceRegisterResponse)
 def register_device(
     payload: DeviceRegisterRequest,
+    request: Request,
     session: Session = Depends(get_session),
 ) -> DeviceRegisterResponse:
+    enforce_rate_limit(
+        session,
+        bucket=f"device_register:ip:{client_ip(request)}",
+        limit=settings.device_register_hourly_limit_per_ip,
+        window_seconds=3600,
+        message="设备注册过于频繁，请稍后再试",
+    )
     if not is_valid_ed25519_public_key(payload.public_key):
         raise ProblemError("BAD_REQUEST", "publicKey 必须是 base64 编码的 32 字节 Ed25519 公钥")
     existing = session.exec(select(Device).where(Device.public_key == payload.public_key)).first()
@@ -238,6 +255,7 @@ def logout(
 @router.post("/email/code", status_code=202, response_model=EmailCodeResponse)
 def request_email_code(
     payload: EmailCodeRequest,
+    request: Request,
     ctx: AuthContext = Depends(get_auth_context),
     session: Session = Depends(get_session),
 ) -> EmailCodeResponse:
@@ -258,6 +276,29 @@ def request_email_code(
                 "验证码发送过于频繁，请稍后再试",
                 headers={"Retry-After": str(retry_after)},
             )
+
+    # 滑动窗口限流：同 IP / 同账号 / 同邮箱每小时发送上限（不泄露邮箱是否已注册）
+    enforce_rate_limit(
+        session,
+        bucket=f"email_code:ip:{client_ip(request)}",
+        limit=settings.email_code_hourly_limit_per_ip,
+        window_seconds=3600,
+        message="验证码请求过于频繁，请稍后再试",
+    )
+    enforce_rate_limit(
+        session,
+        bucket=f"email_code:user:{ctx.user.id}",
+        limit=settings.email_code_hourly_limit_per_user,
+        window_seconds=3600,
+        message="验证码请求过于频繁，请稍后再试",
+    )
+    enforce_rate_limit(
+        session,
+        bucket=f"email_code:email:{email_hash}",
+        limit=settings.email_code_hourly_limit_per_email,
+        window_seconds=3600,
+        message="验证码请求过于频繁，请稍后再试",
+    )
 
     if payload.purpose == "bind_email":
         if ctx.user.email_hash is not None and ctx.user.email_hash != email_hash:
@@ -297,11 +338,28 @@ def request_email_code(
 @router.post("/email/verify", response_model=EmailVerifyResponse, response_model_exclude_none=True)
 def verify_email_code(
     payload: EmailVerifyRequest,
+    request: Request,
     ctx: AuthContext = Depends(get_auth_context),
     session: Session = Depends(get_session),
 ) -> EmailVerifyResponse:
     email_hash = email_subject_hash(payload.email)
     now = utcnow()
+    fail_bucket = f"email_verify_fail:email:{email_hash}"
+    lock_seconds = max(1, settings.email_verify_lock_minutes) * 60
+    ensure_not_locked(
+        session,
+        bucket=fail_bucket,
+        limit=settings.email_verify_max_failures,
+        window_seconds=lock_seconds,
+        message="验证码错误次数过多，请稍后再试",
+    )
+    enforce_rate_limit(
+        session,
+        bucket=f"email_verify:ip:{client_ip(request)}",
+        limit=60,
+        window_seconds=3600,
+        message="验证码校验过于频繁，请稍后再试",
+    )
 
     row = session.exec(
         select(EmailCode)
@@ -325,12 +383,14 @@ def verify_email_code(
             row.consumed_at = now
         session.add(row)
         session.commit()
+        record_event(session, fail_bucket)
         raise ProblemError("BAD_REQUEST", "验证码不正确")
     row.consumed_at = now
     session.add(row)
 
     user = ctx.user
     masked = mask_email(payload.email)
+    email_encrypted = encrypt_sensitive(normalize_email(payload.email))
 
     if payload.purpose == "bind_email":
         holder = session.exec(select(AppUser).where(AppUser.email_hash == email_hash)).first()
@@ -340,6 +400,7 @@ def verify_email_code(
         if user.email_hash is None:
             user.email_hash = email_hash
             user.email_masked = masked
+            user.email_encrypted = email_encrypted
             session.add(user)
             session.add(
                 UserIdentity(user_id=user.id, provider="email", subject_hash=email_hash, created_at=now)
@@ -347,7 +408,11 @@ def verify_email_code(
         elif user.email_hash != email_hash:
             session.rollback()
             raise ProblemError("CONFLICT", "当前账号已绑定其他邮箱")
+        else:
+            user.email_encrypted = email_encrypted
+            session.add(user)
         session.commit()
+        clear_events(session, fail_bucket)
         return EmailVerifyResponse(user_id=user.id, email_masked=user.email_masked or masked)
 
     # purpose == login：把当前设备登录到邮箱对应账号（首次使用则绑定到当前账号）
@@ -356,6 +421,7 @@ def verify_email_code(
         if user.email_hash is None:
             user.email_hash = email_hash
             user.email_masked = masked
+            user.email_encrypted = email_encrypted
             session.add(user)
             session.add(
                 UserIdentity(user_id=user.id, provider="email", subject_hash=email_hash, created_at=now)
@@ -367,6 +433,8 @@ def verify_email_code(
         ctx.session.revoked_at = now
         session.add(ctx.session)
     elif target.id != user.id:
+        target.email_encrypted = email_encrypted
+        session.add(target)
         # 当前设备从匿名账号切到目标账号：迁移设备与绑定，撤销旧账号会话
         device = ctx.device
         previous_user_id = user.id
@@ -392,11 +460,14 @@ def verify_email_code(
         user.status = "merged"
         session.add(user)
     else:
+        target.email_encrypted = email_encrypted
+        session.add(target)
         ctx.session.revoked_at = now
         session.add(ctx.session)
 
     _, tokens = _create_session_tokens(session, target, ctx.device)
     session.commit()
+    clear_events(session, fail_bucket)
     return EmailVerifyResponse(
         user_id=target.id,
         email_masked=target.email_masked or masked,

@@ -108,6 +108,22 @@ class Notification(SQLModel, table=True):
     read_at: datetime | None = None
 
 
+class EmailOutbox(SQLModel, table=True):
+    """通知邮件发件箱：与站内通知同事务写入，后台任务异步投递（失败重试，超上限置 failed）。"""
+
+    __tablename__ = "email_outbox"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="app_user.id", index=True)
+    subject: str = Field(max_length=200)
+    body: str = Field(max_length=1000)
+    status: str = Field(default="pending", max_length=16, index=True)
+    attempts: int = Field(default=0)
+    last_error: str | None = Field(default=None, max_length=300)
+    created_at: datetime = Field(default_factory=utcnow)
+    sent_at: datetime | None = None
+
+
 class ModerationItem(SQLModel, table=True):
     __tablename__ = "moderation_item"
 

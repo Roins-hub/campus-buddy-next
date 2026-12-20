@@ -83,6 +83,12 @@ def admin_create_user(
     ).first()
     if existing is not None:
         raise ProblemError("CONFLICT", "用户名已被占用")
+    if payload.email:
+        email_holder = session.exec(
+            select(AdminUser).where(AdminUser.email == payload.email)
+        ).first()
+        if email_holder is not None:
+            raise ProblemError("CONFLICT", "该邮箱已被其他管理员账号使用")
     if payload.role == "school_admin":
         school = session.get(School, payload.school_id)
         if school is None:
@@ -95,6 +101,7 @@ def admin_create_user(
         role=payload.role,
         school_id=payload.school_id if payload.role == "school_admin" else None,
         display_name=payload.display_name,
+        email=payload.email,
         status="active",
         created_at=now,
         updated_at=now,
@@ -154,6 +161,15 @@ def admin_update_user(
     if "display_name" in fields and payload.display_name != target.display_name:
         target.display_name = payload.display_name
         changed.append("displayName")
+    if "email" in fields and payload.email != target.email:
+        if payload.email:
+            email_holder = session.exec(
+                select(AdminUser).where(AdminUser.email == payload.email)
+            ).first()
+            if email_holder is not None and email_holder.id != target.id:
+                raise ProblemError("CONFLICT", "该邮箱已被其他管理员账号使用")
+        target.email = payload.email
+        changed.append("email")
 
     if revoke_sessions:
         active_sessions = session.exec(

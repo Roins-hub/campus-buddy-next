@@ -26,6 +26,7 @@ from app.domains.community.models import (
     CommunityPost,
     CommunityReport,
     CommunityUserProfile,
+    EmailOutbox,
     ModerationItem,
     Notification,
     PostApplication,
@@ -389,12 +390,18 @@ def delete_account(
             challenge.used_at = now
             session.add(challenge)
 
-    # 2. 账号不可登录 + 清空邮箱哈希与身份绑定（原邮箱可重新注册新账号）
+    # 2. 账号不可登录 + 清空邮箱哈希/密文与身份绑定（原邮箱可重新注册新账号）
     user.status = "deleted"
     user.deleted_at = now
     user.email_hash = None
     user.email_masked = None
+    user.email_encrypted = None
     session.add(user)
+    outbox_rows = session.exec(
+        select(EmailOutbox).where(EmailOutbox.user_id == user_id)
+    ).all()
+    for mail in outbox_rows:
+        session.delete(mail)
     identities = session.exec(
         select(UserIdentity).where(UserIdentity.user_id == user_id)
     ).all()
@@ -599,6 +606,7 @@ def _purge_user(session: Session, user_id: uuid.UUID, row: PrivacyDeleteRequest,
         (CampusBinding, CampusBinding.user_id),
         (CommunityUserProfile, CommunityUserProfile.user_id),
         (PrivacyExportRequest, PrivacyExportRequest.user_id),
+        (EmailOutbox, EmailOutbox.user_id),
         (AuthSession, AuthSession.user_id),
         (UserIdentity, UserIdentity.user_id),
     ):
@@ -620,6 +628,7 @@ def _purge_user(session: Session, user_id: uuid.UUID, row: PrivacyDeleteRequest,
         # 保留最小墓碑行（id/status/deleted_at/created_at），不保留邮箱等任何个人信息
         user.email_hash = None
         user.email_masked = None
+        user.email_encrypted = None
         user.status = "deleted"
         session.add(user)
 

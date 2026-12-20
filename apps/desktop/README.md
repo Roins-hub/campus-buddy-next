@@ -320,7 +320,7 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - **真实服务器不可达恢复**：初始化失败时错误页显示当前服务器地址，并在可编辑时提供「切回离线演示并重启」按钮。
 - **IPC 契约**：新增 `campus:runtime:get` / `campus:runtime:set` / `campus:runtime:test` / `campus:runtime:relaunch`，全部经 senderFrame + zod 严格校验；环境变量行为与真实集成测试保持不变。
 - **真实服务启动方式**：按下方「真实联调本地启动」启动控制面（本地 SQLite 或 PostgreSQL）并在桌面端填入地址即可；远程部署请使用 HTTPS。课表/成绩等教务查询仍由本机 Python 连接器只读获取，不随真实服务模式自动获得。
-- **真实模式启动与登录**：`ControlPlaneClient` 对设备注册与令牌刷新做单飞（single-flight），启动时 `bootstrap` / `status` / 学校列表并发只注册一次设备；退出登录后登录页提供「使用本机设备账号登录」（`provider=device`）直接恢复本机会话，真实服务未接入 SMTP 前不展示演示固定验证码 `123456`，邮箱绑定区域显示说明。
+- **真实模式启动与登录**：`ControlPlaneClient` 对设备注册与令牌刷新做单飞（single-flight），启动时 `bootstrap` / `status` / 学校列表并发只注册一次设备；退出登录后登录页提供「使用本机设备账号登录」（`provider=device`）直接恢复本机会话，并恢复邮箱验证码登录（需真实服务器已配置 SMTP，验证码发送到绑定邮箱）；「我的」页恢复邮箱绑定表单，真实模式不展示演示固定验证码 `123456`，改为提示验证码将发送到该邮箱；绑定邮箱后服务器产生的站内通知会同步发送邮件提醒。
 
 ## 当前限制（M4 范围外）
 
