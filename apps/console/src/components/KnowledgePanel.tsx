@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 
-import { formatTime, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type { KnowledgeDocListResponse, KnowledgeDocSummary, PageMeta } from '@/lib/types'
 import { useAdminSchools } from '@/components/useAdminSchools'
 
@@ -52,7 +52,7 @@ export function KnowledgePanel(): JSX.Element {
         params.set('limit', '20')
         if (q.trim()) params.set('q', q.trim())
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/admin/schools/${schoolId}/knowledge/docs?${params.toString()}`,
           { cache: 'no-store' }
         )
@@ -118,7 +118,7 @@ export function KnowledgePanel(): JSX.Element {
       }
       if (sourceUrl.trim()) payload.sourceUrl = sourceUrl.trim()
       if (license.trim()) payload.license = license.trim()
-      const response = await fetch(`/api/admin/schools/${schoolId}/knowledge/docs`, {
+      const response = await apiFetch(`/api/admin/schools/${schoolId}/knowledge/docs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -154,7 +154,7 @@ export function KnowledgePanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/schools/${schoolId}/knowledge/docs/${doc.id}`, {
+      const response = await apiFetch(`/api/admin/schools/${schoolId}/knowledge/docs/${doc.id}`, {
         method: 'DELETE'
       })
       if (redirectIfUnauthorized(response)) return

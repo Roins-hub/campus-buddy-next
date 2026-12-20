@@ -904,3 +904,18 @@ python scripts\validate_contracts.py
 - **待配置**：真实发信需用户提供 SMTP 服务器/端口/安全模式/账号/授权码/发件人地址与管理员邮箱；拿到后在 `/etc/campus-control-plane.env` 设置 `CAMPUS_CP_EMAIL_MODE=smtp` 与 `CAMPUS_CP_SMTP_*`、执行 `admin_bootstrap --username admin --email <邮箱>` 并重启服务，再验证真实验证码/找回邮件与通知邮件投递。
 - **验证**：控制面 `ruff check .` 通过、`pytest -q` **113 通过**（新增 `tests/test_email_mfa_hardening.py` 12 项）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项、文档链接 119 条通过；桌面端 `typecheck`、`build`、**114 vitest 通过**；管理台 `typecheck`、`next build` 通过。
 - **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,116,454 bytes，sha256 `574514BB3ECB165938F292A9A08AEFD6249CAB76176D41FBC2532A9EFE9683D0`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,636,021 bytes，sha256 `FB5EB9000B037C88359134522ABDC5CFC3A3E088E9D76C5DC3C1FCB666AC7CD3`）。
+
+## 28. 管理台上线、服务器加固备份与管理员 MFA 启用（2026-12-20）
+
+- **管理台部署（`apps/console`）**：
+  - 支持反向代理路径前缀：`next.config.ts` 读取 `NEXT_PUBLIC_BASE_PATH` 作为 `basePath` 并启用 `output: 'standalone'`；新增 `src/lib/base-path.ts`（`BASE_PATH`/`withBasePath`）与 `lib/client.ts` 的 `apiFetch`；11 个客户端组件/钩子统一改用 `apiFetch`，`window.location` 与 401 跳转统一走 `withBasePath('/login'|'/queue')`；`redirect()` 由 Next 自动加 basePath。
+  - 构建：`NEXT_PUBLIC_BASE_PATH=/campus-buddy-admin npm run build`，上传 `.next/standalone`（含 `.next/static`，tar.gz 3.3MB）到服务器 `/opt/campus-buddy-console`；systemd `campus-buddy-console.service`（用户 `campus-cp`，`node server.js`，`PORT=3100`、`HOSTNAME=127.0.0.1`、`CAMPUS_CONSOLE_CONTROL_PLANE_URL=https://open.hhlai.xyz/campus-buddy-api`，`ProtectSystem=strict` + `ReadWritePaths=.next/cache`）。
+  - nginx 新增 `/campus-buddy-admin` → `127.0.0.1:3100`（`proxy_pass` 不带末尾斜杠保留前缀；备份 `/root/open.hhlai.xyz.bak-20261220-console`）；公网 `https://open.hhlai.xyz/campus-buddy-admin/` 已验证登录页 200、BFF 登录/会话/队列/学校列表/退出与 TOTP 登录全部正常。
+- **服务器加固与备份**：
+  - 修改服务器 root 密码为新的强随机密码（旧截图密码失效，新密码只保存在交付给用户的部署信息文件中）；启用 `ufw`（默认拒绝入站，仅放行 22/80/443）。
+  - 新增 `/usr/local/sbin/campus-cp-backup.sh` 与 `/etc/cron.d/campus-buddy-backup`：每日 03:30 以 `pg_dump | gzip` 备份 `campus_buddy_cp` 到 `/var/backups/campus-buddy/`（保留 14 天、权限 600），已执行首次备份并 `gzip -t` 通过。
+  - 新增 `/usr/local/sbin/campus-cp-privacy-purge.sh` 与 `/etc/cron.d/campus-buddy-privacy-purge`：每日 04:00 执行 `python -m app.privacy_purge`；已 `--dry-run` 验证。
+  - 确认 `certbot.timer` 为 active（证书自动续期）。
+- **管理员 TOTP 两步验证启用**：通过 `/v1/admin/auth/mfa/setup` 生成密钥并 `/v1/admin/auth/mfa/enable` 启用 `admin` 账号；验证无动态码登录返回 401 + `details.mfaRequired=true`，带动态码登录 200；管理台 BFF 无动态码 401、带动态码 200；密钥/otpauth 链接与 `--disable-mfa` 恢复方式保存在交付给用户的部署信息文件中（不入仓库）。
+- **验证**：管理台 `npm run typecheck`、`NEXT_PUBLIC_BASE_PATH=/campus-buddy-admin npm run build` 通过；公网管理台登录页、BFF 登录/me/queue/schools/logout 200；控制面 `/healthz`、`/readyz` 200；ufw 状态 active；备份文件 14610 bytes 且 gzip 校验通过；privacy_purge dry-run 输出 `due: 0`。
+- **仍未完成的外部依赖**：正式安装包代码签名证书与自动更新通道、Python 连接器/agent-runtime 侧车随包分发、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥、ICP/等保/算法备案与法务定稿。

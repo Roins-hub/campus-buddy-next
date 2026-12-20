@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type {
   AdminApproval,
   AdminApprovalListResponse,
@@ -67,7 +67,7 @@ export function ApprovalsPanel({ actorId }: { actorId?: string }): JSX.Element {
         if (filters.status) params.set('status', filters.status)
         if (filters.action) params.set('action', filters.action)
         if (cursor) params.set('cursor', cursor)
-        const response = await fetch(`/api/admin/approvals?${params.toString()}`, {
+        const response = await apiFetch(`/api/admin/approvals?${params.toString()}`, {
           cache: 'no-store'
         })
         if (redirectIfUnauthorized(response)) return
@@ -113,7 +113,7 @@ export function ApprovalsPanel({ actorId }: { actorId?: string }): JSX.Element {
     if (action === 'school.status.change') payload.targetStatus = targetStatus
     setBusy(true)
     try {
-      const response = await fetch('/api/admin/approvals', {
+      const response = await apiFetch('/api/admin/approvals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -148,7 +148,7 @@ export function ApprovalsPanel({ actorId }: { actorId?: string }): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/admin/approvals/${approval.id}/${decision === 'approve' ? 'approve' : 'reject'}`,
         {
           method: 'POST',

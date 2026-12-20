@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type JSX } from 'react'
 
-import { formatTime, problemText, readProblem, redirectIfUnauthorized } from '@/lib/client'
+import { formatTime, problemText, readProblem, redirectIfUnauthorized, apiFetch } from '@/lib/client'
 import type { AdminRole, AdminUser, AdminUserListResponse, PageMeta } from '@/lib/types'
 import { useAdminSchools } from '@/components/useAdminSchools'
 
@@ -33,7 +33,7 @@ export function AdminUsersPanel(): JSX.Element {
       const params = new URLSearchParams()
       params.set('limit', '20')
       if (cursor) params.set('cursor', cursor)
-      const response = await fetch(`/api/admin/admin-users?${params.toString()}`, {
+      const response = await apiFetch(`/api/admin/admin-users?${params.toString()}`, {
         cache: 'no-store'
       })
       if (redirectIfUnauthorized(response)) return
@@ -81,7 +81,7 @@ export function AdminUsersPanel(): JSX.Element {
     if (role === 'school_admin') payload.schoolId = schoolId
     setBusy(true)
     try {
-      const response = await fetch('/api/admin/admin-users', {
+      const response = await apiFetch('/api/admin/admin-users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -111,7 +111,7 @@ export function AdminUsersPanel(): JSX.Element {
     setError(null)
     setNotice(null)
     try {
-      const response = await fetch(`/api/admin/admin-users/${user.id}`, {
+      const response = await apiFetch(`/api/admin/admin-users/${user.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
