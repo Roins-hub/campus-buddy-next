@@ -48,6 +48,9 @@ interface CommunityPageProps {
   openPostId?: string | null
   onOpenPostConsumed?: () => void
   onUnreadChange?: () => void
+  /** 离线演示模式（mock）：广场数据仅保存在本机，不与其它设备互通 */
+  offlineDemo?: boolean
+  onOpenServerSettings?: () => void
 }
 
 const SUB_TABS: Array<{ id: SubTab; label: string }> = [
@@ -98,7 +101,9 @@ export function CommunityPage({
   viewerId,
   openPostId,
   onOpenPostConsumed,
-  onUnreadChange
+  onUnreadChange,
+  offlineDemo = false,
+  onOpenServerSettings
 }: CommunityPageProps): JSX.Element {
   const api = window.campusBuddy
   const [subTab, setSubTab] = useState<SubTab>('plaza')
@@ -280,10 +285,26 @@ export function CommunityPage({
     />
   )
 
+  const offlineNotice = offlineDemo ? (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-warning-bg px-5 py-4 text-[13px] leading-relaxed text-warning">
+      <span>
+        离线演示模式：帖子、报名与通知仅保存在本机，不会与其他设备互通；多人共享广场需要配合控制面服务器。
+      </span>
+      <button
+        type="button"
+        className="shrink-0 rounded-full bg-surface px-4 py-2 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink"
+        onClick={() => onOpenServerSettings?.()}
+      >
+        配置服务器
+      </button>
+    </div>
+  ) : null
+
   if (view.kind === 'form') {
     return (
       <div className="flex flex-col gap-5">
         {heading}
+        {offlineNotice}
         <div className="mx-auto w-full max-w-[920px]">
           <PostForm
             school={school}
@@ -313,6 +334,7 @@ export function CommunityPage({
     return (
       <div className="flex flex-col gap-5">
         {heading}
+        {offlineNotice}
         {notice ? (
           <div className="mx-auto w-full max-w-[960px] rounded-[14px] border border-success-border bg-success-bg px-4 py-2.5 text-[13px] text-success">
             {notice}
@@ -335,6 +357,7 @@ export function CommunityPage({
 
   const statusBanner = (
     <>
+      {offlineNotice}
       {notice ? (
         <div className="rounded-[14px] border border-success-border bg-success-bg px-4 py-2.5 text-[13px] text-success">
           {notice}

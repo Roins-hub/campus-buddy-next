@@ -52,6 +52,10 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  RuntimeGetResult,
+  RuntimeMode,
+  RuntimeSetResult,
+  RuntimeTestResult,
   ScheduleData,
   ScheduleQuery,
   SchoolAdapterResult,
@@ -121,6 +125,13 @@ export interface CampusBuddyBridge {
   settings: {
     get: (payload: { key: string }) => Promise<{ value?: unknown }>
     set: (payload: { key: string; value: unknown }) => Promise<OkResult>
+  }
+  /** 运行模式与服务器配置（离线演示 / 真实控制面，保存后需重启应用生效） */
+  runtime: {
+    get: () => Promise<RuntimeGetResult>
+    set: (payload: { mode: RuntimeMode; controlPlaneUrl: string }) => Promise<RuntimeSetResult>
+    test: (payload: { controlPlaneUrl: string }) => Promise<RuntimeTestResult>
+    relaunch: () => Promise<OkResult>
   }
   shell: {
     openExternal: (payload: { url: string }) => Promise<OkResult>

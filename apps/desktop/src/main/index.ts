@@ -29,6 +29,7 @@ import {
   writeSchoolProfile
 } from './connector/profile-files'
 import { RealConnectorAdapter } from './connector/real-connector'
+import { RuntimeConfigService } from './runtime-config'
 import { ControlPlaneClient, plainCodec, type SessionCodec } from './control-plane/client'
 import { createIpcHandlers, registerIpcHandlers, type DesktopServices } from './ipc'
 import { ModelConfigService } from './model-config'
@@ -231,10 +232,12 @@ function buildServices(): DesktopServices {
       shell.openPath(target)
     )
 
-  if (process.env.CAMPUS_DESKTOP_BACKEND === 'real') {
+  // 运行模式：环境变量优先，其次 userData/runtime-config.json（应用内「我的 → 服务与连接」保存），默认离线演示
+  const runtimeConfig = new RuntimeConfigService(userData, process.env)
+  const runtime = runtimeConfig.get()
+  if (runtime.mode === 'real') {
     const repoRoot = resolveRepoRoot(app.getAppPath())
-    const controlPlaneUrl =
-      process.env.CAMPUS_DESKTOP_CONTROL_PLANE_URL ?? 'http://127.0.0.1:8000'
+    const controlPlaneUrl = runtime.controlPlaneUrl
     const controlPlane = new ControlPlaneClient({
       baseUrl: controlPlaneUrl,
       stateFilePath: join(userData, 'control-plane-session.json'),
@@ -354,7 +357,8 @@ function buildServices(): DesktopServices {
       runAdapterDiagnosis,
       downloadUpdate,
       installUpdate,
-      modelConfig
+      modelConfig,
+      runtimeConfig
     }
   }
 
@@ -393,7 +397,8 @@ function buildServices(): DesktopServices {
     },
     downloadUpdate,
     installUpdate,
-    modelConfig
+    modelConfig,
+    runtimeConfig
   }
 }
 
@@ -424,6 +429,10 @@ app.whenReady().then(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('campus:chat:event', payload)
         }
+      },
+      relaunchApp: () => {
+        app.relaunch()
+        setTimeout(() => app.exit(0), 250)
       }
     }),
     (event) => {

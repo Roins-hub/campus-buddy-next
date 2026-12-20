@@ -196,7 +196,7 @@ tests/                      # vitest：IPC zod、IPC 全链路、绑定页安全
 cd apps\desktop
 npm install
 npm run typecheck    # 渲染层 + 主进程/预加载/共享/测试
-npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端（含 reconfigure）、控制面客户端（含社区、隐私、校历、更新检查、自建学校/适配器/预览与 P1-I 编辑/更新）、按校连接器 profile 解析、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、校历计算、签名清单校验与发布脚本、P1-I 更新下载校验/安装包限制/通知轮询/适配器表单与展示排序（98 项；真实集成默认跳过）
+npm test             # vitest：IPC zod、IPC 全链路、绑定页安全、导入解析、MCP 客户端（含 reconfigure）、控制面客户端（含社区、隐私、校历、更新检查、自建学校/适配器/预览与 P1-I 编辑/更新）、按校连接器 profile 解析、工具桥、agent 客户端、助手链路、消息归约、mock 助手、广场/隐私模型与 mock 社区、校历计算、签名清单校验与发布脚本、P1-I 更新下载校验/安装包限制/通知轮询/适配器表单与展示排序、运行模式/服务器配置校验与 IPC（113 项；真实集成默认跳过）
 npm run build        # 产物输出到 apps/desktop/out/
 npm run dev          # 启动 Vite + Electron 开发窗口（默认 mock 模式；真实模式见下）
 npm run package:dir  # 未打包目录：release/win-unpacked/（需要 node_modules/electron/dist，见下方说明）
@@ -306,6 +306,20 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 - 存储与安全：非密钥配置写 `userData/model/model-settings.json`；API Key 经 Electron `safeStorage` 加密写 `userData/model/model-secret.json`（开发/测试不可用时退回 `plain:` 演示编码）；渲染层只拿 `apiKeySet` 与 `apiKeyMasked`（如 `••••1234`），不回传明文。
 - 直连链路：启用后桌面主进程每次发送消息把 `byokModel` 附带到本机 agent-runtime 运行请求，由 `ByokModelClient` 直连用户配置的 OpenAI 兼容 `/chat/completions`（支持流式 SSE 与非流式 JSON、工具调用与工具结果回传），不经过控制面模型网关；知识库检索仍走控制面，工具桥仍只读。关闭后沿用控制面默认模型网关。
 - 错误与提示：401/403 → `MODEL_AUTH_FAILED`；400/404/422 → `MODEL_CONFIG_INVALID`；超时/网络/5xx → `MODEL_UNAVAILABLE`；429 → `RATE_LIMITED`。API Key 不写入日志、事件或错误信封；助手页在启用时显示“自定义模型 · 模型名”徽标。离线演示（mock）模式下设置可保存/测试，对话仍使用本地演示回答。
+
+## 服务与连接（真实模式服务器配置，ADR-0021）
+
+搭子广场、审核、站内通知与账号是多人协作能力：**离线演示模式（默认）的广场数据仅保存在本机，不与其他设备互通；真实多人广场必须配合 `services/control-plane` 服务器**。此前真实模式只能靠启动环境变量配置，安装后的应用无法修改；现新增应用内配置：
+
+- **入口**：「我的 → 服务与连接」卡片：当前模式徽标（离线演示 / 真实服务）、离线演示与真实服务切换、控制面服务器地址、测试连接、保存设置 / 保存并重启应用、配置来源说明；侧栏账户区同步显示 `离线演示` / `真实服务`。
+- **配置优先级**：环境变量 `CAMPUS_DESKTOP_BACKEND` / `CAMPUS_DESKTOP_CONTROL_PLANE_URL` 优先（此时应用内只读展示 `envLocked`）；否则读取 `userData/runtime-config.json`；默认 `mock` + `http://127.0.0.1:8000`。
+- **地址校验**：仅 http/https 根地址，禁止内嵌凭据、查询串、锚点与子路径；本机地址允许 http，非本机地址必须 https；配置损坏时回退默认离线演示。
+- **连接测试**：仅请求 `GET {url}/healthz`（5 秒超时），要求 `status=ok` 且 `service=control-plane`，不发送账号或令牌；错误区分超时、网络不可达、HTTP 非 2xx 与非控制面服务。
+- **生效方式**：保存后需重启应用（`campus:runtime:set` 返回 `restartRequired=true`，`campus:runtime:relaunch` 调用 `app.relaunch()`）；不热切换，避免半初始化状态。
+- **离线提示**：广场页在离线演示模式下显示「帖子、报名与通知仅保存在本机，不会与其他设备互通；多人共享广场需要配合控制面服务器」，并提供「配置服务器」按钮直达「我的 → 服务与连接」。
+- **真实服务器不可达恢复**：初始化失败时错误页显示当前服务器地址，并在可编辑时提供「切回离线演示并重启」按钮。
+- **IPC 契约**：新增 `campus:runtime:get` / `campus:runtime:set` / `campus:runtime:test` / `campus:runtime:relaunch`，全部经 senderFrame + zod 严格校验；环境变量行为与真实集成测试保持不变。
+- **真实服务启动方式**：按下方「真实联调本地启动」启动控制面（本地 SQLite 或 PostgreSQL）并在桌面端填入地址即可；远程部署请使用 HTTPS。课表/成绩等教务查询仍由本机 Python 连接器只读获取，不随真实服务模式自动获得。
 
 ## 当前限制（M4 范围外）
 

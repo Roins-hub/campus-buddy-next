@@ -16,6 +16,7 @@ import { MockControlPlane, type ControlPlaneState } from '../src/main/mock/mock-
 import { EXAMPLE_UNIV, type SchoolFixture } from '../src/main/mock/fixture-data'
 import { plainCodec } from '../src/main/control-plane/client'
 import { ModelConfigService } from '../src/main/model-config'
+import { RuntimeConfigService } from '../src/main/runtime-config'
 import { JsonStore, type SettingsState } from '../src/main/state/store'
 import { TimetableService } from '../src/main/timetable/service'
 import type { ChatEventPayload } from '../src/shared/ipc-types'
@@ -25,6 +26,7 @@ interface Harness {
   bindUrls: string[]
   openedExternal: string[]
   chatEvents: ChatEventPayload[]
+  relaunched: { count: number }
   cleanup: () => void
 }
 
@@ -51,6 +53,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
   const bindUrls: string[] = []
   const openedExternal: string[] = []
   const chatEvents: ChatEventPayload[] = []
+  const relaunched = { count: 0 }
   const connector = new MockConnector({
     todayProvider: () => '2026-12-17',
     bindTimeoutMs: 4000,
@@ -93,7 +96,8 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     },
     getSelectedSchool,
     runAdapterDiagnosis: async () => connector.diagnoseAdapter(),
-    modelConfig: new ModelConfigService(join(dir, 'model'), plainCodec)
+    modelConfig: new ModelConfigService(join(dir, 'model'), plainCodec),
+    runtimeConfig: new RuntimeConfigService(dir, {})
   }
   const handlers = createIpcHandlers(services, {
     openExternal: async (url) => {
@@ -112,6 +116,9 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     },
     emitChatEvent: (payload) => {
       chatEvents.push(payload)
+    },
+    relaunchApp: () => {
+      relaunched.count += 1
     }
   })
   const registered = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>()
@@ -135,7 +142,7 @@ function makeHarness(extraSchool?: SchoolFixture): Harness {
     if (!listener) throw new Error(`未注册处理器: ${channel}`)
     return listener(trusted ? trustedEvent : { senderFrame: 'child-frame' }, payload)
   }
-  return { invoke, bindUrls, openedExternal, chatEvents, cleanup }
+  return { invoke, bindUrls, openedExternal, chatEvents, relaunched, cleanup }
 }
 
 async function waitFor<T>(getter: () => T | undefined, timeoutMs = 3000): Promise<T> {
@@ -1088,6 +1095,54 @@ describe('BYOK 自定义模型设置 IPC', () => {
 
     await expect(
       harness.invoke('campus:model:set', { enabled: true, baseUrl: 'https://a.example/v1' })
+    ).rejects.toThrow('参数校验失败')
+  })
+
+  it('运行模式与服务器配置：读取、校验、保存与重启', async () => {
+    const harness = makeHarness()
+    const initial = await harness.invoke('campus:runtime:get')
+    expect(initial.ok).toBe(true)
+    expect(initial.info).toMatchObject({
+      mode: 'mock',
+      controlPlaneUrl: 'http://127.0.0.1:8000',
+      source: 'default',
+      editable: true,
+      envLocked: false
+    })
+
+    const badUrl = await harness.invoke('campus:runtime:set', {
+      mode: 'real',
+      controlPlaneUrl: 'http://campus.example.com'
+    })
+    expect(badUrl.ok).toBe(false)
+    expect(badUrl.error.kind).toBe('BAD_REQUEST')
+
+    const saved = await harness.invoke('campus:runtime:set', {
+      mode: 'real',
+      controlPlaneUrl: 'https://campus.example.com/'
+    })
+    expect(saved.ok).toBe(true)
+    expect(saved.restartRequired).toBe(true)
+    expect(saved.info).toMatchObject({
+      mode: 'real',
+      controlPlaneUrl: 'https://campus.example.com',
+      source: 'config',
+      editable: true
+    })
+
+    const reread = await harness.invoke('campus:runtime:get')
+    expect(reread.info.mode).toBe('real')
+
+    const relaunch = await harness.invoke('campus:runtime:relaunch')
+    expect(relaunch.ok).toBe(true)
+    expect(harness.relaunched.count).toBe(1)
+
+    await expect(
+      harness.invoke('campus:runtime:set', {
+        mode: 'mock',
+        controlPlaneUrl: 'http://127.0.0.1:8000',
+        extra: true
+      })
     ).rejects.toThrow('参数校验失败')
   })
 })

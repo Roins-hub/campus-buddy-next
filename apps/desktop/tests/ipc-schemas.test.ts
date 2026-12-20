@@ -59,6 +59,23 @@ describe('IPC zod 入参校验', () => {
       key: 'theme',
       value: 'dark'
     })
+    expect(validateRequest('campus:runtime:get', {})).toEqual({})
+    expect(
+      validateRequest('campus:runtime:set', {
+        mode: 'real',
+        controlPlaneUrl: 'https://campus.example.com'
+      })
+    ).toEqual({ mode: 'real', controlPlaneUrl: 'https://campus.example.com' })
+    expect(() =>
+      validateRequest('campus:runtime:set', {
+        mode: 'cloud',
+        controlPlaneUrl: 'https://campus.example.com'
+      })
+    ).toThrow()
+    expect(() =>
+      validateRequest('campus:runtime:test', { controlPlaneUrl: 'x'.repeat(201) })
+    ).toThrow()
+    expect(validateRequest('campus:runtime:relaunch', {})).toEqual({})
   })
 
   it('校验搭子广场与通知通道参数', () => {
