@@ -44,7 +44,7 @@ channels:
       additionalProperties: false
       required: [provider]
       properties:
-        provider: { enum: [phone, email, wechat, qq] }
+        provider: { enum: [phone, email, wechat, qq, device] }
         payload: { type: object }
     response:
       type: object
@@ -1116,7 +1116,7 @@ channels:
     direction: renderer-to-main
     kind: invoke
     description: |
-      保存运行模式与控制面地址到 userData/runtime-config.json（仅 http/https 根地址，非本机需 https）；
+      保存运行模式与控制面地址到 userData/runtime-config.json（仅 http/https 地址，支持反向代理路径前缀，非本机需 https）；
       保存后需重启应用生效；真实模式下账号、搭子广场、审核、通知与隐私由控制面服务提供。
     request:
       type: object

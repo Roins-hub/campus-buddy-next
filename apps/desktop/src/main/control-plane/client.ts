@@ -184,6 +184,9 @@ export class ControlPlaneClient implements ControlPlaneBackend {
   private expiresAtMs = 0
   private deviceKey?: KeyObject
   private deviceId?: string
+  // 启动时 bootstrap / status / 学校列表会并发取令牌：设备注册与令牌刷新各自单飞，避免竞态重复注册
+  private devicePromise?: Promise<{ deviceId: string; privateKey: KeyObject }>
+  private tokenPromise?: Promise<void>
   private readonly schoolCache = new Map<
     string,
     { item: SchoolItem; profileVersion?: string; capabilities: string[] }
@@ -222,6 +225,15 @@ export class ControlPlaneClient implements ControlPlaneBackend {
       }
       return { deviceId: state.deviceId, privateKey: this.deviceKey }
     }
+    if (!this.devicePromise) {
+      this.devicePromise = this.registerDevice().finally(() => {
+        this.devicePromise = undefined
+      })
+    }
+    return await this.devicePromise
+  }
+
+  private async registerDevice(): Promise<{ deviceId: string; privateKey: KeyObject }> {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519')
     const publicDer = publicKey.export({ type: 'spki', format: 'der' }) as Buffer
     const rawPublicKey = publicDer.subarray(publicDer.length - 32).toString('base64')
@@ -277,7 +289,12 @@ export class ControlPlaneClient implements ControlPlaneBackend {
 
   private async ensureAccessToken(force = false): Promise<void> {
     if (!force && this.accessToken && this.expiresAtMs - 30_000 > this.now()) return
-    await this.refreshDeviceTokens()
+    if (!this.tokenPromise) {
+      this.tokenPromise = this.refreshDeviceTokens().finally(() => {
+        this.tokenPromise = undefined
+      })
+    }
+    await this.tokenPromise
   }
 
   private async raw(
@@ -358,6 +375,17 @@ export class ControlPlaneClient implements ControlPlaneBackend {
   }
 
   async login(request: LoginRequest): Promise<LoginResult> {
+    // 真实模式：退出登录后可用本机已注册的设备私钥重新换取令牌（不依赖邮箱/SMTP）
+    if (request.provider === 'device') {
+      try {
+        await this.ensureAccessToken(true)
+        const me = await this.raw('GET', '/auth/me')
+        this.store.update({ loggedOut: false })
+        return { ok: true, userId: String(me.json.userId ?? '') }
+      } catch (error) {
+        return { ok: false, error: this.wireOf(error) }
+      }
+    }
     if (request.provider !== 'email') {
       return {
         ok: false,

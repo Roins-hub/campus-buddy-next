@@ -999,4 +999,34 @@ describe('ControlPlaneClient 与控制面 HTTP 联调', () => {
     })
     expect(none).toEqual({ available: false, currentVersion: '0.2.0', channel: 'stable' })
   })
+
+  it('并发启动只注册一次设备，退出后可用本机设备账号重新登录', async () => {
+    const server = new FakeControlPlane()
+    servers.push(server)
+    const baseUrl = await server.start()
+    const client = new ControlPlaneClient({
+      baseUrl,
+      stateFilePath: makeTempStateFile(),
+      appVersion: '0.1.0',
+      codec: plainCodec
+    })
+    // 模拟真实模式启动时 bootstrap / status / 学校列表并发取令牌
+    const [status] = await Promise.all([
+      client.status(),
+      client.bootstrap(),
+      client.listSchools('示例')
+    ])
+    expect(status.signedIn).toBe(true)
+    expect(status.userId).toBeTruthy()
+    expect(server.registerCalls).toBe(1)
+
+    expect(await client.logout()).toEqual({ ok: true })
+    expect((await client.status()).signedIn).toBe(false)
+
+    const relogin = await client.login({ provider: 'device', payload: {} })
+    expect(relogin.ok).toBe(true)
+    expect(relogin.userId).toBe(status.userId)
+    expect((await client.status()).signedIn).toBe(true)
+    expect(server.registerCalls).toBe(1)
+  })
 })

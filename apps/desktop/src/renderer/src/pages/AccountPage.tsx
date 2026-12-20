@@ -417,7 +417,13 @@ export function AccountPage({
     setSending(true)
     try {
       const result = await api.auth.emailCode({ email: email.trim(), purpose: 'bind_email' })
-      if (result.ok) setHint('验证码已发送（演示环境固定为 123456）')
+      if (result.ok) {
+        setHint(
+          runtimeInfo?.mode === 'real'
+            ? '验证码已发送，请查收邮箱'
+            : '验证码已发送（演示环境固定为 123456）'
+        )
+      }
       else setError(result.error ?? null)
     } catch {
       setHint('发送验证码失败，请稍后重试')
@@ -554,47 +560,53 @@ export function AccountPage({
               </div>
             </div>
             {!auth.emailMasked ? (
-              <div className="flex flex-col gap-4 rounded-[20px] bg-panel p-5">
-                <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <input
-                    className={inputCls}
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                  <div className="flex gap-2">
+              runtimeInfo?.mode === 'real' ? (
+                <div className="rounded-[20px] bg-panel p-5 text-[12.5px] leading-relaxed text-muted">
+                  当前连接的真实服务器暂未接入邮件通道，邮箱绑定暂不可用；本机设备账号可正常使用。
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4 rounded-[20px] bg-panel p-5">
+                  <p className="text-[12px] font-semibold text-ink-2">绑定邮箱</p>
+                  <div className="grid gap-3 md:grid-cols-2">
                     <input
                       className={inputCls}
-                      inputMode="numeric"
-                      maxLength={8}
-                      placeholder="6 位验证码"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
+                      type="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
                     />
+                    <div className="flex gap-2">
+                      <input
+                        className={inputCls}
+                        inputMode="numeric"
+                        maxLength={8}
+                        placeholder="6 位验证码"
+                        value={code}
+                        onChange={(event) => setCode(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={`${btnSecondary} shrink-0`}
+                        disabled={sending}
+                        onClick={() => void sendCode()}
+                      >
+                        {sending ? '发送中…' : '获取验证码'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      className={`${btnSecondary} shrink-0`}
-                      disabled={sending}
-                      onClick={() => void sendCode()}
+                      className={btnPrimary}
+                      disabled={verifying}
+                      onClick={() => void verify()}
                     >
-                      {sending ? '发送中…' : '获取验证码'}
+                      {verifying ? '绑定中…' : '绑定邮箱'}
                     </button>
+                    <span className="text-[12px] text-muted">演示环境验证码固定为 123456</span>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className={btnPrimary}
-                    disabled={verifying}
-                    onClick={() => void verify()}
-                  >
-                    {verifying ? '绑定中…' : '绑定邮箱'}
-                  </button>
-                  <span className="text-[12px] text-muted">演示环境验证码固定为 123456</span>
-                </div>
-              </div>
+              )
             ) : null}
             {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
             {error ? (
@@ -755,7 +767,7 @@ export function AccountPage({
                       className={`${inputCls} min-w-0 flex-1`}
                       type="url"
                       spellCheck={false}
-                      placeholder="https://campus.example.com 或 http://127.0.0.1:8000"
+                      placeholder="https://campus.example.com/campus-buddy-api 或 http://127.0.0.1:8000"
                       value={runtimeUrl}
                       onChange={(event) => {
                         setRuntimeUrl(event.target.value)
@@ -774,7 +786,7 @@ export function AccountPage({
                     </button>
                   </div>
                   <span className="text-[11.5px] font-normal leading-relaxed text-muted">
-                    仅支持 http/https 根地址；本机地址可用 http，远程服务器请使用 https。保存后需重启应用生效。
+                    支持 http/https 地址，可带路径前缀（如 https://example.com/campus-buddy-api）；本机地址可用 http，远程服务器请使用 https。保存后需重启应用生效。
                   </span>
                 </label>
 

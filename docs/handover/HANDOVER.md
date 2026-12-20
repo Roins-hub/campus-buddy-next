@@ -865,3 +865,23 @@ python scripts\validate_contracts.py
 - **验证**：`npm run typecheck`、`npm test -- --run`（**106 通过**，8 组真实集成默认跳过）、`npm run build` 通过；Electron + CDP 截图核对浅色/深色助手、通知、今天、广场、我的、导入，控制台无错误；确认顶部横栏与菜单栏移除、助手默认窗口完整显示、无虚线框。
 - **打包产物**（未签名预览包，重新生成）：`release/campus-buddy-0.1.0-x64-setup.exe`（123,111,402 bytes，sha256 `3D5DAE7677C376F0BAA44B380CE175A763F15910CB4B67C07768E82ABBE4676F`）与 `release/campus-buddy-0.1.0-x64-portable.exe`（111,624,570 bytes，sha256 `F9A57DDD73D77EFF6DDF15D01F4D8EE894642D67E40D2625A2D87C82861F9A0C`）。
 - **收尾**：更新 ADR-0020 补充、ADR 索引、桌面端 README、HANDOVER §24；分支 `feat/p1-l-desktop-native-whitespace` → PR → CI → merge main。
+
+## 26. 控制面生产部署与桌面端真实模式接入（2026-12-20）
+
+- **目标**：用户提供服务器（Ubuntu 24.04 x64，公网 `103.236.71.89`，已有 `open.hhlai.xyz` 站点与 nginx/Let's Encrypt 证书），要求把 `services/control-plane` 部署上线，让桌面端真实模式接入多人广场，同时不影响服务器现有站点与服务。
+- **服务器方案**：
+  - 复用现有 `https://open.hhlai.xyz` 443/TLS，通过路径前缀 `/campus-buddy-api/` 反代到新控制面 `127.0.0.1:8000`（`proxy_pass http://127.0.0.1:8000/;` 去掉前缀；`location = /campus-buddy-api` 301 到带斜杠）。nginx 配置备份为 `/root/open.hhlai.xyz.bak-20261220-campus-buddy`；现有 `/api/v1/`（`campus-account`）、`/`（`campus-agent`）、`/download/`、`/updates/` 均未改动。
+  - 控制面目录 `/opt/campus-control-plane`（`app/`、`alembic/`、`alembic.ini`、`venv/`），专用系统用户 `campus-cp`，systemd 单元 `campus-control-plane.service`（`--host 127.0.0.1 --port 8000 --loop asyncio --http h11 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 1`，`NoNewPrivileges/PrivateTmp/ProtectSystem=strict/ProtectHome`，`MemoryMax=600M`）。
+  - 服务器无外网 DNS，Python 3.12 Linux 依赖（`uv.lock` 运行时锁定版本，移除未导入的 boto3/botocore/redis）在本地 `uv pip install --target ... --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all:` 下载后打 tar.gz 上传，拷入 `python3 -m venv --without-pip` 创建的 venv 的 `site-packages`。
+  - 数据库：PostgreSQL 16 独立库 `campus_buddy_cp` 与独立账号 `campus_cp`；`/etc/campus-control-plane.env`（`0600 root:root`）：`CAMPUS_CP_ENVIRONMENT=prod`、随机 `JWT_SECRET` / `EMAIL_HMAC_SECRET` / `METRICS_TOKEN`、`CAMPUS_CP_ADMIN_TOKEN` 留空、`CAMPUS_CP_AI_PROVIDER=mock`、`CAMPUS_CP_EMAIL_MODE=console`（prod 下未接 SMTP 时发送验证码返回 INTERNAL，不泄露验证码）。
+  - 初始化：`python -m alembic upgrade head`（0008 head）、`python -m app.seed`（`example-univ` + 3 篇示例知识库）、`python -m app.admin_bootstrap --username admin --role platform_admin` 创建平台管理员（密码仅交付用户，不入仓库/文档，建议用户妥善保管并修改）；通过管理端接口把 `example-univ` 审核策略设为 `reviewMode=post`（先发后审，机审打码后立即发布并进入复核队列）。
+- **桌面端代码**：
+  - `normalizeControlPlaneUrl` 支持反向代理路径前缀（去尾斜杠保留路径，路径段限字母/数字/点/下划线/波浪线/连字符；仍禁凭据/查询串/锚点，非本机强制 https）；`AccountPage` 地址提示与 placeholder 同步；`channels.yaml` 描述更新。
+  - 修复真实模式启动竞态：`ControlPlaneClient` 对设备注册（`devicePromise`）与令牌刷新（`tokenPromise`）做单飞，`bootstrap` / `status` / 学校列表并发时只注册一次设备并共享令牌。
+  - `campus:auth:login` 新增 `provider=device`（契约/类型/zod 同步）：真实模式退出登录后可用本机已注册设备账号重新换取令牌；`LoginPage` 在真实模式显示「使用本机设备账号登录」且不再显示演示固定验证码 `123456`；`AccountPage` 在真实模式未接 SMTP 时以说明替代演示邮箱绑定表单。
+  - 新增单测：`runtime-config.test.ts` 路径前缀与带前缀 `/healthz` 断言；`control-plane-client.test.ts` 并发启动只注册一次设备 + 退出后设备账号重新登录。
+- **验证**：
+  - 服务端：`https://open.hhlai.xyz/campus-buddy-api/healthz` 返回 `{"status":"ok","service":"control-plane","version":"0.1.0","environment":"prod"}`、`/readyz` 数据库 ok；原站点 `/` 200，旧 `/api/v1/user/login` 仍 404；管理端登录与审核策略修改成功；经公开 API 设备注册→发帖→`published`→广场列表可见→详情作者可见联系方式，验证后由管理端下架测试帖。
+  - 桌面端：真实模式（`CAMPUS_DESKTOP_BACKEND=real` + `CAMPUS_DESKTOP_CONTROL_PLANE_URL=https://open.hhlai.xyz/campus-buddy-api`）删除本地会话后首启自动注册并直接进入工作台（不落登录页）；「广场」无离线演示提示并显示服务器帖子；「我的 → 服务与连接」显示真实地址；退出登录→真实模式登录页（无 123456）→「使用本机设备账号登录」成功恢复工作台；CDP 截图无控制台错误。
+  - 本地质量门禁：桌面端 `typecheck`、`build`、`npm test -- --run` **114 通过**（8 组真实集成默认跳过）；契约 `validate_contracts.py` 22 项、`check_contract_refs.py` 277 项与文档链接检查通过。
+- **后续建议**：部署后修改服务器 root 密码；为 `campus_buddy_cp` 配置定期备份与 `python -m app.privacy_purge` 定时任务；如需邮箱验证码登录/找回，接入 SMTP 后再开放；如需可视化管理台，可部署 `apps/console` 并指向 `https://open.hhlai.xyz/campus-buddy-api`。

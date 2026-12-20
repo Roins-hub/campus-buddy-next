@@ -33,7 +33,10 @@ function wireError(kind: string, message: string, retryable: boolean): WireError
   return { kind, message, retryable }
 }
 
-/** 校验并规范化控制面地址：仅 http/https、禁止内嵌凭据/查询串/锚点，只接受站点根地址。 */
+/**
+ * 校验并规范化控制面地址：仅 http/https、禁止内嵌凭据/查询串/锚点；
+ * 支持路径前缀（如反向代理挂载在 https://example.com/campus-buddy-api），去掉末尾斜杠后保留路径。
+ */
 export function normalizeControlPlaneUrl(
   raw: string
 ): { ok: true; url: string } | { ok: false; message: string } {
@@ -44,7 +47,10 @@ export function normalizeControlPlaneUrl(
   try {
     parsed = new URL(trimmed)
   } catch {
-    return { ok: false, message: '服务器地址格式不正确，例如 https://campus.example.com' }
+    return {
+      ok: false,
+      message: '服务器地址格式不正确，例如 https://campus.example.com 或 https://campus.example.com/campus-buddy-api'
+    }
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { ok: false, message: '服务器地址仅支持 http/https' }
@@ -55,8 +61,12 @@ export function normalizeControlPlaneUrl(
   if (parsed.search || parsed.hash) {
     return { ok: false, message: '服务器地址不能包含查询参数或锚点' }
   }
-  if (parsed.pathname !== '/' && parsed.pathname !== '') {
-    return { ok: false, message: '请填写服务器根地址，不要附加路径' }
+  const pathname = parsed.pathname.replace(/\/+$/, '')
+  if (pathname && !/^(\/[A-Za-z0-9._~-]+)+$/.test(pathname)) {
+    return {
+      ok: false,
+      message: '服务器地址路径仅支持字母、数字、点、下划线、波浪线与连字符'
+    }
   }
   const loopback =
     parsed.hostname === 'localhost' ||
@@ -66,7 +76,7 @@ export function normalizeControlPlaneUrl(
   if (parsed.protocol === 'http:' && !loopback) {
     return { ok: false, message: '非本机服务器请使用 https，避免凭据明文传输' }
   }
-  return { ok: true, url: parsed.origin }
+  return { ok: true, url: `${parsed.origin}${pathname}` }
 }
 
 function parseStoredConfig(raw: unknown): RuntimeConfigFile | null {

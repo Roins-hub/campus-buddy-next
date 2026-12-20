@@ -221,9 +221,32 @@ uv run pytest -q
 
 ## 与桌面端真实模式对接（ADR-0021）
 
-- 桌面端「我的 → 服务与连接」可填写本服务根地址并调用 `GET /healthz` 测试连通性，保存后重启进入真实模式；环境变量 `CAMPUS_DESKTOP_BACKEND=real` / `CAMPUS_DESKTOP_CONTROL_PLANE_URL` 仍优先（测试与 CI 使用）。
+- 桌面端「我的 → 服务与连接」可填写本服务地址（根地址或反向代理路径前缀，如 `https://open.hhlai.xyz/campus-buddy-api`）并调用 `GET {url}/healthz` 测试连通性，保存后重启进入真实模式；环境变量 `CAMPUS_DESKTOP_BACKEND=real` / `CAMPUS_DESKTOP_CONTROL_PLANE_URL` 仍优先（测试与 CI 使用）。
 - 搭子广场、审核、站内通知与账号在真实模式下由本服务统一存储与分发：**多人共享广场必须部署并运行本服务**；离线演示模式（桌面端默认）的广场数据仅保存在本机内存，不访问本服务。
-- 远程访问请通过 HTTPS 反向代理暴露本服务；桌面端会拒绝非本机的明文 http 地址。
+- 远程访问请通过 HTTPS 反向代理暴露本服务；桌面端会拒绝非本机的明文 http 地址。退出登录后桌面端可用本机设备账号一键重新登录（`POST /v1/auth/device/*`），不依赖邮箱/SMTP。
+
+### 生产部署（systemd + PostgreSQL + nginx 路径前缀，无 Docker 也可）
+
+1. 服务器准备独立目录（如 `/opt/campus-control-plane`）与专用系统用户（如 `campus-cp`）；Python 3.12 依赖可在本地 `uv pip install --target site-packages --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: -r <锁定依赖>` 下载后随源码上传，服务器无外网时直接拷入 venv 的 `site-packages`（`python3 -m venv --without-pip` 即可）。
+2. PostgreSQL 建独立库与账号（如 `campus_buddy_cp` / `campus_cp`），`/etc/campus-control-plane.env` 设为 `0600`：至少设置 `CAMPUS_CP_ENVIRONMENT=prod`、`CAMPUS_CP_DATABASE_URL`、随机 `CAMPUS_CP_JWT_SECRET` / `CAMPUS_CP_EMAIL_HMAC_SECRET` / `CAMPUS_CP_METRICS_TOKEN`，`CAMPUS_CP_ADMIN_TOKEN` 留空。
+3. 在应用目录执行 `alembic upgrade head`（`python -m alembic upgrade head`）、`python -m app.seed`（写入 `example-univ` 与示例知识库）与 `python -m app.admin_bootstrap --username admin --password '<强密码>' --role platform_admin`。
+4. systemd 以专用用户运行 `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --loop asyncio --http h11 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 1`，`EnvironmentFile=/etc/campus-control-plane.env`，建议开启 `NoNewPrivileges=true`、`PrivateTmp=true`、`ProtectSystem=strict`、`ProtectHome=true` 与 `MemoryMax=600M`。
+5. nginx 复用现有 HTTPS 站点，新增路径前缀（`proxy_pass` 末尾斜杠去掉前缀）：
+   ```nginx
+   location = /campus-buddy-api { return 301 /campus-buddy-api/; }
+   location ^~ /campus-buddy-api/ {
+       proxy_pass http://127.0.0.1:8000/;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_set_header X-Forwarded-Prefix /campus-buddy-api;
+       client_max_body_size 4m;
+   }
+   ```
+   `nginx -t` 后 `systemctl reload nginx`；验证 `https://<域名>/campus-buddy-api/healthz` 与 `/readyz`，并确认原站点路由未受影响。
+6. 审核策略：默认 `pre`（先审后发）。小规模部署可用管理员账号登录 `POST /v1/admin/auth/login` 后调用 `PUT /v1/admin/schools/{id}/moderation-policy` 将目标学校设为 `reviewMode=post`（先发后审：机审打码后立即发布并进入复核队列）；`CAMPUS_CP_EMAIL_MODE=console` 仅 local/dev/test 可用，`prod` 下未接 SMTP 时发送邮箱验证码返回 `INTERNAL`（设备账号不受影响）。
 
 ## 暂未覆盖 / 后续切片
 
