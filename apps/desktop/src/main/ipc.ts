@@ -101,6 +101,7 @@ import {
 } from './calendar'
 import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/store'
 import { verifyUpdateResponse } from './update'
+import { DEFAULT_UPDATE_PUBLIC_KEY } from './update-public-key'
 import type { TimetableService } from './timetable/service'
 import type { ModelConfigService } from './model-config'
 import type { RuntimeConfigService } from './runtime-config'
@@ -599,7 +600,10 @@ export function createIpcHandlers(
           channel,
           currentVersion: info.version
         })
-        return verifyUpdateResponse(response, process.env.CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY ?? '', {
+        return verifyUpdateResponse(
+          response,
+          process.env.CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY || DEFAULT_UPDATE_PUBLIC_KEY,
+          {
           platform: info.platform,
           arch: info.arch,
           channel,

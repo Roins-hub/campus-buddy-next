@@ -10,7 +10,7 @@
 | Windows 代码签名证书（OV/EV） | 运维 | 环境变量 `CSC_LINK` / `CSC_KEY_PASSWORD`（或 `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`）注入 electron-builder；预算与采购见试点检查单 |
 | Apple Developer 账号与公证 | 运维 | 仅 macOS 流水线配置 `CSC_LINK`/`CSC_KEY_PASSWORD`（Developer ID）与 `APPLE_ID`/`APPLE_APP_SPECIFIC_PASSWORD`/`APPLE_TEAM_ID` |
 | Linux 包签名密钥 | 运维 | GPG 密钥在 Linux 流水线秘密管理；本仓库仅提供打包目标占位 |
-| 更新签名密钥（Ed25519） | 发布负责人 | 私钥只存发布流水线秘密 `CAMPUS_RELEASE_SIGNING_KEY`（base64 32 字节种子）；公钥作为 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY` 构建/配置到桌面端 |
+| 更新签名密钥（Ed25519） | 发布负责人 | 私钥只存发布流水线秘密 `CAMPUS_RELEASE_SIGNING_KEY`（base64 32 字节种子）；桌面端默认验签公钥内置于 `apps/desktop/src/main/update-public-key.ts`（公开信息），运行时可用环境变量 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY` 覆盖；当前发布密钥种子由运维单独保管，不落仓库 |
 | 域名/ICP 备案/等保/算法备案 | 运营 + 法务 | 按评估结论办理，不写入仓库 |
 | Python 侧车分发方式 | 运维 | 已支持 PyInstaller 侧车（ADR-0023）：`npm run sidecar:build` 构建连接器与 agent-runtime，`npm run package:win:with-sidecar` 打包进 `resources/sidecar/`；侧车未签名，正式发布需与桌面端一起完成代码签名 |
 
