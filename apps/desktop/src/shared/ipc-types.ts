@@ -55,7 +55,7 @@ export interface AuthStatus {
 }
 
 export type EmailPurpose = 'bind_email' | 'login'
-export type LoginProvider = 'phone' | 'email' | 'wechat' | 'qq'
+export type LoginProvider = 'phone' | 'email' | 'wechat' | 'qq' | 'device'
 
 export interface LoginRequest {
   provider: LoginProvider

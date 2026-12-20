@@ -551,7 +551,12 @@ function App(): JSX.Element {
   }
 
   if (!auth?.signedIn) {
-    return <LoginPage onLoggedIn={(status) => void handleLoggedIn(status)} />
+    return (
+      <LoginPage
+        onLoggedIn={(status) => void handleLoggedIn(status)}
+        realMode={runtimeInfo?.mode === 'real'}
+      />
+    )
   }
 
   const selectedSchool = schools.find((school) => school.slug === selectedSlug) ?? null

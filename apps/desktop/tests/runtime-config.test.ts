@@ -31,7 +31,7 @@ function fakeFetch(handler: (url: string, init?: RequestInit) => Promise<Respons
 }
 
 describe('运行模式与服务器地址校验', () => {
-  it('仅接受 http/https 根地址，远程服务器强制 https', () => {
+  it('仅接受 http/https 地址，支持路径前缀，远程服务器强制 https', () => {
     expect(normalizeControlPlaneUrl(' https://campus.example.com/ ')).toEqual({
       ok: true,
       url: 'https://campus.example.com'
@@ -44,9 +44,23 @@ describe('运行模式与服务器地址校验', () => {
       ok: true,
       url: 'http://localhost:8000'
     })
+    expect(normalizeControlPlaneUrl('https://campus.example.com/campus-buddy-api/')).toEqual({
+      ok: true,
+      url: 'https://campus.example.com/campus-buddy-api'
+    })
+    expect(normalizeControlPlaneUrl('https://campus.example.com/api/v1')).toEqual({
+      ok: true,
+      url: 'https://campus.example.com/api/v1'
+    })
+    expect(normalizeControlPlaneUrl('http://127.0.0.1:8000/campus-buddy-api')).toEqual({
+      ok: true,
+      url: 'http://127.0.0.1:8000/campus-buddy-api'
+    })
     expect(normalizeControlPlaneUrl('http://campus.example.com').ok).toBe(false)
+    expect(normalizeControlPlaneUrl('http://campus.example.com/campus-buddy-api').ok).toBe(false)
     expect(normalizeControlPlaneUrl('https://u:p@campus.example.com').ok).toBe(false)
-    expect(normalizeControlPlaneUrl('https://campus.example.com/api').ok).toBe(false)
+    expect(normalizeControlPlaneUrl('https://campus.example.com/a//b').ok).toBe(false)
+    expect(normalizeControlPlaneUrl('https://campus.example.com/a b').ok).toBe(false)
     expect(normalizeControlPlaneUrl('https://campus.example.com?x=1').ok).toBe(false)
     expect(normalizeControlPlaneUrl('https://campus.example.com#hash').ok).toBe(false)
     expect(normalizeControlPlaneUrl('ftp://campus.example.com').ok).toBe(false)
@@ -140,6 +154,11 @@ describe('RuntimeConfigService', () => {
     })
     expect(typeof result.latencyMs).toBe('number')
     expect(calls).toEqual(['https://campus.example.com/healthz'])
+
+    calls.length = 0
+    const prefixed = await service.test('https://campus.example.com/campus-buddy-api/')
+    expect(prefixed.ok).toBe(true)
+    expect(calls).toEqual(['https://campus.example.com/campus-buddy-api/healthz'])
   })
 
   it('测试连接对非控制面响应、HTTP 错误与网络异常给出明确错误', async () => {

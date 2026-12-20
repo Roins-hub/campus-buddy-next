@@ -99,7 +99,7 @@ export const ipcSchemas = {
   'campus:auth:status': empty,
   'campus:auth:login': z
     .object({
-      provider: z.enum(['phone', 'email', 'wechat', 'qq']),
+      provider: z.enum(['phone', 'email', 'wechat', 'qq', 'device']),
       payload: z.record(z.string(), z.unknown())
     })
     .strict(),

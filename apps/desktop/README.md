@@ -313,13 +313,14 @@ CI 中控制面需设置 `CAMPUS_CP_AI_RATE_LIMIT_PER_MINUTE=120`（默认 30 �
 
 - **入口**：「我的 → 服务与连接」卡片：当前模式徽标（离线演示 / 真实服务）、离线演示与真实服务切换、控制面服务器地址、测试连接、保存设置 / 保存并重启应用、配置来源说明；侧栏账户区同步显示 `离线演示` / `真实服务`。
 - **配置优先级**：环境变量 `CAMPUS_DESKTOP_BACKEND` / `CAMPUS_DESKTOP_CONTROL_PLANE_URL` 优先（此时应用内只读展示 `envLocked`）；否则读取 `userData/runtime-config.json`；默认 `mock` + `http://127.0.0.1:8000`。
-- **地址校验**：仅 http/https 根地址，禁止内嵌凭据、查询串、锚点与子路径；本机地址允许 http，非本机地址必须 https；配置损坏时回退默认离线演示。
+- **地址校验**：仅 http/https，支持反向代理路径前缀（如 `https://open.hhlai.xyz/campus-buddy-api`，去尾斜杠保留路径，路径段仅允许字母/数字/点/下划线/波浪线/连字符）；禁止内嵌凭据、查询串与锚点；本机地址允许 http，非本机地址必须 https；配置损坏时回退默认离线演示。
 - **连接测试**：仅请求 `GET {url}/healthz`（5 秒超时），要求 `status=ok` 且 `service=control-plane`，不发送账号或令牌；错误区分超时、网络不可达、HTTP 非 2xx 与非控制面服务。
 - **生效方式**：保存后需重启应用（`campus:runtime:set` 返回 `restartRequired=true`，`campus:runtime:relaunch` 调用 `app.relaunch()`）；不热切换，避免半初始化状态。
 - **离线提示**：广场页在离线演示模式下显示「帖子、报名与通知仅保存在本机，不会与其他设备互通；多人共享广场需要配合控制面服务器」，并提供「配置服务器」按钮直达「我的 → 服务与连接」。
 - **真实服务器不可达恢复**：初始化失败时错误页显示当前服务器地址，并在可编辑时提供「切回离线演示并重启」按钮。
 - **IPC 契约**：新增 `campus:runtime:get` / `campus:runtime:set` / `campus:runtime:test` / `campus:runtime:relaunch`，全部经 senderFrame + zod 严格校验；环境变量行为与真实集成测试保持不变。
 - **真实服务启动方式**：按下方「真实联调本地启动」启动控制面（本地 SQLite 或 PostgreSQL）并在桌面端填入地址即可；远程部署请使用 HTTPS。课表/成绩等教务查询仍由本机 Python 连接器只读获取，不随真实服务模式自动获得。
+- **真实模式启动与登录**：`ControlPlaneClient` 对设备注册与令牌刷新做单飞（single-flight），启动时 `bootstrap` / `status` / 学校列表并发只注册一次设备；退出登录后登录页提供「使用本机设备账号登录」（`provider=device`）直接恢复本机会话，真实服务未接入 SMTP 前不展示演示固定验证码 `123456`，邮箱绑定区域显示说明。
 
 ## 当前限制（M4 范围外）
 
