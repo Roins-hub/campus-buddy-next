@@ -79,14 +79,14 @@ export async function forwardToControlPlane(
   return { status: response.status, body }
 }
 
-/** 管理员账号密码登录（服务端调用，不携带旧令牌；成功返回会话令牌，仅留在服务端 Cookie）。 */
-export async function loginAdmin(username: string, password: string): Promise<ForwardResult> {
+/** 无需管理员令牌的公共管理端 POST（登录、找回密码）：转发到控制面并返回状态与 JSON 响应体。 */
+export async function publicAdminPost(path: string, payload: unknown): Promise<ForwardResult> {
   let response: Response
   try {
-    response = await fetch(`${controlPlaneBaseUrl()}/v1/admin/auth/login`, {
+    response = await fetch(`${controlPlaneBaseUrl()}/v1/admin${path}`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify(payload),
       cache: 'no-store'
     })
   } catch {
@@ -105,6 +105,17 @@ export async function loginAdmin(username: string, password: string): Promise<Fo
     }
   }
   return { status: response.status, body }
+}
+
+/** 管理员账号密码登录（服务端调用，不携带旧令牌；成功返回会话令牌，仅留在服务端 Cookie）。 */
+export async function loginAdmin(
+  username: string,
+  password: string,
+  totpCode?: string
+): Promise<ForwardResult> {
+  const payload: Record<string, string> = { username, password }
+  if (totpCode && totpCode.trim()) payload.totpCode = totpCode.trim()
+  return await publicAdminPost('/auth/login', payload)
 }
 
 /** 透传 CSV 等二进制/文本响应（保留 Content-Type 与 Content-Disposition）。 */

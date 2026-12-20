@@ -7,10 +7,11 @@ P1-E 的 **桌面发布管理**（发布记录、灰度调整、回滚）与 P1-
 
 ## 功能
 
-- 登录（P1-F）：支持「管理员账号」（`POST /api/session` 以 `{username,password}` 调控制面 `/v1/admin/auth/login`
-  换取会话令牌）与「破窗令牌」（录入 `CAMPUS_CP_ADMIN_TOKEN`）两种方式；BFF 校验后仅写入
+- 登录（P1-F / P1-N）：支持「管理员账号」（`POST /api/session` 以 `{username,password,totpCode?}` 调控制面 `/v1/admin/auth/login`
+  换取会话令牌；已启用 TOTP 两步验证的账号在控制面返回 `details.mfaRequired` 时补填 6 位动态码）与「破窗令牌」（录入 `CAMPUS_CP_ADMIN_TOKEN`）两种方式；BFF 校验后仅写入
   `httpOnly + SameSite=Strict` Cookie（`campus_admin_token`，12 小时），浏览器 JS 无法读取；退出登录调用控制面
-  `/auth/logout` 撤销服务端会话后清除 Cookie。顶栏展示当前身份与角色（platform_admin / school_admin / 破窗令牌）。
+  `/auth/logout` 撤销服务端会话后清除 Cookie。登录页提供「忘记密码」模式：`/api/session/password/forgot` 发送重置验证码到管理员绑定邮箱，
+  `/api/session/password/reset` 校验验证码并重置密码（需控制面配置 SMTP 且管理员已绑定邮箱）。顶栏展示当前身份与角色（platform_admin / school_admin / 破窗令牌）。
 - 身份与角色（P1-F）：启动时读取 `/api/admin/auth/me`；`platform_admin` 可见全部页签，`school_admin` 仅可见通用页签
   （审核队列/举报/申诉/学校管理/审计/校历/知识库/审核策略），学校管理隐藏「新建学校」与状态切换且状态字段只读。
 - 审核队列：按学校 ID、目标类型（帖子/举报）、帖子类型（五类）、状态、最低风险分、创建时间筛选；

@@ -49,10 +49,30 @@ class AdminUser(SQLModel, table=True):
     role: str = Field(default="platform_admin", max_length=16)
     school_id: uuid.UUID | None = Field(default=None, foreign_key="school.id", index=True)
     display_name: str | None = Field(default=None, max_length=64)
+    # 管理员邮箱（用于密码找回；可空）
+    email: str | None = Field(default=None, max_length=254, unique=True, index=True)
+    # TOTP 两步验证（密钥 AES-GCM 加密存储；totp_enabled 表示已确认启用）
+    totp_secret_encrypted: str | None = Field(default=None, max_length=512)
+    totp_enabled: bool = Field(default=False)
+    totp_confirmed_at: datetime | None = Field(default=None)
     status: str = Field(default="active", max_length=16, index=True)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
     last_login_at: datetime | None = Field(default=None)
+
+
+class AdminPasswordReset(SQLModel, table=True):
+    """管理员密码找回验证码：只存 HMAC 摘要，一次性使用、带有效期与尝试次数上限。"""
+
+    __tablename__ = "admin_password_reset"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    admin_id: uuid.UUID = Field(foreign_key="admin_user.id", index=True)
+    code_hash: str = Field(max_length=64)
+    expires_at: datetime
+    consumed_at: datetime | None = Field(default=None)
+    attempts: int = Field(default=0)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class AdminSession(SQLModel, table=True):

@@ -167,6 +167,7 @@ def test_admin_account_login_me_logout_and_audit(client: TestClient) -> None:
         "authKind": "session",
         "displayName": "平台管理员一号",
         "username": "platform.one",
+        "mfaEnabled": False,
     }
 
     legacy_me = client.get("/v1/admin/auth/me", headers=ADMIN_HEADERS)
@@ -188,7 +189,7 @@ def test_admin_account_login_me_logout_and_audit(client: TestClient) -> None:
     assert logins.status_code == 200, logins.text
     login_items = logins.json()["items"]
     assert len(login_items) == 1
-    assert login_items[0]["detail"] == {"role": "platform_admin"}
+    assert login_items[0]["detail"] == {"role": "platform_admin", "mfa": False}
     assert login_items[0]["target"] == "admin_user:platform.one"
 
     # ---- 退出登录：撤销会话 ----

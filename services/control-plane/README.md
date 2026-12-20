@@ -1,6 +1,6 @@
 # services/control-plane
 
-云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）、P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）、P1-E1（**管理台内容配置：校历与学期、学校知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限**，见 ADR-0011）、P1-E 发布硬化（**桌面发布通道 stable/beta、灰度与回滚、Ed25519 签名清单、`/readyz` 就绪探针与 `/metrics` Prometheus 指标**，见 ADR-0012）与 P1-F 管理端角色与双人复核（**管理员账号与会话登录（platform_admin/school_admin）、学校范围隔离、学校状态变更与发布回滚双人复核、审计关键词 `q` 检索、`admin_bootstrap` 建号 CLI**，见 ADR-0013）、P1-G 用户自建学校与自助适配器配置（**用户提交即生效添加自己的学校（source=user）、查重/配额/封禁/审计、自动维护者与 school_admin 控制台账号、自助适配器 https 公网域名校验与只读 profile 生成/版本递增**，见 ADR-0014）与 P1-H 自助适配器预览（**`POST /schools/adapter/preview` 不落库/不发起外部请求生成预览 profile，供桌面端本机连接器做连接自测**，见 ADR-0015）与 P1-I 自助适配器可配置（**`SchoolSelfAdapterConfig` 增加可选 `kit`（`jwglxt_v9`/`jwglxt_v9_json`）、课表 `fieldMap` 与 `termEncoding` 覆盖项，校验键/值格式后与默认值合并写入 profile；创建/更新/预览一致**，见 ADR-0016）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.10.0）。
+云端控制面（FastAPI + SQLModel/SQLAlchemy + Alembic）：已实现 P1-A M1（**设备优先账号（邮箱可选绑定/跨设备登录）、学校目录（虚构示例学校 `example-univ`）、校园绑定证明、同意记录**）、P1-B（**校内知识库 BM25 检索、AI 模型网关（OpenAI 兼容适配器 + mock 回放、零留存用量计量、限流）**）、P1-C（**搭子广场、报名与联系方式可见性、先审后发 + 可解释机审与自动打码、审核队列/批量处置、举报与申诉、站内通知、审计日志、管理端 Token 认证**，见 ADR-0009）、P1-D（**隐私中心：数据导出 JSON + 下载/24h 过期/限流、账号注销立即匿名化与 30 天硬删 CLI；管理台：学校/profile 列表与新建编辑、停用启用、审计检索与脱敏 CSV 导出**，见 ADR-0010）、P1-E1（**管理台内容配置：校历与学期、学校知识库 txt/md/csv/pdf 上传/切片/删除、审核策略先发后审/学校敏感词/发布上限**，见 ADR-0011）、P1-E 发布硬化（**桌面发布通道 stable/beta、灰度与回滚、Ed25519 签名清单、`/readyz` 就绪探针与 `/metrics` Prometheus 指标**，见 ADR-0012）与 P1-F 管理端角色与双人复核（**管理员账号与会话登录（platform_admin/school_admin）、学校范围隔离、学校状态变更与发布回滚双人复核、审计关键词 `q` 检索、`admin_bootstrap` 建号 CLI**，见 ADR-0013）、P1-G 用户自建学校与自助适配器配置（**用户提交即生效添加自己的学校（source=user）、查重/配额/封禁/审计、自动维护者与 school_admin 控制台账号、自助适配器 https 公网域名校验与只读 profile 生成/版本递增**，见 ADR-0014）与 P1-H 自助适配器预览（**`POST /schools/adapter/preview` 不落库/不发起外部请求生成预览 profile，供桌面端本机连接器做连接自测**，见 ADR-0015）与 P1-I 自助适配器可配置（**`SchoolSelfAdapterConfig` 增加可选 `kit`（`jwglxt_v9`/`jwglxt_v9_json`）、课表 `fieldMap` 与 `termEncoding` 覆盖项，校验键/值格式后与默认值合并写入 profile；创建/更新/预览一致**，见 ADR-0016）与 P1-N 邮件通道与账号安全（**SMTP 邮件发送（验证码/通知/密码重置）、绑定邮箱密文存储与通知邮件 outbox 后台投递、管理员邮箱找回密码与 TOTP 两步验证、验证码/设备注册/管理员登录滑动窗口限流**，见 ADR-0022）。接口契约真相源为 `packages/contracts/openapi/campus-buddy.v1.yaml`（0.10.0）。
 
 ## 技术栈
 
@@ -49,7 +49,7 @@ app/
                          # P1-F 管理员认证（auth.py）、管理员账号（users.py）、双人复核（approvals.py）、模型（models.py）
 alembic/                 # 迁移环境与 0001_initial、0002_p1b_knowledge_ai、0003_p1c_community_moderation、0004_p1d_privacy_admin、0005_admin_content_config、0006_release_hardening、0007_admin_roles_approvals、0008_user_created_schools
 alembic.ini
-tests/                   # 99 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
+tests/                   # 113 项测试：OpenAPI 漂移、身份、邮箱、学校、绑定、同意、迁移、知识库检索、AI 网关、
                          # 搭子广场 06-A1～A10、审核/举报 08-A1～A5、通知、管理端鉴权/批量/审计、
                          # P1-D 隐私导出/下载/过期/限流、注销匿名化与不可登录、到期硬删 CLI、学校管理与审计 CSV、审计关键词 q、
                          # P1-E1 校历读写/校验/公共读取、知识库 txt/md/csv/pdf 上传/去重/删除/隔离、审核策略先发后审/敏感词/发布上限、
@@ -156,7 +156,9 @@ uv run pytest -q
 | | `GET/PUT /admin/schools/{id}/moderation-policy` | 学校审核策略：GET 未配置返回默认 `reviewMode=pre` + `effectivePostDailyLimit`；PUT 校验模式（pre/post）、学校敏感词（1～24 字、≤200、去重）、发布上限覆盖（0～100 或 null 清除），写审计 `school.moderation_policy.update`（不落词表全文）。post 模式新帖/重提机审打码后直接 `published` 但仍进待复核队列（`content.reviewMode=post`）；学校敏感词追加到内置+全局词库（权重 0.7）；发布上限优先学校覆盖值并统计该用户在该校 24 小时发帖数 |
 | 发布与更新（P1-E） | `GET /releases/desktop` | 登录设备按 `platform/arch/channel/currentVersion` 查询可用发布：stable/beta 分渠道；灰度按 `sha256("<deviceId>:<releaseId>") % 100 < rolloutPercent` 确定性放量；目标=满足灰度的最高 active 版本，高于当前 `upgrade`、低于当前 `rollback`、相等或无可用返回 `available=false`；返回下载地址、sha256、Ed25519 签名等供桌面端校验 |
 | | `GET/POST /admin/desktop-releases`、`PATCH /admin/desktop-releases/{id}`、`POST .../{id}/rollback` | 仅 platform_admin（school_admin 403）：发布记录列表筛选/分页、发布（校验 semver/sha256 小写 64 位/base64 Ed25519 签名/https 下载地址，同平台架构渠道版本 409）、调整灰度(0～100)/状态(active/revoked)/更新说明、回滚（置 revoked；DB 会话返回 409 `APPROVAL_REQUIRED`，破窗令牌直通）；写审计 `release.desktop.publish/update/rollback`（不记录签名私钥） |
-| 管理端角色与双人复核（P1-F） | `POST /admin/auth/login`、`GET /admin/auth/me`、`POST /admin/auth/logout` | 管理员账号密码登录（PBKDF2-HMAC-SHA256 校验；签发 opaque 会话令牌，服务端仅存 sha256，默认 12 小时；错误统一 401、停用 403；写审计 `admin.login`）；`me` 返回 `{actorId,role,authKind,schoolId?,displayName?,username?}`（破窗令牌 `actorId=admin,role=platform_admin,authKind=token`）；logout 撤销当前会话（204） |
+| 管理端角色与双人复核（P1-F） | `POST /admin/auth/login`、`GET /admin/auth/me`、`POST /admin/auth/logout` | 管理员账号密码登录（PBKDF2-HMAC-SHA256 校验；签发 opaque 会话令牌，服务端仅存 sha256，默认 12 小时；错误统一 401、停用 403；写审计 `admin.login`）；`me` 返回 `{actorId,role,authKind,schoolId?,displayName?,username?,mfaEnabled?}`（破窗令牌 `actorId=admin,role=platform_admin,authKind=token`）；logout 撤销当前会话（204） |
+| 管理员安全（P1-N，ADR-0022） | `POST /admin/auth/password/forgot`、`POST /admin/auth/password/reset` | 密码找回：向管理员绑定邮箱发送 6 位一次性验证码（202 统一提示防枚举；默认 10 分钟/5 次尝试/60 秒冷却；按用户名与 IP 限流）；重置校验验证码后更新密码哈希并撤销该账号全部管理员会话；写审计 `admin.password.forgot` / `admin.password.reset` |
+| | `POST /admin/auth/mfa/setup`、`POST /admin/auth/mfa/enable`、`POST /admin/auth/mfa/disable` | TOTP 两步验证（仅管理员账号会话，破窗令牌 403）：setup 校验当前密码并返回 `secret`/`otpauthUri`（密钥 AES-GCM 加密存储）；enable 校验 6 位动态码后启用；disable 需密码 + 动态码；写审计 `admin.mfa.setup/enable/disable`。启用后登录必须提供 `totpCode`，缺少时返回 401 且 `details.mfaRequired=true`；登录失败按用户名 5 次/15 分钟、IP 20 次/15 分钟锁定（429 `RATE_LIMITED_API` + `Retry-After`）；丢失认证器可由运维执行 `python -m app.admin_bootstrap --username <账号> --disable-mfa` |
 | | `GET/POST /admin/admin-users`、`PATCH /admin/admin-users/{id}` | 仅 platform_admin：列表（用户名升序 cursor/limit）、新建（用户名唯一 409；school_admin 必须绑定已存在学校；platform_admin 不可绑定学校；密码 8～128 位哈希存储）、更新（停用/启用、重置密码、显示名；不能停用自己 409；停用或重置密码立即撤销该账号全部会话；角色与学校不可改）；写审计 `admin.user.create` / `admin.user.update`（不记录密码） |
 | | `GET/POST /admin/approvals`、`POST /admin/approvals/{id}/approve`、`POST /admin/approvals/{id}/reject` | 仅 platform_admin：双人复核申请（`school.status.change` 需 `targetStatus`；`release.desktop.rollback`）；同动作+目标仅一条 pending（409）；申请人不得复核自己（403）；通过后立即执行（学校状态写入并写审计 `school.update`；发布置 revoked 并写审计 `release.desktop.rollback`；另写 `admin.approval.approve`），驳回不执行（写 `admin.approval.reject`）；申请写 `admin.approval.request` |
 
@@ -171,8 +173,10 @@ uv run pytest -q
 
 ## 凭据与隐私边界（M1 已落实）
 
-- 云端数据库**不存**密码、Cookie、验证码、完整学号；邮箱只存 HMAC 摘要（`email_hash`）与掩码（`email_masked`），不存明文。
-- 验证码只存 HMAC 摘要，一次性使用、有有效期与尝试次数上限；`email_mode=console` 仅允许 `local/dev/test` 环境（日志中邮箱为掩码），生产环境需接入 SMTP（后续切片）。
+- 云端数据库**不存**密码、Cookie、验证码、完整学号与明文邮箱；邮箱存 HMAC 摘要（`email_hash`）、掩码（`email_masked`）与 AES-256-GCM 密文（`email_encrypted`，仅用于发送验证码/通知邮件，密钥来自 `CAMPUS_CP_DATA_ENCRYPTION_KEY` 或由 `email_hmac_secret` 派生）；隐私导出不包含密文，注销与到期硬删清空密文并删除 outbox 行。
+- 验证码只存 HMAC 摘要，一次性使用、有有效期与尝试次数上限；`email_mode=console` 仅允许 `local/dev/test` 环境（日志中邮箱为掩码），生产环境使用 `email_mode=smtp`（`CAMPUS_CP_SMTP_*`，支持 STARTTLS/SSL/明文）；SMTP 发送失败返回 503 `UPSTREAM_DOWN` 且验证码事务回滚。
+- 通知邮件：仅在 SMTP 已配置时写入 `email_outbox`（与站内通知同事务），后台任务每 5 秒投递一次、失败重试 3 次；邮件正文不包含联系方式与敏感正文，仅含通知标题/正文与「请打开校园搭子桌面端查看详情」提示。
+- 管理员安全：密码找回验证码只存 HMAC 摘要（默认 10 分钟、最多 5 次尝试、60 秒冷却），重置成功后撤销该账号全部会话；TOTP 密钥 AES-GCM 加密存储，启用后登录必须提供动态码；邮箱验证码、设备注册、管理员登录/找回/重置均使用数据库滑动窗口限流（`rate_limit_event`）。
 - 绑定记录只保存随机 `subjectRef`、`maskedSubject`、`adapterId`、`verifiedAt`；`subjectRef` 随机生成，不得由学号推导。
 - 设备公钥明文可存；设备注册接口不接收任何校园账号/密码。
 - AI 网关**零留存**：不保存对话正文、提示词或模型回复；`ai_usage` 只记录 `userId/deviceId/school_id/model/tokens_in/tokens_out/latency_ms/created_at`。模型密钥只在控制面环境变量中，日志不输出请求体、响应体或密钥。
@@ -193,7 +197,11 @@ uv run pytest -q
 | `CAMPUS_CP_DATABASE_URL` | PostgreSQL 连接串（默认）或 `sqlite:///./campus-dev.db` |
 | `CAMPUS_CP_JWT_SECRET` / `CAMPUS_CP_EMAIL_HMAC_SECRET` | 生产必须替换为随机长密钥（≥32 字节） |
 | `CAMPUS_CP_ACCESS_TOKEN_TTL_SECONDS` / `CAMPUS_CP_REFRESH_TOKEN_TTL_DAYS` | access 15 分钟 / refresh 30 天 |
-| `CAMPUS_CP_EMAIL_MODE` | `console`（仅 local/dev/test；验证码输出到 `campus.email` 日志即 uvicorn stderr，响应不回传验证码；生产需 SMTP，后续实现） |
+| `CAMPUS_CP_EMAIL_MODE` | `console`（仅 local/dev/test；验证码输出到 `campus.email` 日志即 uvicorn stderr，响应不回传验证码）或 `smtp`（生产，通过 SMTP 发送真实验证码/通知/密码重置邮件） |
+| `CAMPUS_CP_SMTP_HOST` / `CAMPUS_CP_SMTP_PORT` / `CAMPUS_CP_SMTP_SECURITY` | SMTP 服务器、端口与安全模式（`starttls` 默认 587 / `ssl` 465 / `none`）；`CAMPUS_CP_SMTP_USERNAME` / `CAMPUS_CP_SMTP_PASSWORD` 为登录凭据；`CAMPUS_CP_SMTP_FROM` 为空时回退 `CAMPUS_CP_EMAIL_FROM`；`CAMPUS_CP_SMTP_TIMEOUT_SECONDS` 默认 10 |
+| `CAMPUS_CP_DATA_ENCRYPTION_KEY` | 敏感字段静态加密密钥（绑定邮箱密文、管理员 TOTP 密钥）；为空时由 `email_hmac_secret` 派生（生产建议单独设置随机长密钥，变更后旧密文需重新绑定邮箱/重置 MFA） |
+| `CAMPUS_CP_EMAIL_NOTIFICATIONS_ENABLED` / `CAMPUS_CP_EMAIL_OUTBOX_POLL_SECONDS` / `CAMPUS_CP_EMAIL_OUTBOX_MAX_ATTEMPTS` | 是否在站内通知产生时发送通知邮件（默认 true）、outbox 轮询间隔（默认 5s）与失败重试上限（默认 3） |
+| `CAMPUS_CP_RATE_LIMIT_ENABLED` | 是否启用滑动窗口限流（默认 true；仅测试/排障可关闭）；相关阈值：`CAMPUS_CP_EMAIL_CODE_HOURLY_LIMIT_PER_EMAIL/PER_IP/PER_USER`（默认 10/20/10）、`CAMPUS_CP_EMAIL_VERIFY_MAX_FAILURES` / `CAMPUS_CP_EMAIL_VERIFY_LOCK_MINUTES`（默认 10/15）、`CAMPUS_CP_DEVICE_REGISTER_HOURLY_LIMIT_PER_IP`（默认 30）、`CAMPUS_CP_ADMIN_LOGIN_MAX_FAILURES` / `CAMPUS_CP_ADMIN_LOGIN_LOCK_MINUTES` / `CAMPUS_CP_ADMIN_LOGIN_IP_MAX_FAILURES`（默认 5/15/20）、`CAMPUS_CP_ADMIN_FORGOT_HOURLY_LIMIT_PER_USER` / `..._PER_IP` / `..._COOLDOWN_SECONDS`（默认 5/10/60）、`CAMPUS_CP_ADMIN_RESET_CODE_TTL_SECONDS` / `..._MAX_ATTEMPTS` / `..._MAX_FAILURES` / `..._LOCK_MINUTES`（默认 600/5/10/15） |
 | `CAMPUS_CP_EMAIL_CODE_TTL_SECONDS` / `..._COOLDOWN_SECONDS` / `..._MAX_ATTEMPTS` | 验证码有效期/冷却/最大尝试 |
 | `CAMPUS_CP_SEED_DEMO_SCHOOL` | 是否允许 seed 写入 `example-univ` |
 | `CAMPUS_CP_AI_PROVIDER` | `mock`（默认，本地/CI 确定性回放，不访问外网）或 `openai_compatible` |
@@ -228,8 +236,8 @@ uv run pytest -q
 ### 生产部署（systemd + PostgreSQL + nginx 路径前缀，无 Docker 也可）
 
 1. 服务器准备独立目录（如 `/opt/campus-control-plane`）与专用系统用户（如 `campus-cp`）；Python 3.12 依赖可在本地 `uv pip install --target site-packages --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: -r <锁定依赖>` 下载后随源码上传，服务器无外网时直接拷入 venv 的 `site-packages`（`python3 -m venv --without-pip` 即可）。
-2. PostgreSQL 建独立库与账号（如 `campus_buddy_cp` / `campus_cp`），`/etc/campus-control-plane.env` 设为 `0600`：至少设置 `CAMPUS_CP_ENVIRONMENT=prod`、`CAMPUS_CP_DATABASE_URL`、随机 `CAMPUS_CP_JWT_SECRET` / `CAMPUS_CP_EMAIL_HMAC_SECRET` / `CAMPUS_CP_METRICS_TOKEN`，`CAMPUS_CP_ADMIN_TOKEN` 留空。
-3. 在应用目录执行 `alembic upgrade head`（`python -m alembic upgrade head`）、`python -m app.seed`（写入 `example-univ` 与示例知识库）与 `python -m app.admin_bootstrap --username admin --password '<强密码>' --role platform_admin`。
+2. PostgreSQL 建独立库与账号（如 `campus_buddy_cp` / `campus_cp`），`/etc/campus-control-plane.env` 设为 `0600`：至少设置 `CAMPUS_CP_ENVIRONMENT=prod`、`CAMPUS_CP_DATABASE_URL`、随机 `CAMPUS_CP_JWT_SECRET` / `CAMPUS_CP_EMAIL_HMAC_SECRET` / `CAMPUS_CP_DATA_ENCRYPTION_KEY` / `CAMPUS_CP_METRICS_TOKEN`，`CAMPUS_CP_ADMIN_TOKEN` 留空；需要邮件能力时设置 `CAMPUS_CP_EMAIL_MODE=smtp` 与 `CAMPUS_CP_SMTP_HOST/PORT/SECURITY/USERNAME/PASSWORD/FROM`（如 QQ 邮箱 `smtp.qq.com:465` + `security=ssl` + 授权码；163 邮箱 `smtp.163.com:465`；Gmail `smtp.gmail.com:587` + `starttls`）。
+3. 在应用目录执行 `alembic upgrade head`（`python -m alembic upgrade head`）、`python -m app.seed`（写入 `example-univ` 与示例知识库）与 `python -m app.admin_bootstrap --username admin --password '<强密码>' --role platform_admin --email '<管理员邮箱>'`（绑定邮箱后才能找回密码）。
 4. systemd 以专用用户运行 `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --loop asyncio --http h11 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 1`，`EnvironmentFile=/etc/campus-control-plane.env`，建议开启 `NoNewPrivileges=true`、`PrivateTmp=true`、`ProtectSystem=strict`、`ProtectHome=true` 与 `MemoryMax=600M`。
 5. nginx 复用现有 HTTPS 站点，新增路径前缀（`proxy_pass` 末尾斜杠去掉前缀）：
    ```nginx
@@ -246,11 +254,12 @@ uv run pytest -q
    }
    ```
    `nginx -t` 后 `systemctl reload nginx`；验证 `https://<域名>/campus-buddy-api/healthz` 与 `/readyz`，并确认原站点路由未受影响。
-6. 审核策略：默认 `pre`（先审后发）。小规模部署可用管理员账号登录 `POST /v1/admin/auth/login` 后调用 `PUT /v1/admin/schools/{id}/moderation-policy` 将目标学校设为 `reviewMode=post`（先发后审：机审打码后立即发布并进入复核队列）；`CAMPUS_CP_EMAIL_MODE=console` 仅 local/dev/test 可用，`prod` 下未接 SMTP 时发送邮箱验证码返回 `INTERNAL`（设备账号不受影响）。
+6. 审核策略：默认 `pre`（先审后发）。小规模部署可用管理员账号登录 `POST /v1/admin/auth/login` 后调用 `PUT /v1/admin/schools/{id}/moderation-policy` 将目标学校设为 `reviewMode=post`（先发后审：机审打码后立即发布并进入复核队列）；`CAMPUS_CP_EMAIL_MODE=console` 仅 local/dev/test 可用，`prod` 下未配置 SMTP 时发送邮箱验证码返回 `INTERNAL`（设备账号不受影响）。
+7. 邮件与账号安全：配置 SMTP 后重启服务即启用真实验证码/通知邮件/密码重置邮件；管理员可在登录后通过 `/v1/admin/auth/mfa/setup` → `/v1/admin/auth/mfa/enable` 绑定认证器（管理台登录页在返回 `details.mfaRequired` 时会提示输入动态码）；忘记密码可在管理台登录页走「忘记密码」流程。
 
 ## 暂未覆盖 / 后续切片
 
-- 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却与发布/举报的 24 小时配额；Redis 速率限制待接入）。
+- Redis 分布式限流与邮件异步队列（当前限流与通知邮件 outbox 使用数据库 + 单进程后台任务，适合单 worker 部署；多 worker 时 outbox 需改为带锁领取）；真实 SMTP 已在 P1-N 落地，但未接入邮件退信/退订管理与移动端推送（当前无移动端 App）。
 - PostgreSQL 集成测试与 RLS 策略（本机无 Docker；当前测试用 SQLite + 仓储层按 `user_id` / `school_id` 过滤，跨用户/跨校隔离已覆盖；RLS 留待后续切片）。
 - `Idempotency-Key` 重放缓存（当前仅校验格式；重复提交由业务唯一性约束/冲突处理兜底）。
 - 知识库向量检索（`embedding` 列与检索接口预留；P1-E1 已提供管理台上传/删除 txt/md/csv/pdf，不做 PDF OCR/扫描件、docx/xlsx 与在线编辑/版本回滚）、真实模型供应商接入（控制面网关默认 mock，填 `CAMPUS_CP_AI_*` 可切换 OpenAI 兼容模型；P1-J 起桌面端用户也可配置 BYOK 自定义模型由本机 agent-runtime 直连，不使用本网关）。

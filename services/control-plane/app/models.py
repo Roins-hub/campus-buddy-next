@@ -1,7 +1,9 @@
 """汇总导入全部 ORM 模型，供 SQLModel.metadata 与 Alembic autogenerate 使用。"""
 
+from app.core.ratelimit import RateLimitEvent
 from app.domains.admin.models import (
     AdminApproval,
+    AdminPasswordReset,
     AdminSession,
     AdminUser,
     SchoolCalendar,
@@ -15,6 +17,7 @@ from app.domains.community.models import (
     CommunityPost,
     CommunityReport,
     CommunityUserProfile,
+    EmailOutbox,
     ModerationItem,
     Notification,
     PostApplication,
@@ -41,6 +44,7 @@ from app.domains.school.models import (
 
 __all__ = [
     "AdminApproval",
+    "AdminPasswordReset",
     "AdminSession",
     "AdminUser",
     "AiUsage",
@@ -59,6 +63,7 @@ __all__ = [
     "Device",
     "DeviceChallenge",
     "EmailCode",
+    "EmailOutbox",
     "KnowledgeChunk",
     "KnowledgeDoc",
     "ModerationItem",
@@ -66,6 +71,7 @@ __all__ = [
     "PostApplication",
     "PrivacyDeleteRequest",
     "PrivacyExportRequest",
+    "RateLimitEvent",
     "School",
     "SchoolCalendar",
     "SchoolMaintainer",

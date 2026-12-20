@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import CamelModel, UtcDatetime
+from app.core.security import is_valid_email
 from app.domains.school.schemas import CampusOut, PageMeta
 
 SchoolStatus = Literal["draft", "pilot", "active", "suspended"]
@@ -143,6 +144,8 @@ USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
 class AdminLoginIn(CamelModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+    # 已启用 TOTP 两步验证的管理员登录时必填
+    totp_code: str | None = Field(default=None, max_length=16)
 
 
 class AdminPrincipalOut(CamelModel):
@@ -153,6 +156,7 @@ class AdminPrincipalOut(CamelModel):
     school_id: uuid.UUID | None = None
     display_name: str | None = None
     username: str | None = None
+    mfa_enabled: bool | None = None
 
 
 class AdminUserOut(CamelModel):
@@ -161,6 +165,8 @@ class AdminUserOut(CamelModel):
     role: str
     school_id: uuid.UUID | None = None
     display_name: str | None = None
+    email_masked: str | None = None
+    mfa_enabled: bool = False
     status: str
     created_at: UtcDatetime
     updated_at: UtcDatetime
@@ -184,6 +190,7 @@ class AdminUserCreateIn(CamelModel):
     role: Literal["platform_admin", "school_admin"]
     school_id: uuid.UUID | None = None
     display_name: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=254)
 
     @field_validator("username")
     @classmethod
@@ -210,6 +217,18 @@ class AdminUserCreateIn(CamelModel):
         stripped = value.strip()
         return stripped or None
 
+    @field_validator("email")
+    @classmethod
+    def _clean_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip().lower()
+        if not stripped:
+            return None
+        if not is_valid_email(stripped):
+            raise ValueError("邮箱格式不正确")
+        return stripped
+
     @model_validator(mode="after")
     def _check_role_school(self) -> AdminUserCreateIn:
         if self.role == "school_admin" and self.school_id is None:
@@ -223,6 +242,7 @@ class AdminUserUpdateIn(CamelModel):
     status: Literal["active", "disabled"] | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
     display_name: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=254)
 
     @model_validator(mode="after")
     def _require_any_field(self) -> AdminUserUpdateIn:
@@ -244,6 +264,63 @@ class AdminUserUpdateIn(CamelModel):
             return None
         stripped = value.strip()
         return stripped or None
+
+    @field_validator("email")
+    @classmethod
+    def _clean_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip().lower()
+        if not stripped:
+            return None
+        if not is_valid_email(stripped):
+            raise ValueError("邮箱格式不正确")
+        return stripped
+
+
+class AdminMessageOut(CamelModel):
+    message: str
+
+
+class AdminPasswordForgotIn(CamelModel):
+    username: str = Field(min_length=1, max_length=64)
+
+
+class AdminPasswordResetIn(CamelModel):
+    username: str = Field(min_length=1, max_length=64)
+    code: str = Field(min_length=4, max_length=12)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _check_new_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("密码不能全为空白")
+        return value
+
+
+class AdminMfaSetupIn(CamelModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AdminMfaSetupOut(CamelModel):
+    secret: str
+    otpauth_uri: str
+    issuer: str
+    account_name: str
+
+
+class AdminMfaEnableIn(CamelModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class AdminMfaDisableIn(CamelModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=12)
+
+
+class AdminMfaStatusOut(CamelModel):
+    enabled: bool
 
 
 ApprovalAction = Literal["school.status.change", "release.desktop.rollback"]

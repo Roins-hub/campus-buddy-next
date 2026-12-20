@@ -21,6 +21,7 @@ from app.domains.community.models import (
     CommunityPost,
     CommunityReport,
     CommunityUserProfile,
+    EmailOutbox,
     ModerationItem,
     Notification,
     PostApplication,
@@ -410,6 +411,24 @@ def notify(
         created_at=utcnow(),
     )
     session.add(notification)
+    # 通知邮件：仅在 SMTP 已配置时写入 outbox（与站内通知同事务）；未绑定邮箱的用户由后台任务标记 canceled
+    if (
+        settings.email_notifications_enabled
+        and settings.email_mode.strip().lower() == "smtp"
+        and settings.smtp_host.strip()
+    ):
+        mail_body = (body or title)[:900] + (
+            "\n\n请打开校园搭子桌面端查看详情。此邮件由系统自动发送，请勿直接回复。"
+        )
+        session.add(
+            EmailOutbox(
+                user_id=user_id,
+                subject=f"【校园搭子】{title[:80]}",
+                body=mail_body[:1000],
+                status="pending",
+                created_at=notification.created_at,
+            )
+        )
     return notification
 
 

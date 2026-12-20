@@ -14,9 +14,10 @@ class AppUser(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     status: str = Field(default="active", max_length=16)
-    # 邮箱只保存 HMAC 摘要与掩码，不保存明文（最小化原则）
+    # 邮箱只保存 HMAC 摘要与掩码，不保存明文；密文仅用于发送验证码/通知邮件（AES-GCM）
     email_hash: str | None = Field(default=None, max_length=64, unique=True, index=True)
     email_masked: str | None = Field(default=None, max_length=64)
+    email_encrypted: str | None = Field(default=None, max_length=1024)
     # 社区违规封禁时间（P1-C）；非空表示账号被封禁
     banned_at: datetime | None = None
     # 账号注销时间（P1-D）；非空表示账号已匿名化且不可登录，等待到期硬删

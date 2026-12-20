@@ -23,6 +23,7 @@
 | [0019](0019-real-login-byok-and-admin-adapter-editor.md) | 连接器真实登录补齐（按 `authMode` 分支、正方 v9 RSA 公钥识别加密、单次静默重登、真实表头/JSON POST 解析扩展）、桌面端 BYOK 自定义模型（本机加密存储 + agent-runtime 直连自定义 URL）、管理台自建学校适配器编辑与学生端/管理端契约放宽 | 已接受 |
 | [0020](0020-desktop-global-layout-redesign.md) | 桌面端全局布局重构：圆角工作台壳层（侧栏空间卡 + 顶栏上下文 + 无缝画布）、反色 hero 与非对称 Bento/双栏页面编排、去顶部/输入区/侧栏内部分界线、页面标题与空态体系升级；二次调整：全幅无边框双栏壳层、移除主区顶部横栏与原生菜单栏、去虚线空态框/微标签/内嵌边框、大留白与 40px 控件 | 已接受 |
 | [0021](0021-desktop-runtime-server-config.md) | 桌面端运行模式与服务器配置：`userData/runtime-config.json` + 环境变量优先、真实控制面 `/healthz` 连通性测试、`campus:runtime:*` IPC、我的页「服务与连接」、广场离线演示提示与配置入口、真实服务器不可达时的切回离线出口 | 已接受 |
+| [0022](0022-p1n-email-mfa-rate-limit.md) | 邮件通道与账号安全：SMTP 邮件发送（验证码/通知/密码重置）、绑定邮箱密文与通知邮件 outbox、管理员邮箱找回密码与 TOTP 两步验证、验证码/设备注册/管理员登录滑动窗口限流 | 已接受 |
 
 ## 何时新增 ADR
 

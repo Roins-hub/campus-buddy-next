@@ -38,13 +38,51 @@ class Settings(BaseSettings):
 
     # 邮箱验证码（设备优先 + 邮箱可选绑定/登录）
     # email_mode=console 时验证码只输出到服务端日志（带掩码邮箱），不落库明文、不在响应中返回；
-    # 该模式仅允许 local/dev/test 环境，生产环境必须接入 SMTP（后续切片）。
-    email_mode: str = "console"
+    # 该模式仅允许 local/dev/test 环境，生产环境必须使用 email_mode=smtp 接入真实邮件服务。
+    email_mode: str = "console"  # console | smtp
     email_from: str = "no-reply@campus-buddy.local"
     email_hmac_secret: str = "dev-only-email-hmac-secret-change-me-32bytes-minimum"
     email_code_ttl_seconds: int = 600
     email_code_cooldown_seconds: int = 60
     email_code_max_attempts: int = 5
+
+    # SMTP 邮件发送（email_mode=smtp 时生效）：支持 STARTTLS(587) / SSL(465) / none
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"  # starttls | ssl | none
+    smtp_username: str = ""
+    smtp_password: str = ""
+    # 发件人地址；为空时回退 email_from
+    smtp_from: str = ""
+    smtp_timeout_seconds: float = 10.0
+
+    # 敏感字段静态加密密钥（绑定邮箱地址、管理员 TOTP 密钥）；为空时由 email_hmac_secret 派生
+    data_encryption_key: str = ""
+
+    # 通知邮件：绑定邮箱的用户产生站内通知时同步写入 outbox 并后台投递（不泄露联系方式与敏感正文）
+    email_notifications_enabled: bool = True
+    email_outbox_poll_seconds: float = 5.0
+    email_outbox_max_attempts: int = 3
+
+    # 登录与验证码限流（rate_limit_enabled=false 可整体关闭，测试/排障用）
+    rate_limit_enabled: bool = True
+    email_code_hourly_limit_per_email: int = 10
+    email_code_hourly_limit_per_ip: int = 20
+    email_code_hourly_limit_per_user: int = 10
+    email_verify_max_failures: int = 10
+    email_verify_lock_minutes: int = 15
+    device_register_hourly_limit_per_ip: int = 30
+    admin_login_max_failures: int = 5
+    admin_login_lock_minutes: int = 15
+    admin_login_ip_max_failures: int = 20
+    admin_forgot_hourly_limit_per_user: int = 5
+    admin_forgot_hourly_limit_per_ip: int = 10
+    admin_forgot_cooldown_seconds: int = 60
+    admin_reset_code_ttl_seconds: int = 600
+    admin_reset_max_attempts: int = 5
+    admin_reset_max_failures: int = 10
+    admin_reset_lock_minutes: int = 15
+    admin_mfa_issuer: str = "Campus Buddy"
 
     # 是否允许 `python -m app.seed` 写入虚构示例学校（example-univ）；不影响服务启动
     seed_demo_school: bool = True
