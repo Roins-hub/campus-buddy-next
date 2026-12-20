@@ -219,6 +219,12 @@ uv run pytest -q
 - 用户侧：`POST /v1/schools`（提交即生效、自动维护者与 school_admin 账号）、`GET /v1/schools/mine`、`GET /v1/schools/{slug}/adapter`、`PUT /v1/schools/{slug}/adapter`（仅创建者维护者）、`POST /v1/schools/adapter/preview`（不落库预览）。配置支持 `authMode`（cas/jw_password）、`captchaType`、`kit`（jwglxt_v9/jwglxt_v9_json）、三条路径、`fieldMap`、`termEncoding`，服务端校验后合并默认值写入只读 profile 并自动派生 egressAllowlist，更新递增 `YYYY.MM.N` 版本并写审计 `school.adapter.update`。
 - 管理台侧（P1-J）：`GET/PUT /v1/admin/schools/{school_id}/adapter`（`platform_admin` 任意学校、`school_admin` 仅本校；沿用同一校验与 profile 生成逻辑；审计 `actor_type=admin`），供 `apps/console` 的“适配器配置”面板维护。
 
+## 与桌面端真实模式对接（ADR-0021）
+
+- 桌面端「我的 → 服务与连接」可填写本服务根地址并调用 `GET /healthz` 测试连通性，保存后重启进入真实模式；环境变量 `CAMPUS_DESKTOP_BACKEND=real` / `CAMPUS_DESKTOP_CONTROL_PLANE_URL` 仍优先（测试与 CI 使用）。
+- 搭子广场、审核、站内通知与账号在真实模式下由本服务统一存储与分发：**多人共享广场必须部署并运行本服务**；离线演示模式（桌面端默认）的广场数据仅保存在本机内存，不访问本服务。
+- 远程访问请通过 HTTPS 反向代理暴露本服务；桌面端会拒绝非本机的明文 http 地址。
+
 ## 暂未覆盖 / 后续切片
 
 - 真实 SMTP 发送、登录/绑定限流（当前仅邮箱验证码冷却与发布/举报的 24 小时配额；Redis 速率限制待接入）。

@@ -53,6 +53,10 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  RuntimeGetResult,
+  RuntimeMode,
+  RuntimeSetResult,
+  RuntimeTestResult,
   ScheduleData,
   ScheduleQuery,
   SchoolAdapterResult,
@@ -133,6 +137,14 @@ const campusBuddy: CampusBuddyBridge = {
     get: (payload: { key: string }) => invoke<{ value?: unknown }>('campus:settings:get', payload),
     set: (payload: { key: string; value: unknown }) =>
       invoke<OkResult>('campus:settings:set', payload)
+  },
+  runtime: {
+    get: () => invoke<RuntimeGetResult>('campus:runtime:get'),
+    set: (payload: { mode: RuntimeMode; controlPlaneUrl: string }) =>
+      invoke<RuntimeSetResult>('campus:runtime:set', payload),
+    test: (payload: { controlPlaneUrl: string }) =>
+      invoke<RuntimeTestResult>('campus:runtime:test', payload),
+    relaunch: () => invoke<OkResult>('campus:runtime:relaunch')
   },
   shell: {
     openExternal: (payload: { url: string }) =>

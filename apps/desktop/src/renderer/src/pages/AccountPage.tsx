@@ -5,6 +5,9 @@ import type {
   AuthStatus,
   ConnectorStatus,
   ModelSettings,
+  RuntimeConfigInfo,
+  RuntimeMode,
+  RuntimeTestResult,
   SchoolItem,
   UpdateCheckResult,
   WireError
@@ -23,11 +26,12 @@ import {
 import { Select } from '../components/Select'
 import { BindingCard } from './BindingCard'
 
-type AccountSection = 'email' | 'school' | 'model' | 'notify' | 'update' | 'privacy'
+type AccountSection = 'email' | 'school' | 'runtime' | 'model' | 'notify' | 'update' | 'privacy'
 
 const ACCOUNT_SECTIONS: Array<{ id: AccountSection; label: string; targetId: string }> = [
   { id: 'email', label: '账号与邮箱', targetId: 'account-email' },
   { id: 'school', label: '学校与绑定', targetId: 'account-school' },
+  { id: 'runtime', label: '服务与连接', targetId: 'account-runtime' },
   { id: 'model', label: '助手模型', targetId: 'account-model' },
   { id: 'notify', label: '桌面通知', targetId: 'account-notify' },
   { id: 'update', label: '检查更新', targetId: 'account-update' },
@@ -108,6 +112,15 @@ export function AccountPage({
   const [modelError, setModelError] = useState<WireError | null>(null)
   const [modelTestMessage, setModelTestMessage] = useState<string | null>(null)
   const [modelTestModels, setModelTestModels] = useState<string[]>([])
+  // 运行模式与服务器配置（离线演示 / 真实控制面）
+  const [runtimeInfo, setRuntimeInfo] = useState<RuntimeConfigInfo | null>(null)
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>('mock')
+  const [runtimeUrl, setRuntimeUrl] = useState('http://127.0.0.1:8000')
+  const [runtimeTesting, setRuntimeTesting] = useState(false)
+  const [runtimeSaving, setRuntimeSaving] = useState(false)
+  const [runtimeHint, setRuntimeHint] = useState<string | null>(null)
+  const [runtimeError, setRuntimeError] = useState<WireError | null>(null)
+  const [runtimeTestResult, setRuntimeTestResult] = useState<RuntimeTestResult | null>(null)
   const [activeSection, setActiveSection] = useState<AccountSection>('email')
 
   const jumpToSection = (section: AccountSection, targetId: string): void => {
@@ -146,6 +159,86 @@ export function AccountPage({
       active = false
     }
   }, [api])
+
+  useEffect(() => {
+    let active = true
+    void api.runtime
+      .get()
+      .then((result) => {
+        if (!active || !result.ok || !result.info) return
+        setRuntimeInfo(result.info)
+        setRuntimeMode(result.info.mode)
+        setRuntimeUrl(result.info.controlPlaneUrl)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [api])
+
+  const testRuntimeServer = async (): Promise<void> => {
+    setRuntimeTesting(true)
+    setRuntimeError(null)
+    setRuntimeHint(null)
+    setRuntimeTestResult(null)
+    try {
+      const result = await api.runtime.test({ controlPlaneUrl: runtimeUrl.trim() })
+      setRuntimeTestResult(result)
+      if (!result.ok) {
+        setRuntimeError(
+          result.error ?? {
+            kind: 'UPSTREAM_DOWN',
+            message: '无法连接服务器，请检查地址、端口与网络',
+            retryable: true
+          }
+        )
+      }
+    } catch {
+      setRuntimeError({
+        kind: 'UPSTREAM_DOWN',
+        message: '连接测试失败，请检查服务器地址与网络',
+        retryable: true
+      })
+    } finally {
+      setRuntimeTesting(false)
+    }
+  }
+
+  const saveRuntime = async (relaunch: boolean): Promise<void> => {
+    setRuntimeSaving(true)
+    setRuntimeError(null)
+    setRuntimeHint(null)
+    setRuntimeTestResult(null)
+    try {
+      const result = await api.runtime.set({
+        mode: runtimeMode,
+        controlPlaneUrl: runtimeUrl.trim()
+      })
+      if (!result.ok || !result.info) {
+        setRuntimeError(
+          result.error ?? {
+            kind: 'BAD_REQUEST',
+            message: '保存服务配置失败，请检查服务器地址',
+            retryable: false
+          }
+        )
+        return
+      }
+      setRuntimeInfo(result.info)
+      setRuntimeMode(result.info.mode)
+      setRuntimeUrl(result.info.controlPlaneUrl)
+      if (relaunch) {
+        setRuntimeHint('已保存，正在重启应用使配置生效…')
+        await api.runtime.relaunch()
+      } else {
+        setRuntimeHint('已保存，重启应用后生效。')
+      }
+    } catch {
+      setRuntimeError({ kind: 'INTERNAL', message: '保存服务配置失败，请稍后重试', retryable: true })
+    } finally {
+      setRuntimeSaving(false)
+    }
+  }
 
   const applyModelConfig = (config: ModelSettings): void => {
     setModelEnabled(config.enabled)
@@ -584,6 +677,165 @@ export function AccountPage({
               onLogout={onLogoutBind}
             />
           </section>
+
+          <Card id="account-runtime" className="flex scroll-mt-4 flex-col gap-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-accent text-[12.5px] font-semibold text-accent-ink">
+                  联
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[17px] font-semibold tracking-tight text-ink">服务与连接</h3>
+                  <p className="mt-1 max-w-[560px] text-[12.5px] leading-relaxed text-muted">
+                    搭子广场、审核、站内通知与账号是多人协作能力：离线演示模式的数据只保存在本机；
+                    连接校园搭子控制面服务器后，由服务器统一提供真实多用户广场与账号服务。
+                  </p>
+                </div>
+              </div>
+              <Badge tone={runtimeInfo?.mode === 'real' ? 'emerald' : 'amber'}>
+                {runtimeInfo?.mode === 'real' ? '真实服务' : '离线演示'}
+              </Badge>
+            </div>
+
+            {runtimeInfo?.envLocked ? (
+              <div className="rounded-[18px] bg-panel px-4 py-3.5 text-[12.5px] leading-relaxed text-muted">
+                当前运行模式由环境变量{' '}
+                <span className="font-mono text-[11.5px]">CAMPUS_DESKTOP_BACKEND</span> /{' '}
+                <span className="font-mono text-[11.5px]">CAMPUS_DESKTOP_CONTROL_PLANE_URL</span>{' '}
+                指定，应用内只读展示（
+                {runtimeInfo.mode === 'real'
+                  ? `真实服务：${runtimeInfo.controlPlaneUrl}`
+                  : '离线演示模式'}
+                ）。如需切换，请调整启动环境变量。
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <p className="text-[12.5px] font-medium text-ink-2">运行模式</p>
+                  <div className="mt-2.5 inline-flex w-full max-w-[360px] items-center gap-1 rounded-full bg-panel p-1">
+                    <button
+                      type="button"
+                      className={`h-9 flex-1 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                        runtimeMode === 'mock'
+                          ? 'bg-accent text-accent-ink shadow-ds-control'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                      onClick={() => {
+                        setRuntimeMode('mock')
+                        setRuntimeHint(null)
+                        setRuntimeError(null)
+                        setRuntimeTestResult(null)
+                      }}
+                    >
+                      离线演示
+                    </button>
+                    <button
+                      type="button"
+                      className={`h-9 flex-1 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                        runtimeMode === 'real'
+                          ? 'bg-accent text-accent-ink shadow-ds-control'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                      onClick={() => {
+                        setRuntimeMode('real')
+                        setRuntimeHint(null)
+                        setRuntimeError(null)
+                        setRuntimeTestResult(null)
+                      }}
+                    >
+                      真实服务
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-ink-2">
+                  控制面服务器地址
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      className={`${inputCls} min-w-0 flex-1`}
+                      type="url"
+                      spellCheck={false}
+                      placeholder="https://campus.example.com 或 http://127.0.0.1:8000"
+                      value={runtimeUrl}
+                      onChange={(event) => {
+                        setRuntimeUrl(event.target.value)
+                        setRuntimeHint(null)
+                        setRuntimeError(null)
+                        setRuntimeTestResult(null)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`${btnSecondary} h-10 shrink-0 px-4 text-[13px]`}
+                      disabled={runtimeTesting || runtimeSaving}
+                      onClick={() => void testRuntimeServer()}
+                    >
+                      {runtimeTesting ? '测试中…' : '测试连接'}
+                    </button>
+                  </div>
+                  <span className="text-[11.5px] font-normal leading-relaxed text-muted">
+                    仅支持 http/https 根地址；本机地址可用 http，远程服务器请使用 https。保存后需重启应用生效。
+                  </span>
+                </label>
+
+                {runtimeTestResult?.ok ? (
+                  <div className="rounded-[16px] bg-success-bg px-4 py-3 text-[12.5px] leading-relaxed text-success">
+                    连接成功 · {runtimeTestResult.latencyMs ?? 0} ms
+                    {runtimeTestResult.serverVersion
+                      ? ` · 控制面 v${runtimeTestResult.serverVersion}`
+                      : ''}
+                    {runtimeTestResult.environment ? ` · ${runtimeTestResult.environment}` : ''}
+                  </div>
+                ) : null}
+                {runtimeHint ? (
+                  <div className="rounded-[16px] bg-success-bg px-4 py-3 text-[12.5px] leading-relaxed text-success">
+                    {runtimeHint}
+                  </div>
+                ) : null}
+                {runtimeError ? (
+                  <div
+                    role="alert"
+                    className="rounded-[16px] bg-danger-bg px-4 py-3 text-[12.5px] leading-relaxed text-danger"
+                  >
+                    {runtimeError.message}
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    className={`${btnSecondary} h-10 px-4 text-[13px]`}
+                    disabled={runtimeSaving}
+                    onClick={() => void saveRuntime(false)}
+                  >
+                    {runtimeSaving ? '保存中…' : '保存设置'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${btnPrimary} h-10 px-4 text-[13px]`}
+                    disabled={runtimeSaving}
+                    onClick={() => void saveRuntime(true)}
+                  >
+                    保存并重启应用
+                  </button>
+                  {runtimeInfo ? (
+                    <span className="text-[12px] text-subtle-ink">
+                      来源：
+                      {runtimeInfo.source === 'env'
+                        ? '环境变量'
+                        : runtimeInfo.source === 'config'
+                          ? '本机配置'
+                          : '默认值'}
+                    </span>
+                  ) : null}
+                </div>
+
+                <p className="text-[12px] leading-relaxed text-muted">
+                  真实服务模式使用控制面处理账号、搭子广场、审核、通知与隐私；课表、成绩等教务查询仍由本机连接器只读获取。离线演示模式的数据仅保存在本机，不会与其他设备互通。
+                </p>
+              </div>
+            )}
+          </Card>
 
           <Card id="account-model" className="flex scroll-mt-4 flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-4">

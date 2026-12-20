@@ -181,6 +181,15 @@ export const ipcSchemas = {
   'campus:settings:set': z
     .object({ key: z.string().min(1).max(64), value: z.unknown() })
     .strict(),
+  'campus:runtime:get': empty,
+  'campus:runtime:set': z
+    .object({
+      mode: z.enum(['mock', 'real']),
+      controlPlaneUrl: z.string().min(1).max(200)
+    })
+    .strict(),
+  'campus:runtime:test': z.object({ controlPlaneUrl: z.string().min(1).max(200) }).strict(),
+  'campus:runtime:relaunch': empty,
   'campus:shell:openExternal': z.object({ url: z.string().url().max(2048) }).strict(),
   'campus:update:check': z
     .object({ channel: z.enum(['stable', 'beta']).optional() })

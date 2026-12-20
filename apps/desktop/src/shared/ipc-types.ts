@@ -15,6 +15,38 @@ export interface AppInfo {
   locale: string
 }
 
+export type RuntimeMode = 'mock' | 'real'
+
+export interface RuntimeConfigInfo {
+  /** mock：离线演示（本机数据，不与他人互通）；real：连接控制面服务器 */
+  mode: RuntimeMode
+  controlPlaneUrl: string
+  source: 'env' | 'config' | 'default'
+  editable: boolean
+  envLocked: boolean
+}
+
+export interface RuntimeGetResult {
+  ok: boolean
+  info?: RuntimeConfigInfo
+  error?: WireError
+}
+
+export interface RuntimeSetResult {
+  ok: boolean
+  info?: RuntimeConfigInfo
+  restartRequired?: boolean
+  error?: WireError
+}
+
+export interface RuntimeTestResult {
+  ok: boolean
+  latencyMs?: number
+  serverVersion?: string
+  environment?: string
+  error?: WireError
+}
+
 export interface AuthStatus {
   signedIn: boolean
   userId?: string

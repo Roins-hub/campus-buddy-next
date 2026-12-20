@@ -7,6 +7,7 @@ import type {
   AuthStatus,
   ConnectorStatus,
   PrivacyDeleteResult,
+  RuntimeConfigInfo,
   SchoolItem
 } from '../../shared/ipc-types'
 import campusIcon from './assets/campus-icon.svg'
@@ -160,6 +161,7 @@ function SidebarNavGroup({
 function App(): JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [runtimeInfo, setRuntimeInfo] = useState<RuntimeConfigInfo | null>(null)
   const [schools, setSchools] = useState<SchoolItem[]>([])
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const [connector, setConnector] = useState<ConnectorStatus | null>(null)
@@ -250,6 +252,9 @@ function App(): JSX.Element {
 
   const loadCore = useCallback(async (): Promise<void> => {
     const api = window.campusBuddy
+    // 先读取运行模式：真实服务不可达时初始化会失败，需要知道当前模式以便在错误页提供切回离线演示的出口
+    const runtimeRes = await api.runtime.get().catch(() => null)
+    if (runtimeRes?.ok && runtimeRes.info) setRuntimeInfo(runtimeRes.info)
     const [infoRes, statusRes, listRes] = await Promise.all([
       api.app.info(),
       api.auth.status(),
@@ -441,22 +446,57 @@ function App(): JSX.Element {
   }
 
   if (fatal) {
+    const fallbackToOffline = async (): Promise<void> => {
+      setFatal(null)
+      setLoading(true)
+      try {
+        const result = await window.campusBuddy.runtime.set({
+          mode: 'mock',
+          controlPlaneUrl: runtimeInfo?.controlPlaneUrl ?? 'http://127.0.0.1:8000'
+        })
+        if (result.ok) {
+          await window.campusBuddy.runtime.relaunch()
+          return
+        }
+        setFatal(result.error?.message ?? '切回离线演示失败，请重试')
+      } catch {
+        setFatal('切回离线演示失败，请重试')
+      }
+      setLoading(false)
+    }
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-app text-ink-2">
-        <p className="text-[14px]">{fatal}</p>
-        <button
-          type="button"
-          className={btnPrimary}
-          onClick={() => {
-            setFatal(null)
-            setLoading(true)
-            void loadCore()
-              .catch(() => setFatal('应用初始化失败，请重试'))
-              .finally(() => setLoading(false))
-          }}
-        >
-          重试
-        </button>
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-app px-6 text-ink-2">
+        <p className="text-[15px] font-medium text-ink">{fatal}</p>
+        {runtimeInfo?.mode === 'real' ? (
+          <p className="max-w-[460px] text-center text-[13px] leading-relaxed text-muted">
+            当前为真实服务模式（{runtimeInfo.controlPlaneUrl}）。请确认控制面服务器已启动且地址正确；
+            也可以先切回离线演示模式，再在「我的 → 服务与连接」重新配置。
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            className={btnPrimary}
+            onClick={() => {
+              setFatal(null)
+              setLoading(true)
+              void loadCore()
+                .catch(() => setFatal('应用初始化失败，请重试'))
+                .finally(() => setLoading(false))
+            }}
+          >
+            重试
+          </button>
+          {runtimeInfo?.mode === 'real' && runtimeInfo.editable ? (
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={() => void fallbackToOffline()}
+            >
+              切回离线演示并重启
+            </button>
+          ) : null}
+        </div>
       </main>
     )
   }
@@ -667,7 +707,9 @@ function App(): JSX.Element {
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12.5px] font-medium text-ink">{accountLabel}</p>
               <p className="truncate text-[11px] text-subtle-ink">
-                {info ? `v${info.version} · ${info.platform}/${info.arch}` : ''}
+                {info
+                  ? `v${info.version} · ${runtimeInfo?.mode === 'real' ? '真实服务' : '离线演示'}`
+                  : ''}
               </p>
             </div>
           </div>
@@ -721,6 +763,15 @@ function App(): JSX.Element {
                   openPostId={communityPostId}
                   onOpenPostConsumed={clearCommunityPost}
                   onUnreadChange={refreshUnread}
+                  offlineDemo={runtimeInfo ? runtimeInfo.mode !== 'real' : true}
+                  onOpenServerSettings={() => {
+                    setTab('me')
+                    setTimeout(() => {
+                      document
+                        .getElementById('account-runtime')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }, 160)
+                  }}
                 />
               ) : null}
               {tab === 'notify' ? (

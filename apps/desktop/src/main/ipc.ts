@@ -58,6 +58,10 @@ import type {
   ReportReason,
   ReportResult,
   ReportTargetType,
+  RuntimeGetResult,
+  RuntimeMode,
+  RuntimeSetResult,
+  RuntimeTestResult,
   ScheduleData,
   ScheduleQuery,
   SchoolAdapterInfo,
@@ -99,6 +103,7 @@ import { SETTINGS_WHITELIST, type JsonStore, type SettingsState } from './state/
 import { verifyUpdateResponse } from './update'
 import type { TimetableService } from './timetable/service'
 import type { ModelConfigService } from './model-config'
+import type { RuntimeConfigService } from './runtime-config'
 
 export interface DesktopServices {
   info: () => AppInfo
@@ -125,6 +130,8 @@ export interface DesktopServices {
   installUpdate?: (input: UpdateInstallInput) => Promise<UpdateInstallResult>
   /** BYOK：自定义模型设置（API Key 经系统安全存储加密保存；真实模式由本地 agent-runtime 直连） */
   modelConfig?: ModelConfigService
+  /** 运行模式与服务器配置（离线演示 / 真实控制面） */
+  runtimeConfig?: RuntimeConfigService
 }
 
 export interface IpcDeps {
@@ -132,6 +139,8 @@ export interface IpcDeps {
   isAllowedExternalUrl: (url: string) => boolean
   /** 把助手事件推送给渲染进程（campus:chat:event） */
   emitChatEvent: (payload: ChatEventPayload) => void
+  /** 保存运行模式后重启应用（campus:runtime:relaunch） */
+  relaunchApp?: () => void
 }
 
 export type InvokeHandler = (payload: unknown) => Promise<unknown>
@@ -517,6 +526,34 @@ export function createIpcHandlers(
       if (!SETTINGS_WHITELIST.has(key)) return { ok: false }
       const values = { ...services.settingsStore.read().values, [key]: value }
       services.settingsStore.write({ values })
+      return { ok: true }
+    },
+
+    'campus:runtime:get': async (): Promise<RuntimeGetResult> => {
+      const service = services.runtimeConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      return { ok: true, info: service.get() }
+    },
+
+    'campus:runtime:set': async (payload): Promise<RuntimeSetResult> => {
+      const service = services.runtimeConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      const { mode, controlPlaneUrl } = payload as { mode: RuntimeMode; controlPlaneUrl: string }
+      return service.set({ mode, controlPlaneUrl })
+    },
+
+    'campus:runtime:test': async (payload): Promise<RuntimeTestResult> => {
+      const service = services.runtimeConfig
+      if (!service) return { ok: false, error: wireErrorOf('UNSUPPORTED_CAPABILITY') }
+      try {
+        return await service.test((payload as { controlPlaneUrl: string }).controlPlaneUrl)
+      } catch {
+        return { ok: false, error: wireErrorOf('INTERNAL') }
+      }
+    },
+
+    'campus:runtime:relaunch': async (): Promise<OkResult> => {
+      deps.relaunchApp?.()
       return { ok: true }
     },
 
