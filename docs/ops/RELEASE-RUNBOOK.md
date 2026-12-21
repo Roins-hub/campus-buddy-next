@@ -135,6 +135,7 @@ uv run alembic upgrade head
 - 去重：同一故障首次告警后每小时最多提醒一次；恢复后发送「服务健康检查已恢复」邮件。
 - 手动验证：`/usr/local/sbin/campus-cp-healthcheck.sh`（正常应输出 `OK` 且退出码 0）；`/usr/local/sbin/campus-cp-healthcheck.sh --test-alert`（发送测试告警邮件，验证 SMTP 告警通道）。
 - 完整指标告警：`docs/ops/prometheus-alerts.example.yml` 仍作为接入 Prometheus 后的规则模板；当前未部署 Prometheus，由上述健康检查脚本承担可用性与备份/证书告警。
+- 日志轮转：服务器 `/etc/logrotate.d/campus-buddy` 对 `/var/log/campus-buddy-*.log` 每周轮转、保留 8 份、压缩（`su root root` + `copytruncate`），`logrotate -d` 校验通过。
 
 ### 生产已执行记录（2026-12-21）
 
