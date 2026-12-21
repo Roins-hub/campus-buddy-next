@@ -114,3 +114,30 @@ uv run alembic upgrade head
 - 控制面不可用：`/readyz` 503 触发告警；桌面端离线/未登录/上游错误有明确 UI（沿用既有降级）；
 - 密钥泄露：立即轮换 `CAMPUS_RELEASE_SIGNING_KEY` 并重新发布新版本公钥到桌面端构建配置；撤销受影响发布记录；
 - 注销与删除：执行 `python -m app.privacy_purge --dry-run` 检查到期工单，再执行正式清理并核对审计。
+
+## 8. 服务器健康检查与邮件告警（常驻脚本）
+
+脚本位于仓库 `scripts/ops/healthcheck.sh` 与 `scripts/ops/alert-mail.py`，部署到服务器 `/usr/local/sbin/campus-cp-healthcheck.sh` 与 `/usr/local/sbin/campus-cp-alert-mail.py`，由 `/etc/cron.d/campus-buddy-healthcheck` 每 5 分钟执行一次（日志 `/var/log/campus-buddy-healthcheck.log`，状态目录 `/var/lib/campus-buddy-healthcheck/`）。
+
+检查项（任一失败即告警）：
+
+| 检查项 | 判定 |
+| --- | --- |
+| 控制面 `/healthz`、`/readyz` | HTTP 200 且响应包含 `"status":"ok"` |
+| 控制面 `/metrics` | 携带 `CAMPUS_CP_METRICS_TOKEN` 返回 HTTP 200 |
+| 管理台登录页 | `127.0.0.1:3100/campus-buddy-admin/login` 返回 200 且包含「校园搭子」 |
+| 公网入口（源站解析） | `https://open.hhlai.xyz/`、`/campus-buddy-api/healthz`、`/campus-buddy-admin/login` 返回 200 |
+| 磁盘 | 根分区使用率 ≤ 90% |
+| 备份新鲜度 | `/var/backups/campus-buddy/` 最新 `campus_buddy_cp-*.sql.gz` 距今 ≤ 26 小时 |
+| TLS 证书 | `openssl x509 -checkend 604800` 通过（剩余 ≥ 7 天） |
+
+- 告警收件人：`CAMPUS_CP_ALERT_EMAIL`（写入 `/etc/campus-control-plane.env`，缺省为 SMTP 发件人）；SMTP 配置复用控制面 `CAMPUS_CP_SMTP_*`。
+- 去重：同一故障首次告警后每小时最多提醒一次；恢复后发送「服务健康检查已恢复」邮件。
+- 手动验证：`/usr/local/sbin/campus-cp-healthcheck.sh`（正常应输出 `OK` 且退出码 0）；`/usr/local/sbin/campus-cp-healthcheck.sh --test-alert`（发送测试告警邮件，验证 SMTP 告警通道）。
+- 完整指标告警：`docs/ops/prometheus-alerts.example.yml` 仍作为接入 Prometheus 后的规则模板；当前未部署 Prometheus，由上述健康检查脚本承担可用性与备份/证书告警。
+
+### 生产已执行记录（2026-12-21）
+
+- 数据库恢复演练：从 `/var/backups/campus-buddy/campus_buddy_cp-20261220-100226.sql.gz` 恢复到临时库 `campus_buddy_cp_restore_check`，恢复后 `alembic_version=0009_p1n_email_mfa_hardening`、public 表 36 张，与生产库一致；演练后删除临时库。
+- 发布演练（0.2.0，releaseId `11b360d4-5064-4c8b-b256-ab552272fe84`）：`rolloutPercent 100 → 10`（0.1.0 设备检查更新 `available=false`，验证灰度分流）→ `100`（`available=true`、`direction=upgrade`）；`status active → revoked`（`available=false`，验证回滚停流）→ `active`（恢复可用）。`audit_logs` 记录 4 条 `release.desktop.update`（`rolloutPercent`/`status` 变更，含时间与管理员 actor）。
+- 健康检查脚本首次运行 `OK`（退出码 0）；`--test-alert` 成功向告警邮箱发送测试邮件。

@@ -945,3 +945,14 @@ python scripts\validate_contracts.py
   - 以 0.1.0 设备身份调用 `GET /v1/releases/desktop?platform=win32&arch=x64&channel=stable&currentVersion=0.1.0` 返回 `available=true`、`release.version=0.2.0`、`direction=upgrade`，使用内置公钥本地验签通过。
   - 启动旧 0.1.0 打包应用（设置 `CAMPUS_DESKTOP_UPDATE_PUBLIC_KEY` 覆盖）进入「我的 → 检查更新」，界面显示「发现新版本 v0.2.0（stable，sha256 f557720fc495…）：内置连接器与 agent-runtime 侧车；管理台与账号安全增强」与「下载更新包」按钮，控制台无错误。
 - **说明**：自动更新链路（签名清单、灰度、下载复核、安装入口）已打通，但安装包仍为未签名预览包；正式对外发布仍需采购代码签名证书（OV/EV）并在 `npm run package:win:release` 中注入 `CSC_LINK`/`CSC_KEY_PASSWORD` 后重新发布版本。
+
+## 31. 运维可观测性补强：恢复演练、健康检查告警与发布回滚演练（2026-12-21）
+
+- **数据库恢复演练**：从服务器最新备份 `/var/backups/campus-buddy/campus_buddy_cp-20261220-100226.sql.gz` 解压恢复到临时库 `campus_buddy_cp_restore_check`，`alembic_version=0009_p1n_email_mfa_hardening`、public 表 36 张，与生产库一致；验证后删除临时库，证明每日 03:30 备份可用。
+- **健康检查与邮件告警**：新增仓库脚本 `scripts/ops/healthcheck.sh` 与 `scripts/ops/alert-mail.py`（仅标准库），部署到服务器 `/usr/local/sbin/` 并由 `/etc/cron.d/campus-buddy-healthcheck` 每 5 分钟执行：
+  - 检查控制面 `/healthz`、`/readyz`、带令牌 `/metrics`、管理台登录页、公网源站 `/`、`/campus-buddy-api/healthz`、`/campus-buddy-admin/login`、根分区磁盘 ≤ 90%、最新备份距今 ≤ 26 小时、TLS 证书剩余 ≥ 7 天；
+  - 异常通过复用控制面 SMTP 配置发送邮件到 `CAMPUS_CP_ALERT_EMAIL`（已加入 `/etc/campus-control-plane.env`），同一故障每小时最多提醒一次，恢复时发送恢复通知；
+  - 验证：首次运行输出 `OK`、退出码 0、状态 `ok`；`--test-alert` 成功向管理员邮箱发送测试告警邮件。
+- **发布灰度与回滚演练**（0.2.0，releaseId `11b360d4-5064-4c8b-b256-ab552272fe84`）：`rolloutPercent 100→10` 时 0.1.0 设备检查更新 `available=false`（验证灰度分流），恢复 `100` 后 `available=true`、`direction=upgrade`；`status active→revoked` 时 `available=false`（验证回滚停流），恢复 `active` 后重新可用；`GET /v1/admin/audit-logs?action=release.desktop.update` 返回 4 条审计记录（`rolloutPercent`/`status` 变更）。
+- **文档**：`docs/ops/RELEASE-RUNBOOK.md` 新增第 8 节（健康检查与邮件告警、生产执行记录）。
+- **仍未完成的外部依赖**（与 §30 相同）：正式代码签名证书、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥（或用户 BYOK）、ICP/等保/算法备案与隐私政策/用户协议法务定稿。
