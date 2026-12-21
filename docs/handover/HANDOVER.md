@@ -968,3 +968,25 @@ python scripts\validate_contracts.py
 - **用户协议更新**（`docs/legal/USER-AGREEMENT.md`）：状态对齐；账号与设备条款补充邮箱验证码登录、通知邮件提醒与频率限制；联系方式占位改为明确的运营主体待填项（不写入个人邮箱，避免公开仓库泄露）。
 - **服务器日志轮转**：新增 `/etc/logrotate.d/campus-buddy`（`su root root`、weekly、rotate 8、compress、delaycompress、copytruncate，覆盖 `/var/log/campus-buddy-*.log`），`logrotate -d` 校验通过；并同步 `docs/ops/RELEASE-RUNBOOK.md` 第 8 节。
 - **仍未完成的外部依赖**：同上（代码签名证书、真实学校授权样例、模型 API Key、ICP/等保/算法备案与法务定稿）。
+
+## 33. 修复真实模式绑定页同源校验并发布 0.2.1（2026-12-21）
+
+- **问题定位**：用打包后的应用做真实模式（`CAMPUS_DESKTOP_BACKEND=real`）完整绑定验证时，在本机回环绑定页提交表单被拒绝，页面提示「请求来源不被允许」。抓取请求头确认 Electron/Chromium 在页面响应头 `Referrer-Policy: no-referrer` 下提交表单会发送 `Origin: null` 且不带 `Referer`，被连接器 `_same_origin` 同源校验拒绝（此前绑定页仅在 mock 模式下截图验证，真实连接器链路未覆盖）。
+- **修复**：
+  - `apps/campus-connector/src/campus_connector/binding.py`：绑定页响应头 `Referrer-Policy` 由 `no-referrer` 改为 `same-origin`（仅在同源 127.0.0.1 内保留来源、不向外部泄露一次性令牌）；`_same_origin` 仍严格拒绝跨源与 `Origin: null`。
+  - `apps/campus-connector/tests/test_binding_page.py`：新增回归断言（`Referrer-Policy` 必须为 `same-origin`；`Origin: null` 返回 403 且不绑定）。
+  - `apps/campus-connector/README.md` 安全边界同步说明；`apps/desktop/package.json` 版本升至 `0.2.1`。
+- **侧车与打包**：重新 `npm run sidecar:build` 构建内置侧车（连接器 20.2MB、agent-runtime 31.2MB），`npm run package:win` 生成未签名预览包：
+  - `campus-buddy-0.2.1-x64-setup.exe`（175,247,392 bytes，sha256 `57716a92dcc76c8572a32242ef0a47cf793d853698527fc36e26b7dca5add59c`）
+  - `campus-buddy-0.2.1-x64-portable.exe`（148,500,897 bytes，sha256 `b43b3888e9933638ea61d42d08a471faedc9da8a2ee2242475fde00678219c67`）
+- **真实模式端到端验证（打包应用 win-unpacked 0.2.1，真实控制面 + 内置侧车 + keyring）**：
+  - 首次启动匿名设备自动注册进入工作台；「我的 → 校园账号绑定 → 绑定学校账号」弹出隐私摘要确认，同意后打开本机回环绑定页；
+  - 填写 fixture 凭据提交 → 绑定成功并自动关闭弹窗，主界面显示「绑定成功：20****01」「已绑定」；Windows 凭据管理器 `campus-buddy-connector` 条目写入（长度 52）；
+  - 进程确认连接器来自 `resources/sidecar/connector/campus-connector.exe`；
+  - 「成绩」页渲染 fixture 成绩（GPA 3.97、高等数学 92、大学英语 85），「课表」页渲染第 16 教学周周一高等数学（A101）；
+  - 「退出绑定」后界面回到「未绑定」，Windows 凭据管理器条目被删除；
+  - 扫描用户数据目录与 `%TEMP%` 启动后修改文件未发现 fixture 会话 Cookie 值（Cookie 仅内存），控制台无错误；
+  - 独立验证打包侧车 exe 在 `keyring` 后端下的 `auth_bind` → 成绩/课表查询 → `auth_logout` 同样通过。
+- **更新通道发布**：0.2.1 安装包上传 `/var/www/campus-updates/`（HEAD 200、长度一致），签名清单经 `release-manifest.mjs` 生成并发布为 stable 100%（releaseId `45e2b120-fb93-497e-b358-42f33a5125f2`）；旧 0.2.0 记录（`11b360d4-5064-4c8b-b256-ab552272fe84`）置为 `revoked`。验证：`currentVersion=0.1.0`、`0.2.0` 均返回 `available=true, version=0.2.1, direction=upgrade` 且验签通过，`currentVersion=0.2.1` 返回 `available=false`；旧 0.1.0 打包应用「检查更新」显示「发现新版本 v0.2.1」及更新说明，控制台无错误。
+- **验证**：连接器 `pytest -q` **67 通过**；桌面端 `npm run build`（含 typecheck）通过；上述打包应用真实模式端到端与更新通道验证全部通过。
+- **仍未完成的外部依赖**：正式代码签名证书、真实学校授权测试账号/样例、控制面 AI 网关真实模型 API Key（或桌面端 BYOK）、ICP/等保/算法备案与隐私政策/用户协议法务定稿。

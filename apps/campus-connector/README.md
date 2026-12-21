@@ -95,7 +95,7 @@ uv run python -m campus_connector
 ## 安全与隐私边界（已落实）
 
 - **凭据不出设备**：学号/密码只经本机回环页提交给本机连接器；密码写入 OS 钥匙串（`keyring`，键为 `<school_id>:<adapter_id>:credentials`）；Cookie 只在内存（`CookieJar`）；`auth_logout` 全部清除；云端、日志、返回值、审计与绑定页响应中均不出现密码、Cookie、完整学号。
-- **绑定页**：只监听 `127.0.0.1` 随机端口；一次性令牌 5 分钟有效，成功即失效并关闭监听；`CSP: default-src 'self'`、`Cache-Control: no-store`、`Referrer-Policy: no-referrer`，页面无任何外部资源；校验 `Origin/Referer` 同源；验证码/滑块/MFA 由用户在本机完成，不自动绕过；密码错误（`AUTH_FAILED`）一次即停止并让令牌失效，不自动重试。
+- **绑定页**：只监听 `127.0.0.1` 随机端口；一次性令牌 5 分钟有效，成功即失效并关闭监听；`CSP: default-src 'self'`、`Cache-Control: no-store`、`Referrer-Policy: same-origin`（Chromium/Electron 在 `no-referrer` 下提交表单会发送 `Origin: null`，导致同源校验误拒；`same-origin` 仅在同源内保留来源、不向外部泄露令牌），页面无任何外部资源；校验 `Origin/Referer` 同源（`Origin: null` 同样拒绝）；验证码/滑块/MFA 由用户在本机完成，不自动绕过；密码错误（`AUTH_FAILED`）一次即停止并让令牌失效，不自动重试。
 - **只读校园**：连接器仅发 GET、登录 POST 与 JSON 协议族的只读查询 POST 表单（不写数据）；写操作无工具、无实现（后续如遇写操作返回 `WRITE_NOT_SUPPORTED` 并给官方入口）。
 - **出站限制**：每次请求（含每一跳重定向）校验 `profile.egressAllowlist`；实时传输额外要求域名解析结果全部为公网地址；`30x` 不自动信任；POST 遇到 301/302/303 转 GET 并丢弃请求体（避免密码被带到下一跳）。
 - **限速与失败保护**：默认 1 rps；`loginFailureLimit=1`；429 → `RATE_LIMITED`，超时/连接失败 → `UPSTREAM_DOWN`，解析失败 → `SCHEMA_CHANGED`（不返回空数据冒充成功）。

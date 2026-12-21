@@ -29,6 +29,8 @@ def test_binding_page_flow_and_security(runtime_factory) -> None:
             assert page.status_code == 200
             csp = page.headers.get("content-security-policy", "")
             assert "default-src 'self'" in csp
+            # Chromium/Electron 在 no-referrer 下提交表单会发 Origin: null，导致同源校验误拒；必须保持 same-origin
+            assert page.headers.get("referrer-policy") == "same-origin"
             assert "http://" not in page.text and "https://" not in page.text
             assert 'name="password"' in page.text and 'type="password"' in page.text
             assert 'href="/bind/bind.css"' in page.text
@@ -48,6 +50,19 @@ def test_binding_page_flow_and_security(runtime_factory) -> None:
                 headers={"Origin": "http://evil.example.com"},
             )
             assert cross_origin.status_code == 403
+            assert runtime.bound is False
+
+            opaque_origin = client.post(
+                f"{session.origin}/bind/login",
+                data={
+                    "t": session.token,
+                    "username": TEST_USERNAME,
+                    "password": TEST_PASSWORD,
+                    "captcha": TEST_CAPTCHA,
+                },
+                headers={"Origin": "null"},
+            )
+            assert opaque_origin.status_code == 403
             assert runtime.bound is False
 
             missing_captcha = client.post(

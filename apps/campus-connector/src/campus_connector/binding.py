@@ -335,7 +335,9 @@ class BindingSession:
                 self.send_header("Content-Security-Policy", "default-src 'self'")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Referrer-Policy", "no-referrer")
+                # 不能设为 no-referrer：Chromium/Electron 在该策略下提交表单会发送 `Origin: null` 且不带 Referer，
+                # 导致下方同源校验误判；same-origin 仅在同源（127.0.0.1 本机绑定页）内保留来源，不向外部泄露令牌。
+                self.send_header("Referrer-Policy", "same-origin")
                 self.end_headers()
                 self.wfile.write(encoded)
 
