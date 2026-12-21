@@ -956,3 +956,15 @@ python scripts\validate_contracts.py
 - **发布灰度与回滚演练**（0.2.0，releaseId `11b360d4-5064-4c8b-b256-ab552272fe84`）：`rolloutPercent 100→10` 时 0.1.0 设备检查更新 `available=false`（验证灰度分流），恢复 `100` 后 `available=true`、`direction=upgrade`；`status active→revoked` 时 `available=false`（验证回滚停流），恢复 `active` 后重新可用；`GET /v1/admin/audit-logs?action=release.desktop.update` 返回 4 条审计记录（`rolloutPercent`/`status` 变更）。
 - **文档**：`docs/ops/RELEASE-RUNBOOK.md` 新增第 8 节（健康检查与邮件告警、生产执行记录）。
 - **仍未完成的外部依赖**（与 §30 相同）：正式代码签名证书、真实学校适配器实测（需授权样例）、控制面 AI 网关真实模型密钥（或用户 BYOK）、ICP/等保/算法备案与隐私政策/用户协议法务定稿。
+
+## 32. 法务草案与实现对齐、服务器日志轮转（2026-12-21）
+
+- **隐私政策更新**（`docs/legal/PRIVACY-POLICY.md`）：
+  - 状态更新为「实现对齐更新草案（2026-12-21）」，明确仍需法务定稿与补充运营主体/正式联系方式；
+  - 邮箱绑定由旧的「仅 HMAC 摘要与掩码」更正为实际实现：邮箱以 AES-256-GCM 密文保存（仅用于验证码/通知邮件）、界面仅展示掩码、验证码仅保存带有效期的校验值且不在响应返回；
+  - 新增通知邮件与发件箱说明（第三方 SMTP 投递、收件邮箱密文、正文不含联系方式与敏感正文）；
+  - 新增 BYOK 说明（模型地址与密钥仅存本机安全存储，请求直连用户配置的模型服务）与管理端账号数据（密码哈希、邮箱密文、TOTP 密钥、登录限流）；
+  - 安全措施补充绑定邮箱密文、管理员 TOTP/限流、服务器防火墙与访问控制、每日数据库备份（600 权限、14 天）与注销到期硬删；将「发布安装包使用代码签名」限定为「正式发布」。
+- **用户协议更新**（`docs/legal/USER-AGREEMENT.md`）：状态对齐；账号与设备条款补充邮箱验证码登录、通知邮件提醒与频率限制；联系方式占位改为明确的运营主体待填项（不写入个人邮箱，避免公开仓库泄露）。
+- **服务器日志轮转**：新增 `/etc/logrotate.d/campus-buddy`（`su root root`、weekly、rotate 8、compress、delaycompress、copytruncate，覆盖 `/var/log/campus-buddy-*.log`），`logrotate -d` 校验通过；并同步 `docs/ops/RELEASE-RUNBOOK.md` 第 8 节。
+- **仍未完成的外部依赖**：同上（代码签名证书、真实学校授权样例、模型 API Key、ICP/等保/算法备案与法务定稿）。
