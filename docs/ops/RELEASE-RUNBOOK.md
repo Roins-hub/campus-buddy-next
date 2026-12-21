@@ -142,3 +142,9 @@ uv run alembic upgrade head
 - 数据库恢复演练：从 `/var/backups/campus-buddy/campus_buddy_cp-20261220-100226.sql.gz` 恢复到临时库 `campus_buddy_cp_restore_check`，恢复后 `alembic_version=0009_p1n_email_mfa_hardening`、public 表 36 张，与生产库一致；演练后删除临时库。
 - 发布演练（0.2.0，releaseId `11b360d4-5064-4c8b-b256-ab552272fe84`）：`rolloutPercent 100 → 10`（0.1.0 设备检查更新 `available=false`，验证灰度分流）→ `100`（`available=true`、`direction=upgrade`）；`status active → revoked`（`available=false`，验证回滚停流）→ `active`（恢复可用）。`audit_logs` 记录 4 条 `release.desktop.update`（`rolloutPercent`/`status` 变更，含时间与管理员 actor）。
 - 健康检查脚本首次运行 `OK`（退出码 0）；`--test-alert` 成功向告警邮箱发送测试邮件。
+
+## 9. 0.2.1 发布与真实模式绑定修复（2026-12-21）
+
+- **修复**：Electron/Chromium 在绑定页 `Referrer-Policy: no-referrer` 下提交表单会发送 `Origin: null` 且不带 `Referer`，被连接器同源校验拒绝（页面提示「请求来源不被允许」）；响应头改为 `same-origin`，并新增回归断言（`Referrer-Policy` 必须为 `same-origin`，`Origin: null` 仍返回 403）。
+- **发布**：0.2.1（stable 100%，releaseId `45e2b120-fb93-497e-b358-42f33a5125f2`，安装包 sha256 `57716a92dcc76c8572a32242ef0a47cf793d853698527fc36e26b7dca5add59c`）；旧 0.2.0 发布记录（`11b360d4-5064-4c8b-b256-ab552272fe84`）置为 `revoked`。
+- **验证**：打包 0.2.1 真实模式完成 同意隐私摘要 → 本机绑定页提交 → 已绑定（20****01）→ 钥匙串写入 → 成绩/课表查询 → 退出绑定 → 钥匙串清除，Cookie 未落盘；0.1.0/0.2.0 设备检查更新均返回 0.2.1 且验签通过，0.2.1 设备返回 `available=false`；旧 0.1.0 应用界面显示「发现新版本 v0.2.1」。
